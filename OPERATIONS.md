@@ -173,6 +173,7 @@ curl -LsSf https://astral.sh/uv/install.sh | sh     # only if uv is not installe
 git clone -b claude/gifted-keller-4e9xfx https://github.com/alicetin1905-ux/BTCBOT38.git
 cd BTCBOT38
 uv sync
+mkdir -p data
 
 # Type or paste the key at the empty prompt and press Enter. It is not shown, not saved
 # to a file or the shell history, and gone when the window closes.
