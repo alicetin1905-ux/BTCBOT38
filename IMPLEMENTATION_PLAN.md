@@ -14,7 +14,7 @@ earlier claims.
 | 3 | Quant analysis and market structure | **COMPLETE** | 2026-12-21. All 8 criteria pass, incl. lookahead truncation on 60 days of real BTCUSDT |
 | 4 | BTC market influence engine | **COMPLETE** | 2026-12-21. All 7 criteria pass. BTC dominance not integrated: no reliable free source with history (D-036, open) |
 | 5 | Microstructure and liquidity intelligence | **COMPLETE** | 2026-12-21. All 8 criteria pass, incl. live verification. Nothing consumes it before Phase 8 |
-| 6 | News and event intelligence | IN_PROGRESS | Source-independent engine first; the user chooses the sources (D-048, open) |
+| 6 | News and event intelligence | **COMPLETE** | 2026-12-21. All 8 criteria pass, incl. live verification. Official sources only, by user choice (D-048): no exchange announcements and no crypto news |
 | 7 | AI trading committee | NOT_STARTED | Needs AI provider decision + credential |
 | 8 | Strategy engine and tournament | NOT_STARTED | |
 | 9 | Risk, portfolio, account, paper execution, state machine | NOT_STARTED | Contracts and transition table already exist |
@@ -446,30 +446,35 @@ Decisions D-041 to D-047. The rules below were updated where verification change
 | Use by strategies and Risk Engine | They do not exist yet (Phases 8, 9). `confirm()` is ready for them |
 | Bybit's downloadable recorded books | Needed only for backtests (Phase 10, D-045) |
 
-## Phase 6 — News and event intelligence — IN_PROGRESS
+## Phase 6 — News and event intelligence — COMPLETE
 
 Phase 6 is split: **6a** the source-independent engine, **6b** the adapters for the sources
-the user chooses. Nothing in 6a names, enables or contacts a source.
+the user chose (official sources only, D-048).
 
 ### Analysis findings (step A, 2026-12-21)
 Measured from this environment with a generic client name. "Terms" is what the site itself says.
 
-| Source | Reachable | Terms / limits | Usable? |
-|---|---|---|---|
-| OMB schedule of principal federal economic indicators 2027 (PDF) | yes | US government work, not copyrighted | **Yes**: every 2027 date for CPI, PPI, Employment Situation, GDP, personal income. Dates only, no times for these |
-| BEA calendar (ICS) | yes | US government | Yes: GDP and PCE with UTC times to Dec 2027 |
-| Federal Reserve: FOMC calendar, press RSS | yes | US government | Yes |
-| New York Fed economic calendar page | yes | Terms not fully read | Cross-check of release times only, if chosen |
-| SEC, CFTC press RSS | yes | US government | Yes |
-| ECB, Bank of England, Bank of Japan RSS | yes | Terms to be read per site before enabling | Probably |
-| US Treasury press page, Fiscal Data API | yes | US government | Yes |
-| Ethereum blog, Bitcoin Core feeds; Solana and Coinbase status; OKX announcements | yes | Terms to be read per site before enabling | Probably |
-| BLS (CPI, PPI, jobs) and US DOL | **403** | — | No. Not circumvented; the OMB schedule carries the dates |
-| Bybit announcements | **403 geo-block** | — | Not from here. `bybit.statuspage.io` is **not** Bybit's (Coinbase test components): rejected |
-| Cointelegraph, The Block, Decrypt | yes | Terms **forbid** automated collection or AI use without consent | No |
-| DefiLlama | yes | Terms forbid automated access except the official API; token unlocks are paid (402) | Token unlocks: no free source found |
-| CoinDesk, CNBC, CryptoPanic, GDELT | 429 / 403 / 403 / no answer | — | No |
-| FRED API | needs a free key | — | Not needed: OMB has the dates |
+| Source | Terms, read 2026-12-21 | Result |
+|---|---|---|
+| OMB schedule of principal federal economic indicators 2027 (PDF) | US government work | **Connected**: all 2027 dates for CPI, PPI, jobs, GDP, PCE |
+| New York Fed economic indicators calendar | Allows access "manually or through an automated process", copying with attribution | **Connected**: CPI, PPI, jobs, GDP, PCE with times, month by month |
+| BEA calendar (ICS) | US government work, offered for subscription | **Connected**: GDP and PCE until 2027-12-22 |
+| Federal Reserve: FOMC calendar, press RSS | Public domain, cite the Board | **Connected** |
+| CFTC press RSS | Public domain, acknowledge the CFTC | **Connected** |
+| ECB press RSS | Free use, cite the ECB | **Connected** |
+| Bank of England news RSS | Personal, non-commercial use | **Connected** |
+| Bank of Japan news RSS | Copying with source, not commercial (read through a search result, not on the page itself) | **Connected** |
+| Bitcoin Core RSS | No terms published; robots.txt excludes nothing | **Connected** |
+| SEC press RSS | Refused with 403 and refers to its policy for automated access. As far as known that asks for contact details in the User-Agent; the policy page itself could not be read | Not connected: the user decides whether to give a contact address |
+| Ethereum blog | Terms forbid robots and automatic access | Dropped |
+| Solana status, Coinbase status | robots.txt excludes `/api/`; the terms could not be read | Dropped |
+| OKX announcements | Using the API means accepting an API agreement | Dropped: not accepted on the user's behalf |
+| US Treasury | Auction data not updated since 2026-10-16; no working press feed found | Dropped |
+| BLS and US DOL | **403** | Not circumvented; the calendars above carry the dates |
+| Bybit announcements | **403 geo-block** | Not from here. `bybit.statuspage.io` is **not** Bybit's (Coinbase test components) |
+| Cointelegraph, The Block, Decrypt | **Forbid** automated collection or AI use without consent | Not chosen |
+| DefiLlama | Forbids automated access except the official API; token unlocks are paid (402) | Not chosen; no free source for token unlocks |
+| CoinDesk, CNBC, CryptoPanic, GDELT | 429 / 403 / 403 / no answer | Not usable |
 
 ### Design (6a)
 `storage/event_repo` ← `events/{normalise,feeds,classify,assets,dedup,risk,reaction,service}`.
@@ -490,7 +495,7 @@ Measured from this environment with a generic client name. "Terms" is what the s
 | Critical unscheduled | Confirmed → NO TRADE until stable; reported only → entries blocked; social media alone → caution |
 | Stable | A minimum hold has passed **and** volatility, spread and depth were all measured normal for the whole stability window. Unmeasured is not stable |
 | Exchange outage | Execution venue: data and execution restricted + NO TRADE, until resolved and stable. Another exchange: score only |
-| Unknown | No calendar covering `t` → entries blocked. News source down or stale → caution with a floor score |
+| Unknown | No current calendar covering `t` and the next block window, or no news source read recently → entries blocked. One source down or stale → caution with a floor score |
 | Score | The highest contribution (impact × verification × relevance × time), so many small stories never add up to a crisis |
 
 ### Acceptance criteria (§38)
@@ -500,20 +505,21 @@ trigger trades. Plus: suitable sources integrated (6b), and no future informatio
 result (truncation test).
 
 ### Status per acceptance criterion (2026-12-21; evidence in TEST_REPORT.md)
-| Criterion | 6a: engine | 6b: chosen sources |
+| Criterion | Engine | With the chosen sources |
 |---|---|---|
-| Suitable sources integrated | — | **Open: waits for the user's choice (D-048)** |
-| 1. Timestamp consistency | TESTED | open |
-| 2. Duplicate events | TESTED | open |
-| 3. Verification states | TESTED | open |
-| 4. Brussels calendar rules | TESTED (DST weeks, 25-hour day) | open |
-| 5. Stale news | TESTED | open |
-| 6. Source failures | TESTED (simulated failures) | open |
-| 7. Unverified social media | TESTED | open |
-| 8. News cannot trigger trades | TESTED (contracts, code scan, symmetry) | open |
-| No future information | TESTED (truncation); reactions also on real candles | open |
+| Suitable sources integrated | — | Macro calendars and central banks: yes. Official protocol news: Bitcoin Core only. Exchange announcements, financial and crypto news: **none** (user choice and source terms, D-048) |
+| 1. Timestamp consistency | PASS | PASS: live items all have a publication or event time; GDP and PCE agree between OMB and BEA on all 24 dates of 2027 |
+| 2. Duplicate events | PASS | PASS: one release from two calendars is one event |
+| 3. Verification states | PASS | PASS: official calendar entries are CONFIRMED |
+| 4. Brussels calendar rules | PASS (DST weeks, 25-hour day) | PASS: 2027-11-05 shows 13:30, the other checked releases 14:30 |
+| 5. Stale news | PASS | PASS: blind for 2 h (news) or 3 days (calendar) → entries blocked |
+| 6. Source failures | PASS (simulated) | PASS: real outage without network, and a restart without repeated requests |
+| 7. Unverified social media | PASS | PASS by tests only: no social source is connected |
+| 8. News cannot trigger trades | PASS (contracts, code scan, symmetry) | PASS: the output has no direction |
+| No future information | PASS (truncation); reactions also on real candles | PASS |
 
-Phase 6 stays IN_PROGRESS: "integrate suitable sources" is a task of §38 and is not done.
+Phase 6 is COMPLETE because every acceptance criterion of §38 passes. The missing kinds of
+source are a limitation (KNOWN_LIMITATIONS.md): a hack at an exchange is seen late or not at all.
 
 ---
 
@@ -554,7 +560,8 @@ persistence and restart recovery. **Phase 10 — Backtester** reusing Phase 9 co
 | Funding/OI history REST-only | Backtests may lack funding costs | Mark as a data limitation; never estimate |
 | Historical order books only from 2023-01-18 and are large | Microstructure backtests limited | Ablation compares with/without; report coverage |
 | BTC dominance source | Phase 4 | Choose a reliable public source (decision later) |
-| News sources and terms of use | Phase 6b waits for it. Until then new entries are blocked by design | **User decision needed (D-048)**. Overview in the Phase 6 section |
+| No permitted source for exchange announcements and crypto news | A hack or outage is noticed late, or only through market data | Accepted with choice A (D-048). SEC feed: **user decision** on a contact address |
+| OMB schedule must be transcribed every year | Without the 2028 schedule entries are blocked from late December 2027 | Yearly task, OPERATIONS.md |
 | AI provider and cost | Phase 7 | Decision + credential needed before Phase 7 |
 | Margin cap vs risk % interaction | Actual risk is usually well below 5% | Documented in RISK_SPECIFICATION.md §3; **user confirmed intended** (D-013) |
 
@@ -656,3 +663,15 @@ persistence and restart recovery. **Phase 10 — Backtester** reusing Phase 9 co
   recorded real responses as fixtures, enable them in `[events] enabled_sources`, verify
   live (calendar against a second official source, forced failure, restart), then finish
   the Phase 6 status, bump to 0.6.0 and report.
+
+### Session 7 — 2026-12-21 (Phase 6b)
+- **Current phase:** Phase 6 → COMPLETE.
+- **Completed:** terms read per source; D-048 recorded as the user's choice (official sources
+  only); ten adapters in `events/adapters.py`; coverage as a period (migration 0003); entries
+  blocked when the engine is blind; generic User-Agent; fixtures; live verification; 0.6.0.
+- **Tests:** 610 passed (Py 3.13 and 3.12); ruff, format, mypy --strict clean.
+- **Blockers:** none for Phase 6. Open: SEC contact address (D-048), D-036, D-008 (Phase 7),
+  D-029 (Phase 9).
+- **Exact next action:** when the user says to continue, start Phase 7 step A (AI trading
+  committee): re-read §39 of the master prompt and put the AI provider and its cost to the
+  user (D-008) before writing any provider code.

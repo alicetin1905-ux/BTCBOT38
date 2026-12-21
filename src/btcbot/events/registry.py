@@ -1,15 +1,15 @@
 """Adapters that exist in code, by source id.
 
-Empty until the user has chosen the sources (DECISION_LOG D-048). Enabling an id
-that has no adapter is a configuration error, not a silent gap.
+Enabling an id that has no adapter is a configuration error, not a silent gap.
 """
 
 from __future__ import annotations
 
 from btcbot.config.models import EventConfig
+from btcbot.events.adapters import SOURCES
 from btcbot.events.service import EventSource
 
-ADAPTERS: dict[str, EventSource] = {}
+ADAPTERS: dict[str, EventSource] = {s.spec.source_id: s for s in SOURCES}
 
 
 def enabled_sources(cfg: EventConfig) -> list[EventSource]:

@@ -15,7 +15,7 @@ import httpx2
 import pytest
 from pydantic import BaseModel, ValidationError
 
-from btcbot.config.loader import ConfigError, load_config, parse_config
+from btcbot.config.loader import ConfigError, parse_config
 from btcbot.contracts import events as ev
 from btcbot.contracts.analysis import MarketRegime, RegimeLabel
 from btcbot.contracts.common import Timeframe
@@ -455,8 +455,9 @@ def test_unknown_risk_is_never_no_risk() -> None:
     quiet = assess([])
     assert (quiet.score, quiet.restriction, quiet.unavailable) == (0, R.NONE, ())
     down = assess([], fetches={**healthy(NOW), "wire-a": []})
-    assert down.restriction is R.CAUTION and down.score == float(CFG.unknown_risk_score)
-    assert down.entries_allowed and down.unavailable
+    assert down.restriction is R.BLOCK_NEW_ENTRIES, "the only news source is down"
+    assert down.score == float(CFG.unknown_risk_score)
+    assert not down.entries_allowed and down.unavailable
     with pytest.raises(ValidationError, match="never"):
         EventRiskAssessment(
             symbol="BTCUSDT",
@@ -483,7 +484,14 @@ def test_calendar_that_ends_too_soon_blocks_entries() -> None:
     logs = healthy(NOW)
     for left, allowed in ((31, True), (29, False)):
         logs["calendar"] = [
-            fetch(NOW - MIN, True, "calendar", items=1, coverage_until=NOW + left * MIN)
+            fetch(
+                NOW - MIN,
+                True,
+                "calendar",
+                items=1,
+                coverage_from=NOW - HOUR,
+                coverage_until=NOW + left * MIN,
+            )
         ]
         assert assess([], fetches=logs).entries_allowed is allowed
 
@@ -614,13 +622,13 @@ def test_unreadable_calendar_entry_fails_the_calendar_but_keeps_the_rest() -> No
     good = RawItem("cpi", "https://calendar.example/c", "CPI", event_at=NOW + HOUR)
 
     def batch() -> Batch:
-        return Batch([good], NOW + timedelta(days=30), problems=["FOMC: no time"])
+        return Batch([good], (NOW, NOW + timedelta(days=30)), problems=["FOMC: no time"])
 
     svc, repo = service([FakeSource(CALENDAR, batch)])
     out = asyncio.run(svc.poll())[0]
     assert not out.ok and out.coverage_until is None and "FOMC" in out.detail
     assert len(repo.reports(NOW)) == 1
-    svc, _ = service([FakeSource(CALENDAR, lambda: Batch([], NOW + HOUR))])
+    svc, _ = service([FakeSource(CALENDAR, lambda: Batch([], (NOW, NOW + HOUR)))])
     assert not asyncio.run(svc.poll())[0].ok, "an empty calendar is not a quiet year"
 
 
@@ -1106,9 +1114,8 @@ def test_event_driven_label() -> None:
         with_event_label(regime, assess([], symbol="BTCUSDT"))
 
 
-def test_no_source_is_enabled_without_a_choice(default_toml: str) -> None:
-    assert load_config().config.events.enabled_sources == ()
-    named = parse_config(default_toml.replace("enabled_sources = []", 'enabled_sources = ["x"]'))
+def test_unknown_source_is_refused(default_toml: str) -> None:
+    named = parse_config(default_toml.replace('"bitcoin-core"]', '"x"]'))
     with pytest.raises(ValueError, match="no adapter"):
         enabled_sources(named.events)
 
@@ -1130,7 +1137,10 @@ def test_contradictory_settings_are_refused(default_toml: str, old: str, new: st
         parse_config(default_toml.replace(old, new))
 
 
-def test_cli_without_sources_says_so(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_cli_without_sources_says_so(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("btcbot.events.__main__.enabled_sources", lambda _: [])
     db = str(tmp_path / "e.sqlite")
     assert main(["--db", db, "poll"]) == 0
     assert json.loads(capsys.readouterr().out) == {"enabled": [], "read": []}

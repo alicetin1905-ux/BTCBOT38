@@ -18,8 +18,8 @@ from urllib.parse import urljoin, urlsplit
 
 import httpx2
 
-from btcbot import __version__
 from btcbot.contracts.events import EventReport, SourceFetch
+from btcbot.core.http import USER_AGENT
 from btcbot.core.time import utc_now
 from btcbot.events.feeds import FeedError
 from btcbot.events.normalise import RawItem, Rejected, SourceSpec, normalise
@@ -47,7 +47,8 @@ class SourceUnavailableError(Exception):
 @dataclass(frozen=True, slots=True)
 class Batch:
     items: Sequence[RawItem]
-    coverage_until: datetime | None = None  # calendars: complete up to this moment
+    #: Calendars: the period in which this schedule is complete.
+    coverage: tuple[datetime, datetime] | None = None
     problems: Sequence[str] = field(default=())
 
 
@@ -66,7 +67,7 @@ class SourceHttp:
             transport=transport,
             timeout=timeout_seconds,
             follow_redirects=False,
-            headers={"User-Agent": f"btcbot-paper/{__version__} (public event data)"},
+            headers={"User-Agent": USER_AGENT},
         )
 
     async def aclose(self) -> None:
@@ -196,12 +197,14 @@ class EventService:
         # A calendar with an unreadable entry may miss exactly the one that matters.
         broken = (bool(problems) and spec.is_calendar) or (bool(problems) and not reports)
         empty = spec.is_calendar and not reports
+        covered = None if broken or empty else batch.coverage
         return list(reports.values()), SourceFetch(
             source_id=spec.source_id,
             at=now,
             ok=not broken and not empty,
             items=len(reports),
             rejected=len(problems),
-            coverage_until=None if broken or empty else batch.coverage_until,
+            coverage_from=covered[0] if covered else None,
+            coverage_until=covered[1] if covered else None,
             detail=("; ".join(problems) or ("the calendar is empty" if empty else ""))[:500],
         )

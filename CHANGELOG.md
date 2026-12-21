@@ -1,7 +1,10 @@
 # CHANGELOG
 
-## [Unreleased] — Phase 6a: event engine (no source connected)
+## [0.6.0] — 2026-12-21 — Phase 6: news and event intelligence
 ### Added
+- Ten official sources (`events.adapters`): OMB, New York Fed, BEA and FOMC calendars; Fed,
+  CFTC, ECB, Bank of England, Bank of Japan and Bitcoin Core feeds (D-048).
+- Calendar coverage with a start and an end (migration 0003, D-056).
 - `events`: normalisation, asset and venue mapping, rule-based classification, story
   deduplication with independent origins, Event Risk Score and restrictions, release of
   critical events, market reactions, RSS / Atom / iCalendar readers, polite polling service.
@@ -10,8 +13,11 @@
 - Contracts `EventReport`, `EventRiskAssessment`, `EventReaction`, `EventRelease`,
   `SourceFetch`, `SourceHealth`, `MarketConditions`; config `[events]` extended.
 - `core.time.from_local`: wall-clock to UTC, rejecting impossible times.
-- 134 tests (566 total).
+- 178 event tests (610 total).
 ### Changed
+- New entries are blocked when no calendar is current or no news source was read recently.
+  `block_when_calendar_unknown` is now `block_when_events_unknown`.
+- Outgoing requests use a generic User-Agent without the project name (D-060).
 - `NewsEvent` rejects a publication time after retrieval, and has more fields.
 - The planned table `news_events` is replaced by `event_reports` (D-049).
 

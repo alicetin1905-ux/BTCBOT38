@@ -92,7 +92,7 @@ rank. `tests/test_architecture.py` enforces this and also checks that:
 | 6 | `regime` | Market regime classifier; analysis CLI | 3 | **Implemented** (BTC and event inputs in Phases 4/6) |
 | 7 | `btc_influence` | BTC structure, shocks, correlation, influence score | 4 | **Implemented** (dominance not used, D-036) |
 | 7 | `microstructure` | Order book, trade flow, CVD, walls, slippage | 5 | **Implemented** |
-| 7 | `events` | News/calendar ingestion, dedup, verification, event risk score, reactions | 6 | **Engine implemented; no source connected** (D-048) |
+| 7 | `events` | News/calendar ingestion, dedup, verification, event risk score, reactions | 6 | **Implemented**; official sources only (D-048) |
 | 8 | `strategies` | Strategy interface and strategies A–D | 8 | Planned |
 | 8 | `committee` | Five-agent committee, debate, scoring | 7 | Planned |
 | 9 | `supervisor` | Trade Supervisor review | 11 | Planned |
@@ -273,7 +273,7 @@ Bybit WS ─▶ data.live (parse, order guard) ──MarketObserver──▶ mic
 - It is context only. It cannot import `risk`, `account`, `state` or `execution`.
 
 
-## 9d. News and events (engine implemented in Phase 6; no source connected yet)
+## 9d. News and events (implemented in Phase 6)
 
 ```
 source adapter ─▶ service (hosts, limits, back-off) ─▶ normalise ─▶ event_reports (append-only)
@@ -283,6 +283,9 @@ source adapter ─▶ service (hosts, limits, back-off) ─▶ normalise ─▶ 
 ```
 
 - Everything after `event_reports` is a function of what was retrieved by `t`.
+- `events/adapters.py` holds one adapter per source with its terms; `[events] enabled_sources`
+  switches them on. A calendar states the period in which it is complete. Entries are blocked
+  unless current calendars cover every major release now and in the next block window.
 - Restrictions: NONE < CAUTION < BLOCK_NEW_ENTRIES < NO_TRADE. The consumers (Phases 8–9)
   must obey them; open positions stay managed in every state.
 - The regime label EVENT_DRIVEN is added by `events.risk.with_event_label`, because `regime`

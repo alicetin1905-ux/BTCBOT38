@@ -1,5 +1,29 @@
 # TEST REPORT
 
+## Phase 6b — Official event sources — 2026-12-21
+
+| Check | Result |
+|---|---|
+| `pytest` on Python 3.13 and 3.12 | 610 passed on each |
+| ruff, ruff format, mypy --strict | clean |
+| 28 planted mistakes in the adapters and the coverage rule | 28 caught. The first round missed 5 of 25, which led to new tests |
+
+Live, 2026-12-21 21:26 UTC, all ten sources in under 2 s:
+- 430 items read, none rejected. A second run straight after it sent no request.
+- OMB against BEA: GDP and PCE agree on all 24 dates of 2027. All 60 transcribed dates equal the
+  text extracted from the document. CPI, PPI and jobs dates of 2027 have no second source yet.
+- 2026-12-23 14:30 Brussels (GDP and PCE), computed with the live data: CAUTION from 10:30,
+  entries blocked at 14:01, 14:30 and 14:44, allowed again at 15:01, no restriction at 16:31.
+- Without network: ten failures logged, BLOCK_NEW_ENTRIES, and no repeated requests on restart.
+
+Found and fixed while verifying:
+- The FOMC page lists 26–27 October 2027 like any other meeting, but the Fed release of
+  2026-11-12 says it brings no policy decision. The adapter would have invented one (D-059).
+- After three days without any reading entries were still allowed (D-056).
+- Two releases in one calendar cell were read as one.
+
+Not tested on recorded responses: ECB, Bank of England, Bank of Japan and Bitcoin Core (D-061).
+
 ## Phase 6a — Event engine (no source connected) — 2026-12-21
 
 ### Automated checks

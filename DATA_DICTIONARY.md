@@ -213,7 +213,7 @@ epoch milliseconds. The full design for later phases is in ARCHITECTURE.md §10.
 | Table | Primary key | Columns |
 |---|---|---|
 | `event_reports` | source_id, item_id, revision | retrieved_at_ms (indexed), content_hash, payload (EventReport JSON). An edit adds a revision; a changed publication time alone does not |
-| `event_fetches` | id (autoincrement) | source_id, at_ms, ok, items, rejected, coverage_until_ms, retry_at_ms, detail |
+| `event_fetches` | id (autoincrement) | source_id, at_ms, ok, items, rejected, coverage_from_ms (migration 0003), coverage_until_ms, retry_at_ms, detail |
 | `event_releases` | event_id, released_at_ms | reason |
 | `event_reactions` | event_id, symbol | known_at_ms, payload (EventReaction JSON) |
 

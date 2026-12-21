@@ -95,9 +95,15 @@ Current as of Phase 2 (2026-12-21). Only implemented behaviour is described as w
   live run.
 - Nothing consumes the results yet (strategies: Phase 8; Risk Engine: Phase 9).
 
-## Events (Phase 6, engine only)
-- **No source is connected** (D-048). Every assessment therefore says "unknown" and blocks new
-  entries. That is deliberate.
+## Events (Phase 6)
+- **No crypto news and no exchange announcements** (D-048). A hack, delisting or outage is seen
+  late, or only through market data. The only crypto-specific source is Bitcoin Core.
+- **The 2027 schedule is transcribed by hand** from the OMB document. Without the 2028 schedule
+  entries are blocked from late December 2027.
+- For 2027 the CPI, PPI and jobs dates rest on one source until the New York Fed fills the
+  month. Release times come from other official calendars, FOMC times from standing practice.
+- Unscheduled FOMC meetings are seen only when the Fed publishes them.
+- Nothing polls continuously yet: `poll` must run at least hourly, or entries are blocked.
 - Nothing obeys the restrictions yet (Risk Engine: Phase 9), and nothing supplies the market
   conditions or calls the release check yet (orchestrator). Until then a critical event would
   stay blocked.

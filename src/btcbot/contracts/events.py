@@ -177,6 +177,7 @@ class SourceFetch(Contract):
     ok: bool
     items: int = Field(default=0, ge=0)
     rejected: int = Field(default=0, ge=0)
+    coverage_from: UtcDatetime | None = None
     coverage_until: UtcDatetime | None = None
     retry_at: UtcDatetime | None = None  # not before this time (rate limit or refusal)
     detail: str = ""
@@ -203,8 +204,17 @@ class SourceHealth(Contract):
     is_calendar: bool
     last_success_at: UtcDatetime | None = None
     consecutive_failures: int = Field(default=0, ge=0)
-    coverage_until: UtcDatetime | None = None  # calendars: last moment the schedule covers
+    coverage_from: UtcDatetime | None = None  # calendars: the period the schedule covers
+    coverage_until: UtcDatetime | None = None
     detail: str = ""
+
+    def covers(self, t: UtcDatetime) -> bool:
+        """Whether the schedule is complete at ``t``. An unstated start covers nothing."""
+        return (
+            self.coverage_from is not None
+            and self.coverage_until is not None
+            and self.coverage_from <= t <= self.coverage_until
+        )
 
 
 class EventRestriction(StrEnum):

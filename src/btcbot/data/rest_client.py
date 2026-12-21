@@ -19,7 +19,6 @@ from typing import Any, Literal
 
 import httpx2
 
-from btcbot import __version__
 from btcbot.contracts.common import Timeframe
 from btcbot.contracts.market import (
     Candle,
@@ -29,6 +28,7 @@ from btcbot.contracts.market import (
     OpenInterest,
     Ticker,
 )
+from btcbot.core.http import USER_AGENT
 from btcbot.core.time import from_epoch_ms, to_epoch_ms, utc_now
 from btcbot.data import bybit_parse as bp
 
@@ -116,7 +116,7 @@ class BybitRestClient:
             base_url=base_url,
             timeout=timeout_seconds,
             transport=transport,
-            headers={"User-Agent": f"btcbot-paper/{__version__} (public market data)"},
+            headers={"User-Agent": USER_AGENT},
         )
         self._limiter = RateLimiter(rate_per_second, sleep=sleep)
         self._sleep = sleep

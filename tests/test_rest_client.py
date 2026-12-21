@@ -11,6 +11,7 @@ import httpx2
 import pytest
 
 from btcbot.contracts.common import Timeframe
+from btcbot.core.http import USER_AGENT
 from btcbot.core.time import from_epoch_ms, to_epoch_ms
 from btcbot.data.rest_client import (
     BybitRestClient,
@@ -62,7 +63,8 @@ def test_server_time_and_user_agent() -> None:
     t = run(client(rec).server_time())
     assert t == from_epoch_ms(1797860000000)
     assert rec.requests[0].url.path == "/v5/market/time"
-    assert "btcbot-paper" in rec.requests[0].headers["user-agent"]
+    agent = rec.requests[0].headers["user-agent"]
+    assert agent == USER_AGENT and "btcbot" not in agent.casefold()
 
 
 def test_only_allow_listed_public_paths() -> None:

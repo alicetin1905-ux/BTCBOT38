@@ -68,7 +68,7 @@ class EventRepository:
     def log_fetch(self, f: SourceFetch) -> None:
         self._conn.execute(
             "INSERT INTO event_fetches (source_id, at_ms, ok, items, rejected, coverage_until_ms,"
-            " retry_at_ms, detail) VALUES (?,?,?,?,?,?,?,?)",
+            " retry_at_ms, detail, coverage_from_ms) VALUES (?,?,?,?,?,?,?,?,?)",
             (
                 f.source_id,
                 to_epoch_ms(f.at),
@@ -78,6 +78,7 @@ class EventRepository:
                 to_epoch_ms(f.coverage_until) if f.coverage_until else None,
                 to_epoch_ms(f.retry_at) if f.retry_at else None,
                 f.detail,
+                to_epoch_ms(f.coverage_from) if f.coverage_from else None,
             ),
         )
 
@@ -103,6 +104,7 @@ class EventRepository:
                 ok=bool(r["ok"]),
                 items=r["items"],
                 rejected=r["rejected"],
+                coverage_from=when(r["coverage_from_ms"]),
                 coverage_until=when(r["coverage_until_ms"]),
                 retry_at=when(r["retry_at_ms"]),
                 detail=r["detail"],

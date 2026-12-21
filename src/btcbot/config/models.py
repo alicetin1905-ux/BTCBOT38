@@ -175,7 +175,7 @@ class EventConfig(Contract):
     post_event_block_minutes: int = Field(ge=0)
     approach_minutes: Annotated[int, Field(ge=1, le=7 * 1440)]
     aftermath_minutes: Annotated[int, Field(ge=1, le=7 * 1440)]
-    block_when_calendar_unknown: bool
+    block_when_events_unknown: bool
     unknown_risk_score: Annotated[Decimal, Field(gt=0, le=100)]
     news_relevance_hours: Annotated[int, Field(ge=1, le=30 * 24)]
     story_window_hours: Annotated[int, Field(ge=1, le=30 * 24)]

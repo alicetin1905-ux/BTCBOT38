@@ -133,7 +133,7 @@ formula used. The Risk Engine will reject any trade whose stop is not safely ins
 approximate liquidation price. At 5x isolated (20% initial margin), liquidation is roughly
 a 19–20% adverse move, far beyond any structural stop this system will place.
 
-## 9. Event restrictions (engine implemented in Phase 6; enforced by the Risk Engine in Phase 9)
+## 9. Event restrictions (implemented in Phase 6; enforced by the Risk Engine in Phase 9)
 
 | Situation | Restriction |
 |---|---|
@@ -142,8 +142,8 @@ a 19–20% adverse move, far beyond any structural stop this system will place.
 | Critical unscheduled event, reported but not verified | New entries blocked until conditions are stable |
 | Rumour or social media only | CAUTION at most |
 | Outage of the execution venue (Bybit), confirmed | NO_TRADE; data and execution restricted, until resolved and stable |
-| No calendar covers the coming period | New entries blocked (`block_when_calendar_unknown`) |
-| A source is down or stale | CAUTION, score at least 50 |
+| No current calendar covers now and the next block window, or no news source was read recently | New entries blocked (`block_when_events_unknown`) |
+| One source is down or stale, the others work | CAUTION, score at least 50 |
 
 *Stable* = at least 60 minutes since the newest evidence, and volatility, spread and depth all
 measured normal for 15 minutes without a gap. Missing measurements are not stable.

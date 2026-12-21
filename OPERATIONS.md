@@ -139,8 +139,13 @@ Notes:
 | `assess [--symbol BTCUSDT] [--at ISO-8601]` | Event risk, restriction, next block and unknowns |
 
 Notes:
-- `enabled_sources` is empty until the sources are chosen (D-048). `assess` then reports the risk
-  as unknown and `entries_allowed: false`.
+- Run `poll` every 10 minutes, for example with cron; it reads only what is due. Without a
+  successful news reading for an hour, `assess` returns `entries_allowed: false`.
+- **Every autumn:** OMB publishes the schedule for the next year. Transcribe its five rows into
+  `events/adapters.py` as a second `OmbSchedule` with the SHA-256 of the document, and enable it.
+- "The official schedule has changed" means the document must be read again: compare the dates,
+  then update them together with the hash.
+- "Unknown meeting date" or "no single time": the page has a new form. Read the page itself.
 - A source that refuses (401 / 403 / 451) is left alone for a day; 429 waits as long as asked.
   Both survive a restart. Do not work around a refusal.
 - An unreadable entry makes a whole calendar count as failed, on purpose.

@@ -74,6 +74,7 @@ def source_health(spec: SourceSpec, fetches: Sequence[SourceFetch], t: datetime)
         is_calendar=spec.is_calendar,
         last_success_at=last.at if last else None,
         consecutive_failures=failures,
+        coverage_from=last.coverage_from if last else None,
         coverage_until=last.coverage_until if last else None,
         detail=detail,
     )
@@ -186,30 +187,33 @@ class EventRiskEngine:
         return [source_health(s, logs.get(s.source_id, ()), t) for s in self._specs]
 
     def _unknown(self, known: Known, t: datetime) -> tuple[list[str], bool]:
-        """Missing inputs, and whether the macro calendar itself is one of them."""
+        """Missing inputs, and whether they leave the engine blind: no calendar that is
+        current and complete, or no news source read recently. One failing source out of
+        several is not blindness."""
         out: list[str] = []
         health = {h.source_id: h for h in self.health(known, t)}
+        blind = (SourceState.STALE, SourceState.NEVER_FETCHED)
+        current = {k for k, h in health.items() if h.state not in blind}
         uncovered = []
         for kind in self._c.major_macro:
-            covering = [
-                h
+            calendars = [
+                health[s.source_id]
                 for s in self._specs
-                if kind in s.covers
-                and (h := health[s.source_id]).coverage_until is not None
-                and h.coverage_until >= t + self._pre
+                if kind in s.covers and s.source_id in current
             ]
-            if not covering:
+            if not all(any(h.covers(at) for h in calendars) for at in (t, t + self._pre)):
                 uncovered.append(kind.value)
         if uncovered:
             out.append(f"no calendar covers {', '.join(uncovered)}")
-        if all(s.is_calendar for s in self._specs):
-            out.append("no news source is enabled")
+        no_news = not any(s.source_id in current for s in self._specs if not s.is_calendar)
+        if no_news:
+            out.append("no news source could be read recently")
         out += [
             f"source {h.source_id} is {h.state.value} ({h.detail})"
             for h in health.values()
             if h.state is not SourceState.OK
         ]
-        return out, bool(uncovered) and self._c.block_when_calendar_unknown
+        return out, (bool(uncovered) or no_news) and self._c.block_when_events_unknown
 
     def _is_major(self, s: Story) -> bool:
         return s.first.category is EventCategory.MACRO_SCHEDULED and (

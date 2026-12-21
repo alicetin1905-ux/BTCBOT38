@@ -100,6 +100,7 @@ def healthy(t: datetime, specs: Sequence[SourceSpec] = SPECS) -> dict[str, list[
                 at=t - MIN,
                 ok=True,
                 items=1,
+                coverage_from=t - timedelta(days=300) if s.is_calendar else None,
                 coverage_until=t + timedelta(days=300) if s.is_calendar else None,
             )
         ]

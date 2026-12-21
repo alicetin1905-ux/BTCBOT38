@@ -65,8 +65,9 @@ momentum = "15"
 entry = "5"
 
 [events]
-# No source is enabled until the user has chosen them (DECISION_LOG D-048).
-enabled_sources = []
+# Official sources only, chosen by the user (DECISION_LOG D-048).
+enabled_sources = ["omb-indicators-2027", "nyfed-calendar", "bea-calendar", "fomc-calendar",
+                   "fed-press", "cftc-press", "ecb-press", "boe-news", "boj-news", "bitcoin-core"]
 # Block windows around major scheduled macro events (master prompt section 16).
 pre_event_block_minutes = 30
 post_event_block_minutes = 15
@@ -74,7 +75,7 @@ post_event_block_minutes = 15
 major_macro = ["CPI", "PPI", "EMPLOYMENT", "GDP", "PCE", "FOMC_DECISION", "FOMC_PRESS_CONFERENCE"]
 approach_minutes = 240           # score rises over this period before an event
 aftermath_minutes = 120          # and falls back to zero after it
-block_when_calendar_unknown = true
+block_when_events_unknown = true
 unknown_risk_score = 50
 news_relevance_hours = 24
 story_window_hours = 48
