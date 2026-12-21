@@ -24,6 +24,7 @@ Source of truth: `src/btcbot/contracts/`. All contracts are frozen and reject un
 | OrderBookSnapshot | depth, update_id (u), sequence (seq), bids, asks | bids strictly desc; asks strictly asc; no zero sizes; not crossed or locked |
 | OrderBookUpdate | update_id, sequence, bids, asks | — |
 | PublicTrade | trade_id, price, size, taker_side, is_block_trade | — |
+| LiquidationEvent | liquidated_side, size, bankruptcy_price | BUY = a **long** position was liquidated. The price is the bankruptcy price, not a fill price |
 | FundingRate | funding_rate (signed), funding_time | — |
 | OpenInterest | open_interest, interval | — |
 | LongShortRatio | period (5min…1d), buy_ratio, sell_ratio | each in [0, 1]; buy + sell ≈ 1 (±0.01) |
@@ -101,7 +102,11 @@ bar after the gap and restarts warm-up (D-031). NaN = undefined (D-032).
 | Order block | On a BOS/CHoCH at bar b: the last opposite-colour candle j within `order_block_lookback` bars, with a displacement in the break's direction in (j, b]. Zone = candle j's range. Invalidated by a close beyond it |
 | Premium / discount | Dealing range = latest swing high and low. Equilibrium = midpoint; premium [eq, high], discount [low, eq]. Invalidated by a close outside the range, or replaced by a new range |
 | Regime | Primary: BULL_TREND if structure trend bullish AND close > EMA slow AND EMA fast > EMA slow AND momentum > 0; BEAR mirrored; else RANGE. Secondary: HIGH/LOW_VOLATILITY (mid-rank ATR% percentile over `volatility_lookback` bars), VOLATILITY_EXPANSION/CONTRACTION (bandwidth vs `bandwidth_lag` bars ago), TREND_EXHAUSTION (valid exhaustion within `exhaustion_window` bars). No regime during warm-up |
-| MicrostructureAssessment | state, book_synchronised, quality_score, spread_bps, depth by level count, imbalance [-1,1], cvd, buy_sell_ratio, est_slippage_bps, reasons | unsynchronised ⇒ DATA_UNAVAILABLE or LIQUIDITY_UNSTABLE; DATA_UNAVAILABLE ⇒ no score |
+| MicrostructureAssessment | state, book_synchronised, quality_score, mid_price, spread_bps, depth by level count, imbalance [-1,1], cvd, buy_sell_ratio, est_slippage_bps, notional_usdt, execution (BUY, SELL), walls, reject_recommended, features, unavailable_inputs, reasons | unsynchronised ⇒ DATA_UNAVAILABLE or LIQUIDITY_UNSTABLE and no book metrics; DATA_UNAVAILABLE ⇒ no score; LIQUIDITY_UNSTABLE ⇒ reject_recommended. **No approval, size or leverage field** |
+| ExecutionQuality | side, notional_usdt, complete, levels_used, average_price, spread_cost / slippage / impact / total_cost (bps), depth_share, adequate, reasons | cost figures ⇔ fully fillable; incomplete ⇒ not adequate |
+| LiquidityWall | side, price, notional_usdt, multiple_of_median, distance_bps, age_seconds, status | — |
+| EntryConfirmation | setup (BREAKOUT / PULLBACK), direction, breakout_level, verdict, score, components, microstructure_state, unavailable_inputs, reasons | UNAVAILABLE ⇔ no score, and names the missing inputs; unavailable or unstable microstructure can never be CONFIRMED |
+| LiveStress | liquidity_deteriorating, liquidation_spike, long / short liquidations (USDT), reasons | None = unavailable, which is not "calm" |
 | BTCInfluenceAssessment | target_symbol, direction_evaluated, stance, score, requires_additional_confirmation, btc_shock_detected, correlation, correlation_sample_size, reject_recommended, features, unavailable_inputs, reasons | OPPOSING/HIGH_RISK/UNAVAILABLE/shock ⇒ extra confirmation required; UNAVAILABLE ⇔ score None; reject_recommended only for OPPOSING/HIGH_RISK; features finite; correlation needs a sample size. **No approval, size or leverage field** |
 
 ### BTC influence rules (Phase 4; parameters in `[btc_influence]`, unvalidated, D-033)
@@ -116,7 +121,32 @@ bar after the gap and restarts warm-up (D-031). NaN = undefined (D-032).
 | Rejection recommended | OPPOSING or HIGH_RISK with score ≤ 25, or an active shock against the direction |
 | Shock (BTC 5M) | Rapid move: 3-bar log move ≥ 4 × σ × √3, σ from the 288 returns before the move. Or ≥ 2 of: relative volume ≥ 4; ATR ≥ 1.8 × ATR 12 bars ago; 1H CHoCH in the last 2 h. Active for 6 more bars after the last trigger |
 | Reported, not scored | Beta, relative strength (24 h), relative volume, relative volatility, ETH/BTC change and EMA trend (synthetic ETHUSDT / BTCUSDT) |
-| Always listed as unavailable | BTC dominance (D-036), sector strength, liquidations and liquidity deterioration (Phase 5) |
+| Live shock inputs (Phase 5) | A BTC liquidation spike and an unstable BTC order book each count as one supporting factor at the latest bar. They can add a shock, never remove one. Input older than 1 minute is ignored |
+| Always listed as unavailable | BTC dominance (D-036), sector strength. Without current live input also liquidations and liquidity deterioration (so on all history) |
+
+### Microstructure rules (Phase 5; parameters in `[microstructure]`, unvalidated, D-033)
+Windows use the arrival time. "Median" is over the kept book history (300 s, sampled every 0.5 s).
+| Item | Rule |
+|---|---|
+| Synchronised | Snapshot, then every delta with update id + 1, a rising sequence, no unknown deletes, no more levels than the depth, not crossed, no empty side. Otherwise the book is cleared until a new snapshot |
+| Usable book | Synchronised, last update ≤ 10 s ago, exchange timestamp within 5 s of arrival |
+| Spread, slippage, impact, cost | All in bps of the mid. Spread = best ask − best bid. Slippage = average fill vs best price. Impact = worst price reached vs best price. Total cost = average fill vs mid. Fees excluded |
+| Depth, imbalance | USDT over the top 5 / 10 / 20; (bid − ask) / (bid + ask) |
+| Depth share | Size / depth within `max_slippage_bps` of the best price (at least the best 5 levels) |
+| Execution adequate | BUY **and** SELL: fully fillable; spread ≤ 5, slippage ≤ 5, total cost ≤ 8 bps; depth share ≤ 10% |
+| Flow windows | Short 60 s, long 300 s. Defined only when fully covered. Block trades and duplicate ids excluded |
+| CVD, delta | Σ buy − Σ sell in USDT; delta = CVD / total, in [−1, 1]. `cvd` is the long window; `session_cvd_usdt` runs since the last hole |
+| Acceleration | Short-window volume rate / rate of the rest of the long window |
+| Exhaustion | Absorption: \|delta\| ≥ 0.40 over 300 s while price moved < 3 bps that way. Fading: a ≥ 3 bps move with \|delta\| ≥ 0.40, then flow at ≤ half the rate or reversed |
+| Wall | Level ≥ max(10 × median level, 5% of visible depth) within 50 bps. PERSISTENT from 30 s. Gone after losing 70% of its peak. CONSUMED if trades explain ≥ half of the loss, else CANCELLED (rapid ≤ 5 s). REPLENISHED (same price) or MIGRATED (±25% size, other price) within 3 s |
+| Suspicious | ≥ 60 rapid cancels per side in 300 s that neither refilled nor moved. A description, **not proof of spoofing** |
+| Unstable | Spread ≥ 4 × median and ≥ 1 bps, or depth within 5 bps < 30% of its median on a side. Holds for 10 s |
+| Pressure, state | 0.4 × mean imbalance (top 10, 30 s) + 0.6 × delta (60 s). ≥ +0.25 BUY_PRESSURE, ≤ −0.25 SELL_PRESSURE, else BALANCED |
+| Quality score | 25 points each for spread, slippage and depth-share room under their limits, and stability. Says nothing about direction and is **not a probability** |
+| Entry confirmation | Inputs 0–1: displacement (body / 1.5 ATR), relative volume (1 → 0, 2 → 1), imbalance, aggressive flow, CVD (each (1 ± x) / 2, at most 0.5 when exhausted), spread, stability (at most 0.5 when suspicious), pullback quality (pullbacks only), execution cost. Weighted to 0–100 |
+| Verdict | REJECTED (unstable or inadequate execution) → UNAVAILABLE (any input missing) → CONFIRMED (score ≥ 60, pressure leans in the trade direction, setup intact) → NOT_CONFIRMED |
+| Pullback quality | 1 at 0.30% retracement, 0.5 at 0.15% / 0.60%, 0 outside; reduced by up to half when pullback volume reaches breakout volume |
+| Liquidation spike | ≥ 1,000,000 USDT and ≥ 5% of the USDT traded in 300 s, valued at bankruptcy prices |
 
 ## Committee (`contracts/committee.py`)
 | Contract | Key fields | Invariants |
@@ -168,4 +198,10 @@ epoch milliseconds. The full design for later phases is in ARCHITECTURE.md §10.
 | `long_short_ratio` | symbol, period, ts_ms | buy_ratio, sell_ratio, source, ingest_ts_ms |
 | `data_quality_events` | id (autoincrement) | kind, severity, detected_at_ms (indexed), symbol, timeframe, stream, window_start_ms, window_end_ms, details |
 
-Order books and public trades are **not** stored in Phase 2 (Phase 5).
+Order books, public trades and liquidations are not stored in the database. They are recorded
+on request to gzip files (below, D-045).
+
+### Microstructure recording (`btcbot-microstructure`, version 1)
+Gzip JSON lines. Line 1: `{"format", "version", "topics"}`. Then one row per message:
+`{"rx": arrival time in UTC epoch microseconds, "m": raw Bybit message}`, or
+`{"rx", "e": "reconnect"}` for a new connection. A file cut off by a crash can be read up to the cut.

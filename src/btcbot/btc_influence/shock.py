@@ -13,8 +13,10 @@ A bar *triggers* on a rapid move, or on at least two of the supporting
 factors. A shock stays active for ``shock_cooldown_bars`` after the last
 trigger. Its direction is the sign of the k-bar move at that trigger.
 
-Not available before Phase 5: liquidation events and liquidity
-deterioration (order book). They are reported as unavailable, never guessed.
+Two more supporting factors exist only live: a liquidation spike and
+deteriorating order-book liquidity (Phase 5). The caller passes them as
+``live`` factors; they count at the latest bar only. Without them (all
+history before live operation) they are reported as unavailable, never guessed.
 """
 
 from __future__ import annotations
@@ -72,7 +74,7 @@ class ShockDetector:
         self._cache[i] = out
         return out
 
-    def _trigger(self, i: int) -> Trigger | None:
+    def _trigger(self, i: int, live: tuple[str, ...] = ()) -> Trigger | None:
         cfg, ind, lc = self.cfg, self.a.indicators, self.logc
         k = cfg.shock_move_bars
         move = float(lc[i] - lc[i - k])
@@ -102,19 +104,23 @@ class ShockDetector:
         hi = bisect_right(self.choch_times, t)
         if hi > lo:
             factors.append(f"1H CHoCH within {cfg.shock_choch_hours} h")
+        factors += live
         supporting = len(factors) - (1 if rapid else 0)
         if rapid or supporting >= 2:
             return Trigger(i, move, scaled, tuple(factors))
         return None
 
-    def state_at(self, i: int) -> ShockState:
-        """Shock state known at the close of 5M bar ``i``."""
+    def state_at(self, i: int, live: tuple[str, ...] = ()) -> ShockState:
+        """Shock state known at the close of 5M bar ``i``, plus ``live`` factors
+        observed since. Live factors can add a shock, never remove one."""
         if not self.evaluable(i):
             need = self.cfg.shock_move_bars + self.cfg.shock_lookback + 1
             return ShockState(False, False, 0, None, f"shock statistics need {need} 5M bars")
         seg = self.a.bars.segment_of(i)
         for j in range(i, max(seg.start, i - self.cfg.shock_cooldown_bars) - 1, -1):
             trig = self.trigger_at(j)
+            if j == i and live:
+                trig = self._trigger(i, live)
             if trig is not None:
                 direction = 1 if trig.move > 0 else -1 if trig.move < 0 else 0
                 when = self.a.bars.close_time(j)

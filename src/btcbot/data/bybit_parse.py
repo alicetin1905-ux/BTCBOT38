@@ -19,6 +19,7 @@ from btcbot.contracts.market import (
     Candle,
     FundingRate,
     Instrument,
+    LiquidationEvent,
     LongShortRatio,
     OpenInterest,
     OrderBookLevel,
@@ -296,6 +297,29 @@ def parse_public_trades(message: JSON, ingest_ts: datetime) -> list[PublicTrade]
                 size=d["v"],
                 taker_side=_SIDES[d["S"]],
                 is_block_trade=bool(d.get("BT", False)),
+            )
+        )
+    return out
+
+
+def parse_liquidations(message: JSON, ingest_ts: datetime) -> list[LiquidationEvent]:
+    """``S`` is the liquidated POSITION side (Buy = a long was liquidated);
+    ``p`` is the bankruptcy price, not a fill price (Bybit v5 docs)."""
+    out = []
+    for d in message["data"]:
+        if d["S"] not in _SIDES:
+            raise ParseError(f"unknown liquidation side {d['S']!r}")
+        out.append(
+            _wrap(
+                "liquidation",
+                LiquidationEvent,
+                symbol=d["s"],
+                source="bybit.ws",
+                source_ts=_ms(d["T"]),
+                ingest_ts=ingest_ts,
+                liquidated_side=_SIDES[d["S"]],
+                size=d["v"],
+                bankruptcy_price=d["p"],
             )
         )
     return out

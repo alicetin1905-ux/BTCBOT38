@@ -179,8 +179,8 @@ async def cmd_live(cfg: DataConfig, repo: MarketRepository, a: argparse.Namespac
                 s: {"last_price": str(t.last_price), "source_ts": t.source_ts.isoformat()}
                 for s, t in live.latest_ticker.items()
             },
-            # Last snapshot only (deltas are not applied before Phase 5): shown
-            # with its age so it is never mistaken for the current book.
+            # Last snapshot, not the current book (btcbot.microstructure keeps that
+            # one). Shown with its age so the two are never confused.
             "last_book_snapshot": {
                 s: {
                     "best_bid": str(b.bids[0].price),

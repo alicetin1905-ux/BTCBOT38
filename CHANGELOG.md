@@ -1,5 +1,29 @@
 # CHANGELOG
 
+## [0.5.0] — 2026-12-21 — Phase 5: microstructure and liquidity intelligence
+### Added
+- `microstructure.book`: local order book from snapshot + deltas with integrity checks.
+- `microstructure.metrics` / `execution`: spread, depth, imbalance, concentration, slippage,
+  impact, and execution adequacy for a proposed size.
+- `microstructure.flow`: aggressor volume, CVD, acceleration, trade sizes, exhaustion.
+- `microstructure.liquidity`: liquidity changes, stability, walls and what became of them.
+- `microstructure.engine`: `MicrostructureAssessment` (five states, quality score, rejection)
+  and `LiveStress`.
+- `microstructure.confirmation`: breakout and pullback confirmation (nine inputs, 0–100).
+- `microstructure.recording`: record raw order flow, replay it through the live code.
+- `python -m btcbot.microstructure live|replay`.
+- `data.live`: `MarketObserver` and `Tap` hooks; liquidation stream (`allLiquidation`).
+- BTC shocks: liquidation spike and unstable BTC book as live supporting factors (D-047).
+- Contracts `ExecutionQuality`, `LiquidityWall`, `EntryConfirmation`, `LiveStress`,
+  `LiquidationEvent`. Config `[microstructure]` (unvalidated starting values).
+- 90 tests (432 total), including a real recorded order book.
+### Changed
+- `MicrostructureAssessment`: LIQUIDITY_UNSTABLE must recommend rejection; an unsynchronised
+  book must not carry book metrics.
+- A dropped order-book message now triggers a resubscription.
+- `BtcInfluenceEngine.assess` takes optional `live` stress. Without it, results are unchanged
+  apart from the wording of two unavailable inputs.
+
 ## [0.4.0] — 2026-12-21 — Phase 4: BTC market influence engine
 ### Added
 - `btc_influence.sync`: synchronised closes and returns that never span a gap.

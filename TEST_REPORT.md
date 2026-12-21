@@ -1,5 +1,53 @@
 # TEST REPORT
 
+## Phase 5 — Microstructure and liquidity intelligence — 2026-12-21
+
+### Automated checks
+| Check | Result |
+|---|---|
+| Tests, Py 3.13.18 and 3.12.3 | **432 passed**, 0 failed |
+| ruff check / format | clean (94 files) |
+| mypy --strict | clean (82 files) |
+
+### New tests (90)
+| File | Tests | Covers |
+|---|---:|---|
+| `test_microstructure.py` | 86 | every book integrity rule; service reset; **real recorded book** vs the independent best-price topic at the same `seq`; loss of each single real message detected; gap → resubscribe → recovery; malformed / out-of-order messages; spread, depth, imbalance, slippage, CVD, ratios, acceleration, trade sizes and liquidity turnover **by hand**; cost never falls with size; each execution limit; size beyond the visible book; real CVD vs an independent sum; window coverage; exhaustion; wall fates, refill, migration, leaving the visible range; suspicious vs re-quoting; pressure states; depth collapse and spread blow-out → unstable → rejected; stale, delayed, silent and quiet streams; liquidation spike; candle evidence point-in-time; confirmation score by hand, both directions, pullback rules, missing inputs; **missing history** before / inside / after a recording; **truncation**; damaged files; CLI; no route from candles to books |
+| `test_btc_influence.py` (+3) | 35 | live factors add a shock and never remove one; one factor is not enough; missing, old, future or wrong-symbol input |
+| `test_ingest_live.py` (+1) | 19 | a silent liquidation stream does not block entries |
+
+### Live verification (public Bybit WebSocket)
+| Check | Result |
+|---|---|
+| Book vs independent topics at the same `seq` (ETHUSDT) | top 50 of the 200-level book equals the 50-level book **395 / 395**; best prices and sizes equal `orderbook.1` **145 / 145** |
+| Continuity | 43,782 order-book messages over five runs: 0 desyncs, 0 parse errors |
+| 8-minute run, 6 symbols | 60,583 recorded messages; 2,694 assessments, **0 replay mismatches** |
+| Forced disconnect, 200 s and 190 s runs | `DATA_UNAVAILABLE` until the warm-up was complete again, then normal states; 965 assessments, 0 replay mismatches |
+| Recomputation from the raw file by separate code | spread, depth, imbalance, slippage both sides, CVD, ratio, acceleration, delta and price move at 21 moments on BTC, LTC and HYPE: largest relative error 6e-11 (rounding) |
+| Lookahead on real data | ETHUSDT, later messages removed: **0 mismatches in 5** |
+| Liquidations | HYPEUSDT 5-minute total equals a separate connection (5,386.42 USDT) |
+| Ticker stream | best prices equal in 93% of comparisons in the 8-minute run; the rest is timing between two streams |
+
+How often things happened in the 8-minute run (a description, **not evidence of value**):
+LIQUIDITY_UNSTABLE 0% (BTC, SOL, LTC), 2% (SUI), 6–7% (ETH), 16% (HYPE) of the seconds.
+
+### Defects found and fixed before commit
+1. **"Suspicious" was always on** for BTCUSDT: re-quoted orders counted as cancellations (D-044).
+2. **Confirmation in both directions.** With identical, assumed candle evidence on the 8-minute
+   recording, LONG was confirmed 854 times and SHORT 629 times. Pressure must now lean in the
+   trade direction; no moment confirms both any more (D-046).
+3. **Depth share** against the top 20 levels rejected orders that cost about 1 bps (D-043).
+4. A migration within one 0.5 s sample was missed; found while reviewing the first version.
+5. The average price on a single level carried a 1e-24 rounding error.
+
+### Not verified
+- **Lost messages in live operation:** none occurred. Gap recovery is proven by removing real
+  messages and with synthetic gaps; live, only a forced disconnect was tested.
+- **Slippage against real fills:** impossible in a paper-only system.
+- **A real liquidation spike** did not occur; the rule is tested with synthetic events.
+- **Entry confirmation with real candles and real order flow together** (KNOWN_LIMITATIONS.md).
+- Whether any signal has predictive value.
+
 ## Phase 4 — BTC market influence engine — 2026-12-21
 
 ### Automated checks

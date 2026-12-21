@@ -9,6 +9,7 @@ performance claim of any kind is made.
 |---|---|---|---|
 | OHLCV 5M–4H | Bybit REST klines **or** candles aggregated from `public.bybit.com/trading` daily trade files | trades since 2020-03-25 (BTCUSDT) | Aggregated candles are tagged `bybit.archive`. Before use, they will be checked against REST klines where REST is reachable |
 | Order book | `quote-saver.bycsi.com` recorded books | since 2023-01-18 (BTCUSDT) | Used only where recorded. **Never rebuilt from candles** |
+| Own recordings | `btcbot.microstructure live --record` | from when recording starts | Replayed through the live code. Unrecorded moments are `DATA_UNAVAILABLE`; a backtest must report how many of its decisions had no microstructure data |
 | Funding history | REST only | unavailable from the cloud dev env | If missing, the run is labelled "funding not modelled"; never estimated |
 | Open interest | REST only | as above | as above |
 | News/events | Phase 6 store | from when collection starts, plus official calendars | No historical news is invented |

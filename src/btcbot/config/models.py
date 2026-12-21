@@ -319,6 +319,98 @@ class BtcInfluenceConfig(Contract):
         return self
 
 
+Ratio = Annotated[Decimal, Field(gt=0, le=1)]
+Seconds = Annotated[int, Field(ge=1, le=86_400)]
+
+
+class ConfirmationWeights(Contract):
+    """Weights of the nine inputs of spec 13.5. ``pullback_quality`` applies to
+    pullbacks only; for a breakout the other eight are renormalised."""
+
+    displacement: Weight
+    relative_volume: Weight
+    imbalance: Weight
+    aggressive_flow: Weight
+    cvd: Weight
+    spread_behaviour: Weight
+    liquidity_stability: Weight
+    pullback_quality: Weight
+    execution_cost: Weight
+
+    @model_validator(mode="after")
+    def _sum(self) -> Self:
+        total = sum((getattr(self, f) for f in type(self).model_fields), Decimal(0))
+        if total != 1:
+            raise ValueError(f"confirmation weights must sum to exactly 1, got {total}")
+        if self.pullback_quality == 1:
+            raise ValueError("pullback_quality cannot carry all the weight")
+        return self
+
+
+class MicrostructureConfig(Contract):
+    orderbook_depth: Literal[50, 200, 1000]
+    sample_interval_ms: Annotated[int, Field(ge=50, le=10_000)]
+    history_seconds: Seconds
+    min_history_seconds: Seconds
+    max_feed_delay_seconds: Decimal = Field(gt=0, le=60)
+    imbalance_levels: Literal[5, 10, 20]
+    imbalance_window_seconds: Seconds
+    flow_short_seconds: Seconds
+    flow_long_seconds: Seconds
+    min_trades: Annotated[int, Field(ge=1, le=100_000)]
+    large_trade_multiple: Decimal = Field(gt=1, le=10_000)
+    exhaustion_delta: Ratio
+    exhaustion_move_bps: Decimal = Field(gt=0, le=1000)
+    exhaustion_rate_ratio: Ratio
+    pressure_weight_imbalance: Weight
+    pressure_weight_flow: Weight
+    pressure_at: Ratio
+    wall_multiple: Decimal = Field(gt=1, le=10_000)
+    wall_min_share: Ratio
+    wall_max_distance_bps: Decimal = Field(gt=0, le=1000)
+    wall_persist_seconds: Seconds
+    wall_drop_fraction: Ratio
+    wall_rapid_cancel_seconds: Seconds
+    wall_link_seconds: Seconds
+    wall_size_tolerance: Ratio
+    suspicious_cancels: Annotated[int, Field(ge=1, le=1000)]
+    stability_band_bps: Decimal = Field(gt=0, le=1000)
+    unstable_spread_ratio: Decimal = Field(gt=1, le=1000)
+    unstable_spread_min_bps: Decimal = Field(gt=0, le=1000)
+    unstable_depth_ratio: Decimal = Field(gt=0, lt=1)
+    unstable_hold_seconds: Seconds
+    max_spread_bps: Decimal = Field(gt=0, le=1000)
+    max_slippage_bps: Decimal = Field(gt=0, le=1000)
+    max_total_cost_bps: Decimal = Field(gt=0, le=1000)
+    max_depth_share: Ratio
+    liquidation_window_seconds: Seconds
+    liquidation_min_usdt: Decimal = Field(gt=0)
+    liquidation_volume_share: Ratio
+    confirm_at: Decimal = Field(gt=0, le=100)
+    breakout_max_age_bars: Annotated[int, Field(ge=1, le=1000)]
+    displacement_full_atr: Decimal = Field(gt=0, le=100)
+    relative_volume_full: Decimal = Field(gt=1, le=1000)
+    weights: ConfirmationWeights
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        if self.pressure_weight_imbalance + self.pressure_weight_flow != 1:
+            raise ValueError("pressure weights must sum to exactly 1")
+        if self.flow_short_seconds >= self.flow_long_seconds:
+            raise ValueError("flow_short_seconds must be shorter than flow_long_seconds")
+        if self.min_history_seconds > self.history_seconds:
+            raise ValueError("min_history_seconds exceeds history_seconds")
+        if self.imbalance_window_seconds > self.history_seconds:
+            raise ValueError("imbalance window exceeds the kept history")
+        if self.sample_interval_ms >= self.min_history_seconds * 1000:
+            raise ValueError("sampling must be faster than the minimum history")
+        if self.wall_rapid_cancel_seconds >= self.wall_persist_seconds:
+            raise ValueError("a rapid cancel must be faster than persistence")
+        if self.liquidation_window_seconds > self.flow_long_seconds:
+            raise ValueError("liquidations are compared with trade flow: window too long")
+        return self
+
+
 class ReportingConfig(Contract):
     timezone: str
 
@@ -349,4 +441,5 @@ class AppConfig(Contract):
     quant: QuantConfig
     regime: RegimeConfig
     btc_influence: BtcInfluenceConfig
+    microstructure: MicrostructureConfig
     reporting: ReportingConfig

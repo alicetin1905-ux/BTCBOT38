@@ -34,9 +34,7 @@ Current as of Phase 2 (2026-12-21). Only implemented behaviour is described as w
 - Archive backfill costs ≈ 70–90 MB and ≈ 15 s per BTCUSDT day (≈ 30 GB, ≈ 1.5 h per year).
 
 ## Live data (Phase 2)
-- Order book: only the **last snapshot** per symbol is kept. Deltas are parsed and validated
-  but not applied, so there is no maintained local book, no sequence-gap recovery and no
-  depth metrics until Phase 5. Order books and public trades are not stored.
+- Order books and public trades are stored only when a recording is requested (Phase 5).
 - Gaps caused by a WS outage are **detected** (GAP event on the next confirmed bar) but not
   filled automatically. Filling is manual (`backfill-rest` where REST works, or
   `backfill-archive` once the UTC day is complete). Scheduling belongs to the orchestrator.
@@ -59,9 +57,10 @@ Current as of Phase 2 (2026-12-21). Only implemented behaviour is described as w
   external charting platform.
 
 ## BTC influence (Phase 4)
-- **BTC dominance, sector strength, liquidations and liquidity deterioration are not used.**
-  Each assessment lists them as unavailable. Dominance is an open decision (D-036); the last
-  two come with Phase 5.
+- **BTC dominance and sector strength are not used.** Each assessment lists them as
+  unavailable (dominance: D-036). Liquidations and liquidity deterioration exist only live,
+  so on historical data the shock rule runs without them. The `btc_influence` CLI works on
+  stored candles and does not pass them.
 - All weights and thresholds are unvalidated. On 59 days of real data the shock rule fired
   85 separate times (≈ 1.4 per day, active 4.5% of the time). Whether that is too often is
   a question for Phases 8–10.
@@ -71,6 +70,29 @@ Current as of Phase 2 (2026-12-21). Only implemented behaviour is described as w
 - A negative correlation counts as no coupling, not as an inverse relation.
 - One assessment takes about 60 ms on 60 days of data. That is fine live, but slow for
   a long backtest (Phase 10).
+
+## Microstructure (Phase 5)
+- All `[microstructure]` values are unvalidated (D-033). They were checked only for sensible
+  *frequency* on about 8 minutes of six symbols in one evening. Whether any of it predicts
+  anything is a question for Phases 8–10.
+- **Execution figures are estimates**: the visible book at one instant, without latency, fees,
+  hidden or RPI orders, or the reaction of others. No real order can confirm them here.
+- The update id rule (+1 per message) is measured, not promised by Bybit (D-041).
+- Samples are 0.5 s apart. Orders that appear and vanish in between are not seen.
+- Cancelled versus traded is inferred from public trades at the same price. Trades against
+  hidden or RPI orders can blur it.
+- "Suspicious" has one fixed threshold for all symbols, set above the normal BTC rate
+  (40–50 per 5 minutes). On quiet symbols (0–4) it will rarely trigger. The raw counts are
+  always reported.
+- On fine-tick symbols 200 levels cover only a few bps (BTCUSDT ≈ ±6), so walls further away
+  are not seen.
+- Symbols without a trade for 120 s, or with fewer than 20 trades in 5 minutes, get no state.
+- The pullback range uses the fixed percentages. `pullback.volatility_aware` is not applied
+  yet; it belongs to the strategies (Phase 8).
+- Entry confirmation was run on real order flow, but with **assumed** candle evidence: no
+  current candle history is available here (REST is blocked). The full chain needs a longer
+  live run.
+- Nothing consumes the results yet (strategies: Phase 8; Risk Engine: Phase 9).
 
 ## Modelling assumptions (flagged)
 - Fee defaults (taker 0.055%, maker 0.020%) are assumptions to verify (D-011).
@@ -92,5 +114,6 @@ Current as of Phase 2 (2026-12-21). Only implemented behaviour is described as w
 ## Operational
 - API has no authentication. It binds to 127.0.0.1 by default. Do not expose it publicly.
 - No Docker image or deployment configuration yet (Phase 12).
-- Server clock drift relative to exchange time is **not monitored**. `probe` reports the
+- Server clock drift relative to exchange time is **not monitored**, except that a book whose
+  timestamp is more than 5 s away from its arrival is refused (Phase 5). `probe` reports the
   skew only where REST works; `CLOCK_SKEW` events exist but nothing raises them yet.

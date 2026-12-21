@@ -161,6 +161,14 @@ class PublicTrade(MarketRecord):
     is_block_trade: bool = False
 
 
+class LiquidationEvent(MarketRecord):
+    """One public liquidation (Bybit ``allLiquidation``)."""
+
+    liquidated_side: Side  # BUY = a long position was liquidated (forced selling)
+    size: PositiveDecimal
+    bankruptcy_price: PositiveDecimal  # not the execution price
+
+
 class FundingRate(MarketRecord):
     funding_rate: FinDecimal  # may be negative
     funding_time: UtcDatetime

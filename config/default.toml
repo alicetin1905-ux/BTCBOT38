@@ -160,5 +160,61 @@ shock_choch_hours = 2
 shock_cooldown_bars = 6            # shock stays active 30 min after its last trigger
 relative_bars = 24                 # 1H bars for relative strength and ETH/BTC change
 
+[microstructure]
+# Phase 5. Unvalidated starting values (DECISION_LOG D-033 applies).
+orderbook_depth = 200              # levels per side; Bybit offers 50, 200, 1000
+sample_interval_ms = 500           # book history used for stability and walls
+history_seconds = 300
+min_history_seconds = 60           # no state before this much uninterrupted book
+max_feed_delay_seconds = 5.0       # exchange timestamp vs arrival
+imbalance_levels = 10
+imbalance_window_seconds = 30      # imbalance is averaged: one instant is noise
+flow_short_seconds = 60
+flow_long_seconds = 300
+min_trades = 20
+large_trade_multiple = 10.0        # vs the median trade
+exhaustion_delta = 0.40            # |buy - sell| / total: "strong" flow
+exhaustion_move_bps = 3.0          # strong flow that moves price less than this = absorption
+exhaustion_rate_ratio = 0.50       # flow rate now vs before = fading
+pressure_weight_imbalance = 0.40
+pressure_weight_flow = 0.60
+pressure_at = 0.25
+wall_multiple = 10.0               # vs the median level on that side
+wall_min_share = 0.05              # of the visible depth on that side
+wall_max_distance_bps = 50.0
+wall_persist_seconds = 30
+wall_drop_fraction = 0.70          # losing this much of its peak = gone
+wall_rapid_cancel_seconds = 5
+wall_link_seconds = 3              # replenishment / migration must follow within this
+wall_size_tolerance = 0.25
+suspicious_cancels = 60            # per side in the kept history; BTC normally shows 40-50
+stability_band_bps = 5.0
+unstable_spread_ratio = 4.0        # vs the median spread
+unstable_spread_min_bps = 1.0      # a 1 -> 4 tick move on BTC is not instability
+unstable_depth_ratio = 0.30        # near-touch depth vs its median
+unstable_hold_seconds = 10         # stays unstable this long after the last trigger
+max_spread_bps = 5.0
+max_slippage_bps = 5.0
+max_total_cost_bps = 8.0           # spread + slippage, one way, fees excluded
+max_depth_share = 0.10             # of the depth within max_slippage_bps of the best price
+liquidation_window_seconds = 300
+liquidation_min_usdt = 1000000.0
+liquidation_volume_share = 0.05    # of the traded USDT in the same window
+confirm_at = 60.0
+breakout_max_age_bars = 12
+displacement_full_atr = 1.5        # breakout body in ATR for full marks
+relative_volume_full = 2.0
+
+[microstructure.weights]
+displacement = 0.15
+relative_volume = 0.10
+imbalance = 0.10
+aggressive_flow = 0.15
+cvd = 0.10
+spread_behaviour = 0.05
+liquidity_stability = 0.10
+pullback_quality = 0.15
+execution_cost = 0.10
+
 [reporting]
 timezone = "Europe/Brussels"

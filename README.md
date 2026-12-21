@@ -16,8 +16,10 @@ public WebSocket and trade archives. REST code exists but is not used, because B
 geo-blocked from the development environment. **Phase 3 of 13 (quant analysis and market
 structure) is complete**: indicators, swings, BOS/CHoCH, SMC zones and a regime classifier,
 all point-in-time and verified free of lookahead. **Phase 4 of 13 (BTC market influence) is
-complete**: BTC bias, shocks, correlation and an influence score, as context only. No
-strategy or trading functionality exists yet.
+complete**: BTC bias, shocks, correlation and an influence score, as context only. **Phase 5
+of 13 (microstructure and liquidity) is complete**: a synchronised local order book, trade
+flow and CVD, walls, execution quality, breakout / pullback confirmation, and recording with
+replay. No strategy or trading functionality exists yet.
 See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for authoritative progress.
 
 ## Quick start
@@ -30,6 +32,7 @@ uv run python -m btcbot.data backfill-archive --days 3  # BTCUSDT candles from p
 uv run python -m btcbot.data live --seconds 60          # live WS ingest with staleness checks
 uv run python -m btcbot.regime --db data/btcbot.sqlite analyse --timeframe 240  # structure + regime
 uv run python -m btcbot.btc_influence --db data/btcbot.sqlite assess --symbol ETHUSDT  # BTC context
+uv run python -m btcbot.microstructure live --seconds 90  # order book, trade flow, liquidity (live)
 ```
 
 ## Documentation

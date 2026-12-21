@@ -20,7 +20,7 @@ from btcbot.btc_influence.engine import ALWAYS_UNAVAILABLE, BTC, Key
 from btcbot.btc_influence.shock import ShockDetector
 from btcbot.btc_influence.sync import SyncError, synced
 from btcbot.contracts import Candle
-from btcbot.contracts.analysis import BTCInfluenceAssessment, BTCStance
+from btcbot.contracts.analysis import BTCInfluenceAssessment, BTCStance, LiveStress
 from btcbot.contracts.common import Direction, Timeframe
 from btcbot.quant.analysis import Analysis, analyse
 from btcbot.quant.series import Bars
@@ -456,3 +456,69 @@ def test_cli_without_btc_data_exits_with_a_message(tmp_path: Path) -> None:
     db = _store(tmp_path / "b.sqlite", eth)
     with pytest.raises(SystemExit, match="no stored BTCUSDT 5M candles"):
         main(["--db", db, "assess"])
+
+
+# ============================================================ live shock inputs (Phase 5)
+def stress(t: datetime, spike: bool | None, shaky: bool | None, sym: str = BTC) -> LiveStress:
+    return LiveStress(
+        symbol=sym,
+        as_of=t,
+        liquidation_spike=spike,
+        liquidity_deteriorating=shaky,
+        reasons=("synthetic",),
+    )
+
+
+def test_live_stress_adds_supporting_factors(market: dict[Key, Analysis]) -> None:
+    eng = engine(market)
+    b5 = market[(BTC, Timeframe.M5)].bars
+    det = eng.shock
+    assert det is not None
+    calm = next(
+        i
+        for i in range(2500, len(b5))
+        if not det.state_at(i).active and not det._trigger(i, ("x",))
+    )
+    t = b5.close_time(calm)
+    base = eng.assess("ETHUSDT", Direction.LONG, t)
+    assert not base.btc_shock_detected
+    both = eng.assess("ETHUSDT", Direction.LONG, t, stress(t, True, True))
+    assert both.btc_shock_detected and both.stance is BTCStance.HIGH_RISK
+    assert both.requires_additional_confirmation and both.score == base.score
+    assert any("liquidation spike" in r for r in both.reasons)
+    # One factor alone is not a shock (the rule is unchanged), and calm input changes nothing.
+    for spike, shaky in ((True, False), (False, True), (False, False)):
+        x = eng.assess("ETHUSDT", Direction.LONG, t, stress(t, spike, shaky))
+        assert not x.btc_shock_detected and x.stance is base.stance
+        assert not any(u.startswith("liqui") for u in x.unavailable_inputs)
+    # Live factors are not written into the bar history.
+    assert eng.assess("ETHUSDT", Direction.LONG, t) == base
+
+
+def test_missing_or_old_live_stress_is_listed_as_unavailable(market: dict[Key, Analysis]) -> None:
+    eng = engine(market)
+    b5 = market[(BTC, Timeframe.M5)].bars
+    t = b5.close_time(2500)
+    old = stress(t - timedelta(minutes=2), True, True)
+    base = eng.assess("ETHUSDT", Direction.LONG, t)
+    for live in (None, old, stress(t, None, None)):
+        x = eng.assess("ETHUSDT", Direction.LONG, t, live)
+        assert x == base
+        assert sum(u.startswith("liqui") for u in x.unavailable_inputs) == 2
+    with pytest.raises(ValueError, match="later than"):
+        eng.assess("ETHUSDT", Direction.LONG, t, stress(t + timedelta(seconds=1), True, True))
+    with pytest.raises(ValueError, match="must be for BTCUSDT"):
+        eng.assess("ETHUSDT", Direction.LONG, t, stress(t, True, True, "ETHUSDT"))
+
+
+def test_live_factors_never_remove_a_shock() -> None:
+    det = ShockDetector(analyse(_shock_series(500), quant_cfg()), None, btc_cfg())
+    for i in range(500, 503 + btc_cfg().shock_cooldown_bars):
+        assert det.state_at(i, ()).active
+        assert det.state_at(i, ("liquidation spike",)).active
+    calm = 499
+    assert not det.state_at(calm, ("one factor",)).active
+    both = det.state_at(calm, ("liquidation spike", "order-book liquidity deteriorating"))
+    assert both.active and both.trigger is not None and both.trigger.index == calm
+    assert not det.state_at(calm).active  # not cached
+    assert not det.state_at(100, ("a", "b")).available  # statistics still required

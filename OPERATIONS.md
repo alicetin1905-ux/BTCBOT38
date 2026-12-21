@@ -74,8 +74,8 @@ Notes:
 - A REST failure from `discover`/`backfill-rest` is recorded as a quality event
   (`ACCESS_BLOCKED` CRITICAL for 403, `API_ERROR` WARNING otherwise) before the command
   exits with code 2.
-- `live` holds the latest order-book **snapshot** only. Deltas are not applied before
-  Phase 5, so the output shows the snapshot's age. It is not a current book.
+- `btcbot.data live` shows the latest order-book **snapshot** with its age. It is not the
+  current book; that one is kept by `btcbot.microstructure` (below).
 
 ## Analysis CLI (Phase 3)
 `python -m btcbot.regime --db PATH <command>` reads stored candles (read-only) and prints JSON.
@@ -106,3 +106,24 @@ It needs BTCUSDT on 5M / 15M / 1H / 4H, and 1H for the target and ETHUSDT.
 
 `UNAVAILABLE` usually means too little history (about 19 days of 4H bars are needed), a
 missing timeframe, or a gap within the last 24 hours of 5M bars. The reasons say which.
+
+## Microstructure CLI (Phase 5)
+`python -m btcbot.microstructure <command>`. Public data only; prints JSON.
+
+| Command | What it does |
+|---|---|
+| `live [--symbols BTCUSDT] [--seconds 90] [--notional 2000] [--record FILE] [--force-reconnect-after N] [--db PATH]` | Follows order book, trades and liquidations, assesses every second, and compares the best prices with the ticker stream. With `--record` it stores the raw messages and then checks that a replay gives the same assessments (`replay_mismatches` must be 0) |
+| `replay --file FILE [--symbols] [--notional] [--at ISO-8601] [--step 1]` | Assessments from a recording, at one moment or over the whole file |
+
+Notes:
+- **Warm-up:** 60 s of uninterrupted book and trades before any state, 300 s before CVD,
+  acceleration, exhaustion, liquidation spikes and entry confirmation. Every reconnect or
+  lost message starts this again. The reasons say what is missing.
+- `--notional` defaults to the largest position the risk limits allow (2,000 USDT).
+- `--record` never overwrites a file. Measured size: about 1.5 MB per minute for six
+  symbols in an active market (≈ 2 GB per day). Nothing rotates or deletes recordings.
+- `book_desyncs` above 0 means messages were lost; the service resubscribed by itself. A
+  steadily rising number points to a network problem, or to Bybit changing the update-id
+  rule (D-041).
+- `best_price_vs_ticker_stream` normally shows some `differs`: the two streams are not
+  stamped alike.

@@ -24,7 +24,7 @@ from btcbot.btc_influence.relative import correlation, cross_trend, ratio, relat
 from btcbot.btc_influence.shock import ShockDetector, ShockState
 from btcbot.btc_influence.sync import synced
 from btcbot.config.models import BtcInfluenceConfig, QuantConfig, RegimeConfig
-from btcbot.contracts.analysis import BTCInfluenceAssessment, BTCStance, RegimeLabel
+from btcbot.contracts.analysis import BTCInfluenceAssessment, BTCStance, LiveStress, RegimeLabel
 from btcbot.contracts.common import Bias, Direction, Timeframe
 from btcbot.quant.analysis import Analysis
 from btcbot.regime.classifier import classify
@@ -39,9 +39,10 @@ REQUIRED = (TF5, TF15, TF1H, TF4H)
 ALWAYS_UNAVAILABLE = (
     "btc_dominance (no reliable source decided, D-036)",
     "sector_strength (no sector taxonomy source)",
-    "liquidation_events (Phase 5)",
-    "liquidity_deterioration (order book, Phase 5)",
 )
+
+#: Older live stress says nothing about now.
+MAX_STRESS_AGE = timedelta(minutes=1)
 
 Key = tuple[str, Timeframe]
 
@@ -78,7 +79,30 @@ class BtcInfluenceEngine:
         )
 
     # --------------------------------------------------------------- BTC side
-    def btc_context(self, t: datetime) -> BtcContext:
+    @staticmethod
+    def live_factors(live: LiveStress | None, t: datetime) -> tuple[tuple[str, ...], list[str]]:
+        """(shock factors, unavailable inputs) from live BTC order-flow stress."""
+        if live is not None:
+            if live.symbol != BTC:
+                raise ValueError(f"BTC shock inputs must be for {BTC}, got {live.symbol}")
+            if live.as_of > t:
+                raise ValueError(f"live stress from {live.as_of} is later than {t}")
+            if t - live.as_of > MAX_STRESS_AGE:
+                live = None
+        factors, missing = [], []
+        spike = live.liquidation_spike if live else None
+        shaky = live.liquidity_deteriorating if live else None
+        if spike is None:
+            missing.append("liquidation_events (no current live input)")
+        elif spike:
+            factors.append("liquidation spike")
+        if shaky is None:
+            missing.append("liquidity_deterioration (no current live order book)")
+        elif shaky:
+            factors.append("order-book liquidity deteriorating")
+        return tuple(factors), missing
+
+    def btc_context(self, t: datetime, live: tuple[str, ...] = ()) -> BtcContext:
         missing: list[str] = []
         snaps = {}
         for tf in REQUIRED:
@@ -106,7 +130,7 @@ class BtcInfluenceEngine:
         if mom is None or vol is None:
             missing.append("BTCUSDT 15M momentum/volatility in warm-up")
         assert self.shock is not None
-        shock = self.shock.state_at(snaps[TF5].index)
+        shock = self.shock.state_at(snaps[TF5].index, live)
         if not shock.available:
             missing.append(shock.reason)
         if missing or reg.regime is None or mom is None or vol is None:
@@ -139,9 +163,16 @@ class BtcInfluenceEngine:
         return BtcContext(t, (), bias, comps, reasons, shock)
 
     # ------------------------------------------------------------ assessment
-    def assess(self, target: str, direction: Direction, t: datetime) -> BTCInfluenceAssessment:
-        ctx = self.btc_context(t)
-        unavailable = list(ALWAYS_UNAVAILABLE)
+    def assess(
+        self,
+        target: str,
+        direction: Direction,
+        t: datetime,
+        live: LiveStress | None = None,
+    ) -> BTCInfluenceAssessment:
+        factors, no_live = self.live_factors(live, t)
+        ctx = self.btc_context(t, factors)
+        unavailable = [*ALWAYS_UNAVAILABLE, *no_live]
         if ctx.missing:
             return BTCInfluenceAssessment(
                 as_of=t,
@@ -183,6 +214,8 @@ class BtcInfluenceEngine:
         if shock.active:
             stance = BTCStance.HIGH_RISK
             reasons.append(shock.reason)
+            if factors and live is not None:
+                reasons.extend(live.reasons)
             if shock.trigger is not None:
                 features["shock_sigma_move"] = shock.trigger.sigma_move
         elif score >= float(c.supportive_at):

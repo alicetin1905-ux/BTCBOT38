@@ -254,6 +254,18 @@ def test_topics() -> None:
     ]
 
 
+def test_silent_liquidation_stream_does_not_block_entries(
+    repo: MarketRepository, ws_recorded: list[dict[str, Any]]
+) -> None:
+    now = [datetime(2026, 12, 21, 15, tzinfo=UTC)]
+    topics = build_topics(["ETHUSDT"], [], None, trades=False, liquidations=True)
+    assert topics == ["tickers.ETHUSDT", "allLiquidation.ETHUSDT"]
+    svc = LiveMarketData(load_config().config.data, repo, topics, clock=lambda: now[0])
+    assert not svc.entries_allowed()[0]
+    svc.handle(ws_pick(ws_recorded, "tickers", "snapshot")[0], now[0])
+    assert svc.entries_allowed() == (True, []) and svc.record_staleness() == []
+
+
 def test_live_routing_with_recorded_messages(
     repo: MarketRepository, ws_recorded: list[dict[str, Any]]
 ) -> None:

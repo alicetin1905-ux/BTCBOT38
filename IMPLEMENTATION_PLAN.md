@@ -13,7 +13,7 @@ earlier claims.
 | 2 | Market data engine | **COMPLETE** | 2026-12-21. All 7 criteria pass. User accepted archive + WS operation without live REST (D-028) |
 | 3 | Quant analysis and market structure | **COMPLETE** | 2026-12-21. All 8 criteria pass, incl. lookahead truncation on 60 days of real BTCUSDT |
 | 4 | BTC market influence engine | **COMPLETE** | 2026-12-21. All 7 criteria pass. BTC dominance not integrated: no reliable free source with history (D-036, open) |
-| 5 | Microstructure and liquidity intelligence | NOT_STARTED | |
+| 5 | Microstructure and liquidity intelligence | **COMPLETE** | 2026-12-21. All 8 criteria pass, incl. live verification. Nothing consumes it before Phase 8 |
 | 6 | News and event intelligence | NOT_STARTED | Needs source/licensing decisions |
 | 7 | AI trading committee | NOT_STARTED | Needs AI provider decision + credential |
 | 8 | Strategy engine and tournament | NOT_STARTED | |
@@ -349,6 +349,103 @@ Decisions D-036 to D-040. The plan is kept as written.
 | BTC dominance | "Where reliable": no free source with history (D-036) |
 | Integration with committee, strategies, Risk Engine, supervisor, dashboard | They do not exist yet; each integrates in its own phase |
 
+## Phase 5 — Microstructure and liquidity intelligence — COMPLETE
+
+Decisions D-041 to D-047. The rules below were updated where verification changed them
+(D-043, D-044, D-046).
+
+### Analysis findings (step A, 2026-12-21)
+- Spec: §13 (order book, trade flow, walls, execution quality, breakout confirmation,
+  score 0–100, five states) and §37 (tasks and acceptance tests). Also the two BTC shock
+  inputs deferred by D-039.
+- **Measured on the live public stream (55 s, 6,253 book messages):** the update id `u`
+  always increases by exactly 1 per topic and `seq` never decreases; no delta deleted an
+  unknown level; the level count stayed equal to the subscribed depth. The Bybit docs do not
+  promise the +1 step. Violations of any of these therefore mean "resubscribe".
+- **Depths:** 50, 200 and 1000 are accepted; 500 is rejected. On BTCUSDT 50 levels cover
+  about ±1 bps of price and 200 levels about ±6 bps, so walls and depth use 200.
+- **`allLiquidation.{symbol}`** exists. `S` is the side of the liquidated *position* and `p`
+  the bankruptcy price (docs, and a recorded message). The stream is silent when nobody is
+  liquidated, so silence cannot be used as a health signal.
+- **Not visible in public data:** RPI orders (excluded from the book by Bybit), hidden
+  orders, who owns an order, and whether a shrinking level was cancelled or traded (trades
+  at that price are the only evidence).
+- **History:** order books exist only where they were recorded. They are never rebuilt from
+  candles. Bybit publishes recorded books for download; that source is not used in this phase.
+
+### Design
+- `data.live` parses and hands events to a `MarketObserver` (protocol in `data`), so the
+  lower layer never imports `microstructure`. Every dropped message is reported to the
+  observer. When the book loses synchronisation the live service resubscribes.
+- One clock: windows use the **arrival time**. The gap to the exchange timestamp is checked
+  separately (delayed feed or wrong clock → unavailable).
+- **Fail-closed:** not synchronised, stale, delayed or not warmed up → `DATA_UNAVAILABLE`.
+  A hole in a stream restarts that stream's windows; nothing continues across it.
+- **Recording and replay** use the live code path, so a replayed assessment equals the live
+  one. A moment that was not recorded gives `DATA_UNAVAILABLE`.
+- `reject_recommended` is measured evidence against trading. `CONFIRMED` is supporting
+  evidence. Neither approves, sizes or levers a trade.
+
+### Rules (parameters in config `[microstructure]`; initial values unvalidated)
+| Item | Rule |
+|---|---|
+| Synchronised book | Snapshot, then every delta: `u` = previous + 1, `seq` increasing, deleted levels exist, level count ≤ depth, not crossed, no empty side. First violation → book cleared, resubscribe, wait for a snapshot |
+| Spread, depth, imbalance | (ask − bid) / mid; Σ price × size over the top 5 / 10 / 20; (bid − ask) / (bid + ask). Exact decimals |
+| Concentration | Largest level / top-20 depth, per side |
+| Slippage, impact | Walk the visible book for the size: average fill vs best price; worst price reached vs best price. Total cost = average fill vs mid. Fees excluded |
+| Execution adequate | Size fully fillable, and spread, slippage, total cost and share of the depth within the allowed slippage inside their limits. Checked for BUY and SELL: a position must also be closed |
+| Trade flow | Aggressor buy / sell USDT, ratio, CVD (long window and session), delta share, acceleration (short rate / earlier rate), trade sizes (median, p90, max, share of large trades), price move per window. Block trades and duplicates excluded |
+| Exhaustion | *Absorption:* strong one-sided flow with less than x bps of movement. *Fading:* a strong move whose flow then slows or flips |
+| Liquidity changes | USDT added / removed between samples at prices visible in both; share of removals not explained by trades |
+| Wall | Level ≥ max(k × median level, share of visible depth) near the mid. Persistent after n s. Gone when 70% of its peak is lost: CONSUMED if trades explain ≥ half, else CANCELLED (rapid if younger than m s). REPLENISHED = refilled at the same price; MIGRATED = similar size at another price |
+| Suspicious | Repeated rapid cancellation of walls that did not simply move. Never called proven spoofing |
+| Unstable liquidity | Spread ≥ r × its median (and ≥ a floor), or depth near the price < q × its median, on either side. Holds for some seconds → `LIQUIDITY_UNSTABLE`, rejection recommended |
+| Pressure | w₁ × mean imbalance + w₂ × short-window delta share; ≥ +p BUY, ≤ −p SELL, else BALANCED |
+| Quality score | Mean of spread room, slippage room, depth room and stability, × 100. Direction-neutral |
+| Entry confirmation | Nine §13.5 inputs, each 0–1, weighted to 0–100. REJECTED on unstable liquidity or inadequate execution; UNAVAILABLE if any input is missing; not confirmed below the threshold, when the pressure does not lean in the trade direction, or when the setup is not there |
+| BTC shock inputs | Unstable BTC book, and a liquidation spike (≥ a floor and ≥ a share of traded volume in the window), each count as a supporting factor at the latest bar. Shock rule unchanged: a rapid move or ≥ 2 supporting factors |
+
+### Files
+| Create | Purpose |
+|---|---|
+| `microstructure/book.py` | Local book, integrity checks |
+| `microstructure/metrics.py`, `execution.py` | Spread, depth, imbalance, slippage; execution quality |
+| `microstructure/flow.py`, `liquidity.py` | Trade flow; stability, liquidity changes, walls |
+| `microstructure/engine.py` | State per symbol, `MicrostructureAssessment`, `LiveStress` |
+| `microstructure/confirmation.py` | Breakout and pullback confirmation |
+| `microstructure/recording.py`, `__main__.py` | Record / replay; CLI `live`, `replay` |
+| Modify | `data/live.py` (observer, tap), `bybit_parse.py` (liquidations), contracts, config, `btc_influence` (live shock inputs) |
+
+### Acceptance criteria (§37)
+| Criterion | Verification |
+|---|---|
+| Order-book synchronisation | Every integrity rule violated once; recorded real messages; book equal to independent topics at the same `seq` |
+| Snapshot recovery | Gap → unavailable → resubscribe → new snapshot → usable after warm-up; service reset (`u` = 1); live forced disconnect |
+| Spread calculations | Hand-computed values; ticker stream |
+| Imbalance calculations | Hand-computed values, bounds |
+| CVD calculations | Hand-computed; duplicates, block trades, window edges, holes; real trades against an independent sum |
+| Slippage estimates | Hand-computed walks, both sides, partial fills; property: cost never falls with size |
+| Missing historical data | Before / after / inside a gap of a recording → `DATA_UNAVAILABLE`; no import path from candles to books |
+| Unstable liquidity rejection | Depth collapse and spread blow-out → `LIQUIDITY_UNSTABLE`, rejection, confirmation REJECTED |
+| (Phase 3 standard) No lookahead | Assessment at *t* unchanged when later messages are removed; live = replay |
+
+### Status per acceptance criterion (2026-12-21; evidence in TEST_REPORT.md)
+| Criterion | Status |
+|---|---|
+| Order-book synchronisation | **VERIFIED** (live, against independent topics) |
+| Snapshot recovery | **VERIFIED** (live forced disconnect; gaps by removing real messages) |
+| Spread calculations | **VERIFIED** (by hand; independent recomputation on real data) |
+| Imbalance calculations | **VERIFIED** (as above) |
+| CVD calculations | **VERIFIED** (as above) |
+| Slippage estimates | **VERIFIED** as calculation. Not comparable with real fills: paper only |
+| Missing historical data | **VERIFIED** |
+| Unstable liquidity rejection | **VERIFIED** (synthetic; also occurred on real data) |
+
+| Task not done here | Why |
+|---|---|
+| Use by strategies and Risk Engine | They do not exist yet (Phases 8, 9). `confirm()` is ready for them |
+| Bybit's downloadable recorded books | Needed only for backtests (Phase 10, D-045) |
+
 ## Roadmap for Phases 2–13
 
 Each phase follows the §46 workflow: analyse → plan → implement → test → verify →
@@ -461,3 +558,16 @@ persistence and restart recovery. **Phase 10 — Backtester** reusing Phase 9 co
   "Phase 5 — plan" section: local order book from snapshot + delta with sequence checks,
   trade flow and CVD, liquidity metrics, the liquidation stream, and the two shock inputs
   deferred by D-039.
+
+### Session 5 — 2026-12-21 (Phase 5)
+- **Current phase:** Phase 5 → **COMPLETE** (all 8 criteria VERIFIED).
+- **Completed:** plan; `microstructure` package (book, metrics, execution, flow, liquidity,
+  engine, confirmation, recording, CLI); observer hooks and liquidation stream in `data`; live
+  BTC shock inputs; live verification; version 0.5.0.
+- **Tests:** 432 passed (Py 3.13 and 3.12); ruff, format, mypy --strict clean.
+- **Blockers:** none. Open: D-036 (dominance; left out by default), D-008 (AI provider,
+  Phase 7), D-029 (instrument specs, Phase 9).
+- **Exact next action:** when the user says to continue, start Phase 6 step A (news and event
+  intelligence): read the event sections and §38, re-verify the repository (432 tests), list
+  the candidate sources with their licence, cost and reachability from here, put the source
+  choice to the user, and write the "Phase 6 — plan" section.

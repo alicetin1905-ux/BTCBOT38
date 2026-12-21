@@ -21,6 +21,7 @@ from btcbot.contracts.common import (
     NonNegativeDecimal,
     PositiveDecimal,
     Score,
+    Side,
     SignedUnit,
     Symbol,
     Timeframe,
@@ -224,19 +225,82 @@ class MicrostructureState(StrEnum):
     DATA_UNAVAILABLE = "DATA_UNAVAILABLE"
 
 
+def _finite(features: dict[str, float]) -> None:
+    if any(v != v or v in (float("inf"), float("-inf")) for v in features.values()):
+        raise ValueError("features must be finite (omit undefined values)")
+
+
+class WallStatus(StrEnum):
+    NEW = "NEW"
+    PERSISTENT = "PERSISTENT"
+
+
+class LiquidityWall(Contract):
+    """A visible concentration of resting size. Visible is not the same as genuine."""
+
+    side: Side  # BUY = bid wall
+    price: PositiveDecimal
+    notional_usdt: PositiveDecimal
+    multiple_of_median: float = Field(gt=0)
+    distance_bps: float = Field(ge=0)  # from the mid price
+    age_seconds: float = Field(ge=0)
+    status: WallStatus
+
+
+class ExecutionQuality(Contract):
+    """Estimated taker cost of one market order against the visible book.
+
+    An estimate from resting orders at one moment: no latency, no hidden or RPI
+    liquidity, no reaction of other participants, no fees.
+    """
+
+    symbol: Symbol
+    as_of: UtcDatetime
+    side: Side
+    notional_usdt: PositiveDecimal
+    complete: bool  # the visible book could fill the whole size
+    levels_used: int = Field(ge=0)
+    average_price: PositiveDecimal | None = None
+    spread_cost_bps: float = Field(ge=0)  # half the spread: mid -> best price
+    slippage_bps: float | None = Field(default=None, ge=0)  # best -> average fill price
+    impact_bps: float | None = Field(default=None, ge=0)  # best -> worst price reached
+    total_cost_bps: float | None = Field(default=None, ge=0)  # mid -> average fill price
+    depth_share: float | None = Field(default=None, ge=0)  # size / depth within allowed slippage
+    adequate: bool
+    reasons: tuple[NonEmptyStr, ...] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        costs = (self.average_price, self.slippage_bps, self.impact_bps, self.total_cost_bps)
+        if self.complete != all(c is not None for c in costs):
+            raise ValueError("cost figures are given if and only if the size can be filled")
+        if self.adequate and not self.complete:
+            raise ValueError("an incomplete fill is never adequate")
+        return self
+
+
 class MicrostructureAssessment(Contract):
     symbol: Symbol
     as_of: UtcDatetime
     state: MicrostructureState
     book_synchronised: bool
-    quality_score: Score | None = None
+    quality_score: Score | None = None  # market conditions only; direction-neutral
+    mid_price: PositiveDecimal | None = None
     spread_bps: float | None = Field(default=None, ge=0)
     bid_depth_usdt: dict[int, NonNegativeDecimal] = Field(default_factory=dict)  # levels -> USDT
     ask_depth_usdt: dict[int, NonNegativeDecimal] = Field(default_factory=dict)
     imbalance: SignedUnit | None = None  # (bid - ask) / (bid + ask)
-    cvd: FinDecimal | None = None
+    cvd: FinDecimal | None = None  # USDT, over the long flow window
     buy_sell_ratio: float | None = Field(default=None, ge=0)
-    est_slippage_bps: float | None = Field(default=None, ge=0)
+    est_slippage_bps: float | None = Field(default=None, ge=0)  # worst side, at `notional_usdt`
+    notional_usdt: PositiveDecimal | None = None  # size the execution estimates are for
+    execution: tuple[ExecutionQuality, ...] = ()  # BUY and SELL
+    walls: tuple[LiquidityWall, ...] = ()
+    # Measured evidence against trading now (unstable liquidity, inadequate execution).
+    # False never means approval: the state may still be DATA_UNAVAILABLE.
+    reject_recommended: bool = False
+    features: dict[str, float] = Field(default_factory=dict)
+    unavailable_inputs: tuple[NonEmptyStr, ...] = ()
     reasons: tuple[NonEmptyStr, ...] = Field(min_length=1)
 
     @model_validator(mode="after")
@@ -246,7 +310,75 @@ class MicrostructureAssessment(Contract):
             raise ValueError("an unsynchronised book cannot produce a pressure/balanced state")
         if self.state is MicrostructureState.DATA_UNAVAILABLE and self.quality_score is not None:
             raise ValueError("DATA_UNAVAILABLE must not carry a quality score")
+        if self.state is MicrostructureState.LIQUIDITY_UNSTABLE and not self.reject_recommended:
+            raise ValueError("unstable liquidity must recommend rejection")
+        if not self.book_synchronised and (self.spread_bps is not None or self.execution):
+            raise ValueError("an unsynchronised book must not yield book metrics")
+        _finite(self.features)
         return self
+
+
+class SetupKind(StrEnum):
+    BREAKOUT = "BREAKOUT"  # judged at the breakout itself
+    PULLBACK = "PULLBACK"  # judged on the retracement after a breakout
+
+
+class ConfirmationVerdict(StrEnum):
+    CONFIRMED = "CONFIRMED"
+    NOT_CONFIRMED = "NOT_CONFIRMED"
+    REJECTED = "REJECTED"  # unstable liquidity or inadequate execution
+    UNAVAILABLE = "UNAVAILABLE"  # a required input is missing
+
+
+class EntryConfirmation(Contract):
+    """Microstructure evidence for one breakout or pullback (spec 13.5).
+
+    CONFIRMED is supporting evidence only. It cannot approve, size or lever a trade.
+    """
+
+    symbol: Symbol
+    as_of: UtcDatetime
+    setup: SetupKind
+    direction: Direction
+    breakout_level: PositiveDecimal
+    verdict: ConfirmationVerdict
+    score: Score | None  # None iff UNAVAILABLE
+    components: dict[str, float] = Field(default_factory=dict)  # each in [0, 1]
+    microstructure_state: MicrostructureState
+    unavailable_inputs: tuple[NonEmptyStr, ...] = ()
+    reasons: tuple[NonEmptyStr, ...] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        unavailable = self.verdict is ConfirmationVerdict.UNAVAILABLE
+        if unavailable != (self.score is None):
+            raise ValueError("score must be None iff the verdict is UNAVAILABLE")
+        if unavailable and not self.unavailable_inputs:
+            raise ValueError("UNAVAILABLE must name the missing inputs")
+        unreliable = {MicrostructureState.DATA_UNAVAILABLE, MicrostructureState.LIQUIDITY_UNSTABLE}
+        if (
+            self.verdict is ConfirmationVerdict.CONFIRMED
+            and self.microstructure_state in unreliable
+        ):
+            raise ValueError("unavailable or unstable microstructure can never confirm")
+        if any(not 0 <= v <= 1 for v in self.components.values()):
+            raise ValueError("components must lie in [0, 1]")
+        return self
+
+
+class LiveStress(Contract):
+    """Live order-book and liquidation stress of one market (BTC shock inputs, §14).
+
+    ``None`` means the input was unavailable, which is not the same as calm.
+    """
+
+    symbol: Symbol
+    as_of: UtcDatetime
+    liquidity_deteriorating: bool | None = None
+    liquidation_spike: bool | None = None
+    long_liquidations_usdt: NonNegativeDecimal | None = None
+    short_liquidations_usdt: NonNegativeDecimal | None = None
+    reasons: tuple[NonEmptyStr, ...] = Field(min_length=1)
 
 
 class BTCStance(StrEnum):
@@ -284,8 +416,7 @@ class BTCInfluenceAssessment(Contract):
             raise ValueError("missing BTC context must require additional confirmation")
         if self.reject_recommended and not adverse:
             raise ValueError("rejection can only be recommended for OPPOSING or HIGH_RISK")
-        if any(v != v or v in (float("inf"), float("-inf")) for v in self.features.values()):
-            raise ValueError("features must be finite (omit undefined values)")
+        _finite(self.features)
         if (self.stance is BTCStance.UNAVAILABLE) != (self.score is None):
             raise ValueError("score must be None iff stance is UNAVAILABLE")
         if self.correlation is not None and self.correlation_sample_size < 2:
