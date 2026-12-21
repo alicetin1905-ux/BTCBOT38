@@ -72,15 +72,37 @@ class SwingPoint(Contract):
 
 
 class StructureEventType(StrEnum):
-    BOS = "BOS"
-    CHOCH = "CHOCH"
+    BOS = "BOS"  # break of structure in the trend direction (continuation)
+    CHOCH = "CHOCH"  # break against the trend: change of character
+    EXHAUSTION = "EXHAUSTION"  # momentum divergence at a new extreme
 
 
 class StructureEvent(Contract):
     type: StructureEventType
     direction: Bias
-    level: PositiveDecimal
-    detected_at: UtcDatetime
+    level: PositiveDecimal  # the swing level that was broken (or the new extreme)
+    swing_pivot_time: UtcDatetime  # pivot bar of that swing
+    detected_at: UtcDatetime  # close of the bar that confirmed the event
+    rule_id: NonEmptyStr
+    invalidation_rule: NonEmptyStr
+    invalidation_price: PositiveDecimal | None = None
+    invalidated_at: UtcDatetime | None = None
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        if self.detected_at <= self.swing_pivot_time:
+            raise ValueError("an event cannot be detected before or at its swing pivot")
+        if self.invalidated_at is not None and self.invalidated_at < self.detected_at:
+            raise ValueError("cannot be invalidated before detection")
+        return self
+
+    def as_of(self, t: datetime) -> Self | None:
+        """The event as known at ``t`` (None if not yet detected)."""
+        if self.detected_at > t:
+            return None
+        if self.invalidated_at is not None and self.invalidated_at > t:
+            return self.model_copy(update={"invalidated_at": None})
+        return self
 
 
 class MarketStructure(Contract):
@@ -90,6 +112,7 @@ class MarketStructure(Contract):
     swings: tuple[SwingPoint, ...]
     events: tuple[StructureEvent, ...] = ()
     trend_bias: Bias
+    # Nearest edges of the valid support (zone top) and resistance (zone bottom) zones.
     support_levels: tuple[PositiveDecimal, ...] = ()
     resistance_levels: tuple[PositiveDecimal, ...] = ()
 
@@ -97,22 +120,10 @@ class MarketStructure(Contract):
     def _check(self) -> Self:
         known: list[datetime] = [s.confirmed_at for s in self.swings]
         known += [e.detected_at for e in self.events]
+        known += [e.invalidated_at for e in self.events if e.invalidated_at is not None]
         if any(t > self.as_of for t in known):
             raise ValueError("lookahead: structure contains items confirmed after as_of")
         return self
-
-
-class LiquidityKind(StrEnum):
-    BUY_SIDE_LIQUIDITY = "BUY_SIDE_LIQUIDITY"
-    SELL_SIDE_LIQUIDITY = "SELL_SIDE_LIQUIDITY"
-    EQUAL_HIGHS = "EQUAL_HIGHS"
-    EQUAL_LOWS = "EQUAL_LOWS"
-    LIQUIDITY_SWEEP = "LIQUIDITY_SWEEP"
-    ORDER_BLOCK = "ORDER_BLOCK"
-    FAIR_VALUE_GAP = "FAIR_VALUE_GAP"
-    LIQUIDITY_POOL = "LIQUIDITY_POOL"
-    PREMIUM_ZONE = "PREMIUM_ZONE"
-    DISCOUNT_ZONE = "DISCOUNT_ZONE"
 
 
 class ConfirmationStatus(StrEnum):
@@ -121,9 +132,15 @@ class ConfirmationStatus(StrEnum):
     INVALIDATED = "INVALIDATED"
 
 
-class LiquidityLevel(Contract):
+class _Zone(Contract):
+    """A price level or zone with its full lifecycle (spec §7).
+
+    Event-sourced: ``detected_at`` is the close of the bar that confirmed it,
+    ``invalidated_at`` the close of the bar that invalidated it. ``as_of(t)``
+    returns the state an observer had at ``t``.
+    """
+
     symbol: Symbol
-    kind: LiquidityKind
     timeframe: Timeframe
     price_low: PositiveDecimal
     price_high: PositiveDecimal  # equals price_low for a single level
@@ -139,6 +156,19 @@ class LiquidityLevel(Contract):
     def is_valid(self) -> bool:
         return self.status is not ConfirmationStatus.INVALIDATED
 
+    def valid_at(self, t: datetime) -> bool:
+        return self.detected_at <= t and (self.invalidated_at is None or self.invalidated_at > t)
+
+    def as_of(self, t: datetime) -> Self | None:
+        """The zone as known at ``t`` (None if not yet detected)."""
+        if self.detected_at > t:
+            return None
+        if self.invalidated_at is not None and self.invalidated_at > t:
+            return self.model_copy(
+                update={"status": ConfirmationStatus.CONFIRMED, "invalidated_at": None}
+            )
+        return self
+
     @model_validator(mode="after")
     def _check(self) -> Self:
         if self.price_low > self.price_high:
@@ -148,6 +178,42 @@ class LiquidityLevel(Contract):
         if self.invalidated_at is not None and self.invalidated_at < self.detected_at:
             raise ValueError("cannot be invalidated before detection")
         return self
+
+
+class StructureZoneKind(StrEnum):
+    SUPPORT = "SUPPORT"
+    RESISTANCE = "RESISTANCE"
+    CONSOLIDATION = "CONSOLIDATION"
+    BREAKOUT = "BREAKOUT"
+    BREAKDOWN = "BREAKDOWN"
+    PREVIOUS_DAY_HIGH = "PREVIOUS_DAY_HIGH"
+    PREVIOUS_DAY_LOW = "PREVIOUS_DAY_LOW"
+
+
+class StructureZone(_Zone):
+    kind: StructureZoneKind
+    touches: int = Field(default=1, ge=1)  # swing points forming the zone
+
+
+class LiquidityKind(StrEnum):
+    BUY_SIDE_LIQUIDITY = "BUY_SIDE_LIQUIDITY"
+    SELL_SIDE_LIQUIDITY = "SELL_SIDE_LIQUIDITY"
+    EQUAL_HIGHS = "EQUAL_HIGHS"
+    EQUAL_LOWS = "EQUAL_LOWS"
+    LIQUIDITY_SWEEP = "LIQUIDITY_SWEEP"
+    ORDER_BLOCK = "ORDER_BLOCK"
+    FAIR_VALUE_GAP = "FAIR_VALUE_GAP"
+    LIQUIDITY_POOL = "LIQUIDITY_POOL"
+    PREMIUM_ZONE = "PREMIUM_ZONE"
+    DISCOUNT_ZONE = "DISCOUNT_ZONE"
+    DISPLACEMENT = "DISPLACEMENT"
+
+
+class LiquidityLevel(_Zone):
+    """Smart-money-concept zone. ``directional_context`` is the side the zone
+    favours (e.g. a bullish FVG / order block, or buy-side liquidity above)."""
+
+    kind: LiquidityKind
 
 
 class MicrostructureState(StrEnum):

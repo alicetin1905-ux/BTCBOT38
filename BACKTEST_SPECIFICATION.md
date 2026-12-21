@@ -19,6 +19,8 @@ config).
 ## Engine
 Event-driven and chronological. At each bar close `t`, only data with
 `known_at ≤ t` is visible. Contracts already reject structures confirmed after `as_of`.
+Phase 3 analysis provides this directly: `Analysis.as_of(t)` is the point-in-time view, and
+the truncation test proves it equals an analysis of only the bars closed by `t`.
 Order of steps at each `t`: data → indicators → regime → BTC influence → microstructure
 (if recorded) → event risk (if recorded) → strategy signals → committee or its recorded /
 deterministic stand-in → **the same Risk Engine and paper execution code used live** →

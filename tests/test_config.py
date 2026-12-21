@@ -72,6 +72,12 @@ def test_fingerprint_is_stable_and_sensitive(default_toml: str) -> None:
         ("min_history_days = 365", "min_history_days = 90", "min_history_days"),
         ('intrabar_assumption = "STOP_FIRST"', 'intrabar_assumption = "TP_FIRST"', "intrabar"),
         ("[risk]\n", "[risk]\nsurprise = 1\n", "surprise"),
+        ("ema_slow = 50", "ema_slow = 250", "ema_fast < ema_slow < ema_trend"),
+        ("macd_fast = 12", "macd_fast = 30", "macd_fast"),
+        ("swing_right = 3 ", "swing_right = 0 ", "swing_right"),
+        ("displacement_min_body_ratio = 0.6", "displacement_min_body_ratio = 1.5", "body_ratio"),
+        ("low_volatility_percentile = 20.0", "low_volatility_percentile = 90.0", "below high"),
+        ("contraction_ratio = 0.67", "contraction_ratio = 1.2", "contraction_ratio"),
     ],
 )
 def test_invalid_or_contradictory_config_rejected(

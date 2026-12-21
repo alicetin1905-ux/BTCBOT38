@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import itertools
 from decimal import Decimal
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -222,6 +222,63 @@ class DataConfig(Contract):
         return self
 
 
+Period = Annotated[int, Field(ge=1, le=10_000)]
+
+
+class QuantConfig(Contract):
+    sma_period: Period
+    ema_fast: Period
+    ema_slow: Period
+    ema_trend: Period
+    rsi_period: Period
+    macd_fast: Period
+    macd_slow: Period
+    macd_signal: Period
+    atr_period: Period
+    bb_period: Annotated[int, Field(ge=2, le=10_000)]
+    bb_std: Decimal = Field(gt=0, le=10)
+    relative_volume_period: Period
+    momentum_period: Period
+    volatility_period: Annotated[int, Field(ge=2, le=10_000)]
+    volume_acceleration_period: Period
+    swing_left: Annotated[int, Field(ge=1, le=50)]
+    swing_right: Annotated[int, Field(ge=1, le=50)]
+    equal_tolerance_atr: Decimal = Field(gt=0, le=5)
+    sr_tolerance_atr: Decimal = Field(gt=0, le=5)
+    sr_swing_lookback: Annotated[int, Field(ge=2, le=1_000)]
+    exhaustion_rsi_divergence: Decimal = Field(gt=0, le=100)
+    consolidation_bars: Annotated[int, Field(ge=2, le=1_000)]
+    consolidation_max_range_atr: Decimal = Field(gt=0, le=50)
+    displacement_range_atr: Decimal = Field(gt=0, le=50)
+    displacement_min_body_ratio: Decimal = Field(gt=0, le=1)
+    fvg_min_size_atr: Decimal = Field(ge=0, le=50)
+    order_block_lookback: Annotated[int, Field(ge=1, le=1_000)]
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        if not self.ema_fast < self.ema_slow < self.ema_trend:
+            raise ValueError("ema periods must satisfy ema_fast < ema_slow < ema_trend")
+        if self.macd_fast >= self.macd_slow:
+            raise ValueError("macd_fast must be shorter than macd_slow")
+        return self
+
+
+class RegimeConfig(Contract):
+    volatility_lookback: Annotated[int, Field(ge=10, le=10_000)]
+    high_volatility_percentile: Decimal = Field(gt=0, lt=100)
+    low_volatility_percentile: Decimal = Field(gt=0, lt=100)
+    bandwidth_lag: Annotated[int, Field(ge=1, le=1_000)]
+    expansion_ratio: Decimal = Field(gt=1, le=100)
+    contraction_ratio: Decimal = Field(gt=0, lt=1)
+    exhaustion_window: Annotated[int, Field(ge=1, le=1_000)]
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        if self.low_volatility_percentile >= self.high_volatility_percentile:
+            raise ValueError("low_volatility_percentile must be below high_volatility_percentile")
+        return self
+
+
 class ReportingConfig(Contract):
     timezone: str
 
@@ -249,4 +306,6 @@ class AppConfig(Contract):
     costs: CostConfig
     backtest: BacktestConfig
     data: DataConfig
+    quant: QuantConfig
+    regime: RegimeConfig
     reporting: ReportingConfig

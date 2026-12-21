@@ -1,6 +1,6 @@
 [project]
 name = "btcbot"
-version = "0.2.0"
+version = "0.3.0"
 description = "Autonomous crypto trading intelligence platform (PAPER TRADING ONLY)"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -11,6 +11,7 @@ dependencies = [
     "tzdata>=2024.1",
     "websockets>=17.4",
     "httpx2>=2.18.1",
+    "numpy>=2.5.5",
 ]
 
 [dependency-groups]

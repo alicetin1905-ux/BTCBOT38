@@ -56,9 +56,51 @@ Source tiers: 1 government · 2 central bank/regulator · 3 official exchange ·
 |---|---|---|
 | MarketRegime | symbol, timeframe, as_of, primary, secondary, features, reasons | ≥1 reason |
 | SwingPoint | kind, price, pivot_open_time, confirmed_at, label | confirmed_at > pivot_open_time; label ∈ HH/HL/LH/LL/EQH/EQL |
-| StructureEvent | type (BOS/CHOCH), direction, level, detected_at | — |
-| MarketStructure | as_of, swings, events, trend_bias, support/resistance | **no swing or event known after as_of** (lookahead guard) |
-| LiquidityLevel | kind, price_low/high, detected_at, directional_context, status, rule_id, invalidation_rule/price, invalidated_at | low ≤ high; invalidated_at set iff INVALIDATED, and not before detection |
+| StructureEvent | type (BOS/CHOCH/EXHAUSTION), direction, level, swing_pivot_time, detected_at, rule_id, invalidation_rule/price, invalidated_at | detected_at > swing_pivot_time; invalidated_at ≥ detected_at. `as_of(t)`: None before detection; invalidation after `t` is removed |
+| MarketStructure | as_of, swings, events, trend_bias, support_levels (valid support zone tops), resistance_levels (valid resistance zone bottoms) | **no swing, event or invalidation known after as_of** (lookahead guard) |
+| StructureZone | kind (SUPPORT, RESISTANCE, CONSOLIDATION, BREAKOUT, BREAKDOWN, PREVIOUS_DAY_HIGH/LOW), touches ≥ 1, plus the zone fields below | as for LiquidityLevel |
+| LiquidityLevel | kind (BSL, SSL, EQUAL_HIGHS/LOWS, LIQUIDITY_POOL, LIQUIDITY_SWEEP, FAIR_VALUE_GAP, ORDER_BLOCK, DISPLACEMENT, PREMIUM/DISCOUNT_ZONE), symbol, timeframe, price_low/high, detected_at, directional_context, status, rule_id, invalidation_rule/price, invalidated_at | low ≤ high; invalidated_at set iff INVALIDATED, and not before detection. `as_of(t)` returns the zone as known at `t` (CONFIRMED if its invalidation came later); `valid_at(t)` |
+
+`directional_context` is the side a zone favours: buy-side liquidity and equal highs are
+BULLISH (price is drawn up to them); a sweep of buy-side liquidity is BEARISH; a bullish
+FVG / order block / displacement / discount zone is BULLISH.
+
+### Analysis rules (Phase 3; parameters in `[quant]` / `[regime]`, unvalidated, D-033)
+Detection and invalidation are stamped with the **close of the bar that caused them**, and
+only bars ≤ that bar are used. A data gap invalidates everything still active at the first
+bar after the gap and restarts warm-up (D-031). NaN = undefined (D-032).
+
+| Item | Rule |
+|---|---|
+| SMA / EMA | EMA α = 2/(n+1), seeded with the SMA of the first n values; first valid index n−1 |
+| RSI | Wilder; first value at index n; flat → 50; no losses → 100 |
+| MACD | EMA(12) − EMA(26); signal EMA(9) of MACD; histogram = MACD − signal |
+| ATR | Wilder over true range; first TR = high − low; first valid index n−1. `atr_pct` = ATR / close |
+| Bollinger | SMA(20) ± 2 × population std; bandwidth = (upper − lower) / middle; %b NaN for zero width |
+| VWAP | Σturnover / Σvolume since 00:00 UTC; NaN until volume > 0, and for a day whose 00:00 bar is missing |
+| Relative volume | volume / mean of the previous n bars (current bar excluded) |
+| Momentum | close / close[n ago] − 1 |
+| Volatility | sample std of the last n log returns |
+| Body ratio | abs(close − open) / (high − low); NaN for a zero-range bar |
+| Volume acceleration | mean(last n volumes) / mean(previous n) − 1 |
+| Swing high (low) | high[i] > each of the L previous highs and ≥ each of the R following highs (mirrored). Confirmed at the close of bar i+R |
+| Labels | vs the previous swing of the same kind in the segment: within `equal_tolerance_atr` × ATR → EQH/EQL, else HH/LH (HL/LL). None for the first swing or without ATR |
+| BOS / CHoCH | A close beyond the latest unbroken confirmed swing. With the trend (or no trend) → BOS; against it → CHoCH, which flips the trend. Each swing breaks once. Invalidation: a close beyond the latest opposite swing at detection (the protected swing) |
+| Exhaustion | A new HH whose RSI at the pivot is ≥ d points below the RSI at the previous swing high (bearish); LL mirrored. Invalidated by a close beyond that extreme |
+| Support / resistance | A new swing within `sr_tolerance_atr` × ATR of earlier swings of the same kind (last `sr_swing_lookback`, not already in a zone) forms a zone [min, max] with touches = count; none if it falls inside an active zone. Invalidated by a close beyond the zone by more than the tolerance |
+| Consolidation | The last n bars' range ≤ k × ATR, and no active box: box = [lowest low, highest high]. Boxes do not overlap. Invalidated by a close outside |
+| Breakout / breakdown | A close above a resistance / box / previous-day high (below support / box / previous-day low). Level = the edge broken. Invalidated by a close back across the level |
+| Previous-day high / low | Detected at 00:00 UTC from a complete previous UTC day in the segment. Invalidated by a trade through it, or replaced by the next day's level |
+| Intraday high / low | Running UTC-day high / low; undefined for a day whose 00:00 bar is missing |
+| BSL / SSL | Each confirmed swing high / low. Invalidated when a later bar trades through it |
+| Equal highs / lows | Two consecutive same-kind swings labelled EQH/EQL with no higher high (lower low) between them. Invalidated by a trade through the zone |
+| Liquidity pool | A third equal high (low) chained to an active equal-highs (lows) zone |
+| Sweep (stop run) | A bar trades through active BSL (SSL) and closes back on the original side. Zone [level, extreme]; one per bar and side. Invalidated by a close beyond the extreme |
+| Displacement | Range ≥ k × ATR of the previous bar and body ratio ≥ b. Invalidated by a close beyond its open |
+| Fair value gap | Bullish: low[i] > high[i−2], gap ≥ m × ATR, zone [high[i−2], low[i]]; bearish mirrored. Invalidated by a close beyond the far edge |
+| Order block | On a BOS/CHoCH at bar b: the last opposite-colour candle j within `order_block_lookback` bars, with a displacement in the break's direction in (j, b]. Zone = candle j's range. Invalidated by a close beyond it |
+| Premium / discount | Dealing range = latest swing high and low. Equilibrium = midpoint; premium [eq, high], discount [low, eq]. Invalidated by a close outside the range, or replaced by a new range |
+| Regime | Primary: BULL_TREND if structure trend bullish AND close > EMA slow AND EMA fast > EMA slow AND momentum > 0; BEAR mirrored; else RANGE. Secondary: HIGH/LOW_VOLATILITY (mid-rank ATR% percentile over `volatility_lookback` bars), VOLATILITY_EXPANSION/CONTRACTION (bandwidth vs `bandwidth_lag` bars ago), TREND_EXHAUSTION (valid exhaustion within `exhaustion_window` bars). No regime during warm-up |
 | MicrostructureAssessment | state, book_synchronised, quality_score, spread_bps, depth by level count, imbalance [-1,1], cvd, buy_sell_ratio, est_slippage_bps, reasons | unsynchronised ⇒ DATA_UNAVAILABLE or LIQUIDITY_UNSTABLE; DATA_UNAVAILABLE ⇒ no score |
 | BTCInfluenceAssessment | target_symbol, direction_evaluated, stance, score, requires_additional_confirmation, btc_shock_detected, correlation, correlation_sample_size, reasons | OPPOSING/HIGH_RISK/shock ⇒ extra confirmation required; UNAVAILABLE ⇔ score None; correlation needs a sample size |
 

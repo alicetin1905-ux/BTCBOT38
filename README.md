@@ -13,7 +13,9 @@ and reports transparently.
 **Phase 1 of 13 is complete** (architecture, typed contracts, central config, minimal API,
 guard tests). **Phase 2 of 13 (market data) is complete**: the system runs on Bybit's
 public WebSocket and trade archives. REST code exists but is not used, because Bybit REST is
-geo-blocked from the development environment. No analysis, strategy or trading functionality
+geo-blocked from the development environment. **Phase 3 of 13 (quant analysis and market
+structure) is complete**: indicators, swings, BOS/CHoCH, SMC zones and a regime classifier,
+all point-in-time and verified free of lookahead. No strategy or trading functionality
 exists yet.
 See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for authoritative progress.
 
@@ -25,6 +27,7 @@ uv run python -m btcbot.api      # GET http://127.0.0.1:8000/health
 uv run python -m btcbot.data probe                      # REST / WS / archive reachability
 uv run python -m btcbot.data backfill-archive --days 3  # BTCUSDT candles from public archives
 uv run python -m btcbot.data live --seconds 60          # live WS ingest with staleness checks
+uv run python -m btcbot.regime --db data/btcbot.sqlite analyse --timeframe 240  # structure + regime
 ```
 
 ## Documentation

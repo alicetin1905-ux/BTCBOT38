@@ -45,6 +45,19 @@ Current as of Phase 2 (2026-12-21). Only implemented behaviour is described as w
 - Stored bars are never overwritten (D-018). If stored data must be replaced after a verified
   correction, it has to be deleted by hand and re-ingested. There is no purge command.
 
+## Analysis (Phase 3)
+- All `[quant]` / `[regime]` parameters are unvalidated starting values (D-033). Nothing in
+  Phase 3 says whether any structure has predictive value. That is tested in Phases 8–10.
+- The regime has no BTC-influence input (Phase 4) and no EVENT_DRIVEN label (Phase 6).
+- After a data gap, warm-up restarts. With the defaults, EMA 200 needs 200 bars and the
+  regime 113 bars before values reappear (D-031).
+- Batch only: each call re-analyses the whole series (60 days of 5M ≈ 2.5 s). An
+  incremental per-bar engine for the live loop is not built yet.
+- Real-data verification covered 60 days of BTCUSDT (2026-10-22 to 2026-12-20) from the
+  archive. Other symbols were tested only through synthetic data.
+- Indicator values were checked against our own plain-Python references, not against an
+  external charting platform.
+
 ## Modelling assumptions (flagged)
 - Fee defaults (taker 0.055%, maker 0.020%) are assumptions to verify (D-011).
 - Pullback range 0.15–0.60% is an unvalidated initial setting (D-012).

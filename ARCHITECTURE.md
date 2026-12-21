@@ -88,8 +88,8 @@ rank. `tests/test_architecture.py` enforces this and also checks that:
 | 2 | `config` | Central Configuration Manager: load, validate, fingerprint | 1 | **Implemented** |
 | 3 | `storage` | SQLite persistence, migrations, integrity checks | 2 | **Implemented (market data tables)** |
 | 4 | `data` | Bybit REST/WS/archive clients, normalisation, validation | 2 | **Implemented** (REST live-unverified, see §9) |
-| 5 | `quant` | Indicators, swings, BOS/CHoCH, SMC, breakout/pullback math | 3 | Planned |
-| 6 | `regime` | Market regime classifier | 3 | Planned |
+| 5 | `quant` | Indicators, swings, BOS/CHoCH, SMC, breakout math | 3 | **Implemented** (pullback math in Phase 8 with the strategies) |
+| 6 | `regime` | Market regime classifier; analysis CLI | 3 | **Implemented** (BTC and event inputs in Phases 4/6) |
 | 7 | `btc_influence` | BTC structure, shocks, correlation, influence score | 4 | Planned |
 | 7 | `microstructure` | Order book, trade flow, CVD, walls, slippage | 5 | Planned |
 | 7 | `events` | News/calendar ingestion, dedup, event risk score | 6 | Planned |
@@ -216,6 +216,27 @@ Rules the data layer enforces:
 
 Funding-rate and open-interest **history** are only available via REST. Wherever REST is
 blocked, those inputs are unavailable. They are never estimated.
+
+## 9a. Quant analysis (Implemented in Phase 3)
+
+```
+confirmed candles ─▶ quant.series.Bars ─▶ quant.indicators.compute ─┐
+ (storage)           (gap-free segments)                             ├▶ quant.structure ─▶ quant.smc
+                                                                     │   (swings, BOS/CHoCH,   (liquidity,
+                                                                     │    S/R, boxes, PDH/PDL)  FVG, OB, …)
+                                                                     └──────────────┬───────────┘
+                                                      quant.analysis.Analysis.as_of(t) ─▶ regime.classifier
+```
+
+- **Point-in-time by construction.** One causal pass per segment: at bar *i* only bars ≤ *i*
+  are used, and every detection or invalidation is stamped with the close of bar *i*.
+  `Analysis.as_of(t)` returns exactly what was known at *t*. The truncation test
+  (`analyse(first k bars).as_of(T) == analyse(all).as_of(T)`) passes on synthetic walks and
+  on 60 days of real BTCUSDT data in all six timeframes.
+- **Gaps** split the series; nothing crosses a gap (D-031).
+- Indicators are float64 features; structure levels are exact `Decimal` prices (D-030).
+- Batch analysis of 60 days of 5M bars (17,280) takes about 2.5 s. Incremental per-bar
+  updates for the live loop are left to the orchestrator (Phase 9+).
 
 ## 10. Database design (market data tables implemented in Phase 2; rest planned)
 

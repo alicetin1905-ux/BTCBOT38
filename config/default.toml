@@ -99,5 +99,45 @@ kline_stale_after_seconds = 90.0
 orderbook_stale_after_seconds = 10.0
 trade_stale_after_seconds = 120.0
 
+[quant]
+# Phase 3. Initial values are conventional defaults and are NOT validated for
+# profitability (validation happens in Phases 8-10). See DECISION_LOG D-033.
+sma_period = 20
+ema_fast = 20
+ema_slow = 50
+ema_trend = 200
+rsi_period = 14
+macd_fast = 12
+macd_slow = 26
+macd_signal = 9
+atr_period = 14
+bb_period = 20
+bb_std = 2.0
+relative_volume_period = 20
+momentum_period = 10
+volatility_period = 20
+volume_acceleration_period = 10
+swing_left = 3                    # bars before a pivot that must be lower (higher)
+swing_right = 3                   # closed bars after a pivot before it is confirmed
+equal_tolerance_atr = 0.10        # equal highs/lows and swing labels (x ATR)
+sr_tolerance_atr = 0.25           # support/resistance clustering and invalidation (x ATR)
+sr_swing_lookback = 50            # confirmed swings considered for clustering
+exhaustion_rsi_divergence = 5.0   # RSI points
+consolidation_bars = 12
+consolidation_max_range_atr = 2.0
+displacement_range_atr = 1.5
+displacement_min_body_ratio = 0.6
+fvg_min_size_atr = 0.10
+order_block_lookback = 10
+
+[regime]
+volatility_lookback = 100         # bars for the ATR% percentile
+high_volatility_percentile = 80.0
+low_volatility_percentile = 20.0
+bandwidth_lag = 10                # Bollinger bandwidth now vs this many bars ago
+expansion_ratio = 1.5
+contraction_ratio = 0.67
+exhaustion_window = 10            # bars an exhaustion event stays relevant
+
 [reporting]
 timezone = "Europe/Brussels"

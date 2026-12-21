@@ -1,5 +1,27 @@
 # CHANGELOG
 
+## [0.3.0] — 2026-12-21 — Phase 3: quant analysis and market structure
+### Added
+- `quant.series`: `Bars` from confirmed candles, split into gap-free segments; `head(k)`.
+- `quant.indicators`: SMA, EMA, RSI, MACD, ATR (+ATR%), Bollinger (bandwidth, %b), VWAP,
+  relative volume, momentum, volatility, body ratio, volume acceleration.
+- `quant.structure`: swings with HH/HL/LH/LL/EQH/EQL labels, BOS/CHoCH with invalidation,
+  exhaustion, support/resistance, consolidation, breakout/breakdown, previous-day and
+  intraday high/low.
+- `quant.smc`: buy/sell-side liquidity, equal highs/lows, liquidity pools, sweeps (stop
+  runs), displacement, fair value gaps, order blocks, premium/discount.
+- `quant.analysis`: one entry point with point-in-time `as_of(t)` snapshots and the
+  `MarketStructure` contract.
+- `regime.classifier`: BULL/BEAR/RANGE plus volatility, expansion/contraction and
+  exhaustion labels, with reasons; no regime during warm-up.
+- `python -m btcbot.regime analyse|verify`: analysis and lookahead verification over
+  stored candles.
+- Contracts: zone lifecycle base with `as_of` / `valid_at`; `StructureZone`; invalidation
+  fields and `as_of` on `StructureEvent`; `EXHAUSTION`, `DISPLACEMENT`.
+- Config `[quant]` and `[regime]` (unvalidated starting values, D-033). Dependency: numpy.
+- 89 tests (304 total), incl. plain-Python references, brute-force rule checks and
+  lookahead truncation tests.
+
 ## [0.2.0] — 2026-12-21 — Phase 2: market data engine
 Operating mode: archive + public WS (D-028); REST paths tested, not live-verified.
 ### Added

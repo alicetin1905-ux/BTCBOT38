@@ -6,6 +6,9 @@ from btcbot.contracts.analysis import (
     MarketRegime,
     MarketStructure,
     MicrostructureAssessment,
+    StructureEvent,
+    StructureZone,
+    SwingPoint,
 )
 from btcbot.contracts.committee import AgentAssessment, CommitteeDecision
 from btcbot.contracts.events import NewsEvent
@@ -58,6 +61,9 @@ __all__ = [
     "StateTransition",
     "StrategySignal",
     "StrategyVersion",
+    "StructureEvent",
+    "StructureZone",
+    "SwingPoint",
     "Ticker",
     "TradeProposal",
 ]

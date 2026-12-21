@@ -164,3 +164,77 @@ def test_social_media_needs_corroboration() -> None:
 def test_repetition_cannot_corroborate_its_original() -> None:
     with pytest.raises(ValidationError):
         news(original_report_id="e0", corroborating_event_ids=["e0"])
+
+
+# ------------------------------------------------------ Phase 3: point-in-time views
+
+
+def _event(**kw: Any) -> Any:
+    from btcbot.contracts.analysis import StructureEvent
+
+    base: dict[str, Any] = {
+        "type": "BOS",
+        "direction": "BULLISH",
+        "level": "100",
+        "swing_pivot_time": T - timedelta(hours=2),
+        "detected_at": T,
+        "rule_id": "r",
+        "invalidation_rule": "x",
+        "invalidation_price": "95",
+    }
+    return StructureEvent(**(base | kw))
+
+
+def test_structure_event_validators_and_as_of() -> None:
+    with pytest.raises(ValidationError):
+        _event(detected_at=T - timedelta(hours=2))  # not after its pivot
+    with pytest.raises(ValidationError):
+        _event(invalidated_at=T - timedelta(minutes=1))
+    e = _event(invalidated_at=T + timedelta(hours=1))
+    assert e.as_of(T - timedelta(seconds=1)) is None
+    mid = e.as_of(T + timedelta(minutes=30))
+    assert mid is not None and mid.invalidated_at is None  # invalidation not yet known
+    assert e.as_of(T + timedelta(hours=1)) == e
+
+
+def test_structure_zone_as_of_and_validity() -> None:
+    from btcbot.contracts.analysis import StructureZone
+
+    kw: dict[str, Any] = {
+        "symbol": "BTCUSDT",
+        "timeframe": "5",
+        "kind": "SUPPORT",
+        "price_low": "99",
+        "price_high": "100",
+        "detected_at": T,
+        "directional_context": "BULLISH",
+        "rule_id": "r",
+        "invalidation_rule": "x",
+        "touches": 2,
+    }
+    with pytest.raises(ValidationError):
+        StructureZone(**kw, status="INVALIDATED")  # status without a time
+    with pytest.raises(ValidationError):
+        StructureZone(**kw, status="CONFIRMED", invalidated_at=T + timedelta(hours=1))
+    with pytest.raises(ValidationError):
+        StructureZone(**(kw | {"touches": 0}), status="CONFIRMED")
+    z = StructureZone(**kw, status="INVALIDATED", invalidated_at=T + timedelta(hours=1))
+    assert not z.is_valid
+    assert z.as_of(T - timedelta(seconds=1)) is None
+    early = z.as_of(T + timedelta(minutes=5))
+    assert early is not None and early.is_valid and early.invalidated_at is None
+    assert z.valid_at(T) and not z.valid_at(T + timedelta(hours=1))
+    assert z.as_of(T + timedelta(hours=2)) == z
+
+
+def test_market_structure_rejects_future_invalidation() -> None:
+    e = _event(invalidated_at=T + timedelta(hours=1))
+    with pytest.raises(ValidationError, match="lookahead"):
+        MarketStructure(
+            symbol="BTCUSDT",
+            timeframe="5",
+            as_of=T + timedelta(minutes=5),
+            swings=(),
+            events=(e,),
+            trend_bias="BULLISH",
+        )

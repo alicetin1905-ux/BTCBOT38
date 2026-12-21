@@ -76,3 +76,19 @@ Notes:
   exits with code 2.
 - `live` holds the latest order-book **snapshot** only. Deltas are not applied before
   Phase 5, so the output shows the snapshot's age. It is not a current book.
+
+## Analysis CLI (Phase 3)
+`python -m btcbot.regime --db PATH <command>` reads stored candles (read-only) and prints JSON.
+
+| Command | What it does |
+|---|---|
+| `analyse [--symbol BTCUSDT] [--timeframe 240] [--at ISO-8601]` | Totals per structure type, plus a snapshot at the last close (or `--at`): indicators, trend, regime with reasons, latest swings, valid events, nearest S/R, active zones |
+| `verify [--symbol BTCUSDT] [--timeframe 240] [--points 60]` | Lookahead check: analyses the first *k* bars at ~`points` cut-offs (plus every segment start) and compares with the full analysis viewed at the same time; also checks determinism. Exit code 1 on any mismatch |
+
+Notes:
+- Run `backfill-archive` first. The regime needs 113 bars of warm-up (ATR 14 plus a
+  100-bar ATR% window): about 19 days of 4H bars (measured on real data). EMA 200 needs
+  200 bars (≈ 34 days of 4H); until then it is simply absent from the output.
+- `--at` must carry a UTC offset, e.g. `2026-12-20T12:00:00+00:00`.
+- Analysis parameters are in `[quant]` / `[regime]`. They are unvalidated (D-033); change
+  them only with a DECISION_LOG entry.

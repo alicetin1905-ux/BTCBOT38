@@ -1,5 +1,59 @@
 # TEST REPORT
 
+## Phase 3 — Quant analysis and market structure — 2026-12-21
+
+### Automated checks
+| Check | Command | Result |
+|---|---|---|
+| Unit + guard tests (Py 3.13.18) | `uv run pytest -q` | **304 passed**, 0 failed (≈3.5 s); 3 runs, identical |
+| Unit + guard tests (Py 3.12.3) | `uv run --python 3.12 --isolated pytest -q` | **304 passed**; 3 runs, identical |
+| Lint / format | `uv run ruff check .` / `uv run ruff format --check .` | clean (74 files) |
+| Types | `uv run mypy` (strict; src + tests + scripts) | clean (62 files) |
+| Layering | `tests/test_architecture.py` | clean. It caught the analysis CLI in `quant` importing `regime`; the CLI moved to `btcbot.regime` |
+
+### New tests (89)
+| File | Tests | Covers |
+|---|---:|---|
+| `test_quant_indicators.py` | 22 | SMA/EMA/RSI/ATR/MACD/Bollinger/momentum/volatility/relative volume/volume acceleration/body ratio vs **independent plain-Python references**; exact warm-up NaN counts per indicator; empty / short input, n = 1, invalid periods, NaN input rejected; flat prices (RSI 50, ATR 0, %b undefined); zero volume (VWAP, relative volume and acceleration undefined, never ∞); volatility spike (exact Wilder update); VWAP anchor, reset and fail-closed partial day; series validation; **gap splits the series and restarts warm-up**; prefix invariance; determinism |
+| `test_quant_structure.py` | 58 | swing confirmed only after R closed bars (`confirmed_at` exact); equal-high plateau; swings vs **brute force** (3 parameter sets, gapped series); label rule; BOS → CHoCH → BOS sequence with protected-swing invalidation; exhaustion vs rule; S/R rule; consolidation → breakout → invalidation; previous-day H/L; intraday H/L; FVG scenario and vs brute force; displacement vs brute force; BSL + sweep (stop run); equal highs + pool; order block needs displacement; premium/discount midpoint; flat prices → no structure; **gap invalidates everything active and the next segment equals a standalone analysis**; **lookahead truncation** at 26 cut-offs (day boundaries, gap edges) incl. `MarketStructure` and regime, plus dense truncation on 3 more walks; determinism; regime warm-up, bull/bear, flat (mid-rank), high volatility + expansion; warm-up length = 113 bars |
+| `test_contracts_analysis.py` (+3) | 12 | `StructureEvent` / `StructureZone` validators, `as_of`, `valid_at`; `MarketStructure` rejects a future invalidation |
+| `test_config.py` (+6) | 37 | contradictory `[quant]` / `[regime]` values rejected (EMA order, MACD order, swing window, body ratio, percentile order, contraction ratio) |
+
+### Real-data verification (BTCUSDT, 60 days of Bybit archive)
+Data: `backfill-archive --symbol BTCUSDT --days 60 --end 2026-12-20` → 2026-10-22 to
+2026-12-20, every day complete (0 skipped bars, 0 conflicts).
+
+| Check | Method | Result |
+|---|---|---|
+| Lookahead (truncation) | `python -m btcbot.regime verify --timeframe TF --points 60` for D, 240, 60, 30, 15, 5 (60–17,280 bars) | **0 mismatches** at 60–61 cut-offs per timeframe; deterministic |
+| Lookahead across gaps | DB copy with 16 real 5M bars (1, 3 and 12 in a row) and one 1H bar deleted | 5M: 4 segments, 85 cut-offs, **0 mismatches**; 1H: 2 segments, 87 cut-offs, **0 mismatches** |
+| Gap reset on real data | every zone/level detected before a gap is invalidated by the first bar after it | **0 survivors**; RSI undefined for 14 bars after each gap |
+| Indicators vs references on real data | SMA 20, EMA 50/200, RSI 14, ATR 14 vs the plain-Python references (4H, 1H, 5M) | **all agree** (relative tolerance 1e-9) |
+| Regime warm-up | first regime on real 4H | bar 113 (≈ 19 days), as documented |
+| Speed | full analysis | 5M 17,280 bars ≈ 2.5 s; 4H 360 bars 0.02 s |
+| Sample output | `analyse --timeframe 240` at 2026-12-21 00:00 UTC | trend BULLISH (HH/HL swings), regime RANGE + LOW_VOLATILITY with the reason "EMA fast vs slow −122.85, momentum −0.0173". This is a description of state, **not** a forecast or a signal |
+
+### Defects found during Phase 3 (fixed before commit)
+1. **Quadratic runtime.** Every bar re-checked every zone ever detected, including
+   invalidated ones: 5M took 14.2 s for 17,280 bars (1.7 s for 5,760). Active subsets are now
+   tracked separately: 2.5 s, with identical results (truncation re-verified).
+2. **Closure bug (B023).** Order-block invalidation lambdas captured a loop variable, so two
+   breaks in one bar would have shared one invalidation level. Fixed with bound factories.
+3. **Flat-market volatility label.** With a "≤" percentile, equal ATR% values ranked at
+   100 and a flat market would be labelled HIGH_VOLATILITY. Now mid-rank (D-032), tested.
+4. **Layering violation.** The analysis CLI was in `quant` and imported `regime`; moved
+   (D-035).
+
+Test-side corrections (the code was right, the expectation was wrong): Wilder ATR absorbs
+a spike at 1/n weight; the S/R zone width bound is 2× tolerance; box and gap indices in two
+fixtures; a staircase with 1-bar pullbacks forms no 3-bar swings.
+
+### Not verified
+- Indicator values were not compared with an external charting platform. Only our own
+  independent references were used.
+- Real data covers BTCUSDT only. Other symbols use the same code path but were not run.
+- **No predictive value is claimed or measured.** That belongs to Phases 8–10.
+
 ## Phase 2 — Market data engine — 2026-12-21
 
 ### Automated checks
