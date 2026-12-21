@@ -1,0 +1,37 @@
+# BTCBOT38 — Autonomous Crypto Trading Intelligence Platform
+
+> **PAPER TRADING ONLY.** This system has no live order placement, accepts no exchange
+> credentials, and contains no code path that can submit a real order. That is enforced
+> by tests, not only stated here.
+
+Goal: a modular, evidence-driven system that scans Bybit USDT perpetuals, decides
+LONG / SHORT / **NO TRADE** through deterministic quant analysis plus a five-agent AI
+committee, sizes positions with an independent Risk Engine, executes simulated trades,
+and reports transparently.
+
+## Current status
+**Phase 1 of 13 is complete** (architecture, typed contracts, central config, minimal
+API, guard tests). No market data, strategy or trading functionality exists yet.
+See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for authoritative progress.
+
+## Quick start
+```bash
+uv sync
+uv run pytest -q
+uv run python -m btcbot.api      # GET http://127.0.0.1:8000/health
+```
+
+## Documentation
+| Doc | Content |
+|---|---|
+| [ARCHITECTURE.md](ARCHITECTURE.md) | System design, dependency map, DB design, data strategy |
+| [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) | Phase status, audit, roadmap, session log |
+| [RISK_SPECIFICATION.md](RISK_SPECIFICATION.md) | Limits, sizing formulas, daily lock |
+| [DATA_DICTIONARY.md](DATA_DICTIONARY.md) | Every contract and its invariants |
+| [API_DOCUMENTATION.md](API_DOCUMENTATION.md) | Implemented and planned endpoints |
+| [BACKTEST_SPECIFICATION.md](BACKTEST_SPECIFICATION.md) | Backtest design (planned) |
+| [TEST_REPORT.md](TEST_REPORT.md) | Test results |
+| [DECISION_LOG.md](DECISION_LOG.md) | Technical decisions and open questions |
+| [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) | What does not work or is assumed |
+| [OPERATIONS.md](OPERATIONS.md) | Setup, running, config changes |
+| [CHANGELOG.md](CHANGELOG.md) | Version history |

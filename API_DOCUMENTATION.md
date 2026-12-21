@@ -1,0 +1,46 @@
+# API DOCUMENTATION
+
+Base URL (default): `http://127.0.0.1:8000`. Interactive OpenAPI docs: `/docs`.
+The API is **read-only**. No endpoint can place orders, change balances or change risk
+limits.
+
+## Implemented
+
+### `GET /health`
+Liveness and mode information.
+```json
+{
+  "status": "ok",
+  "version": "0.1.0",
+  "execution_mode": "paper",
+  "paper_trading_only": true,
+  "live_trading_available": false,
+  "config_version": "1.0.0",
+  "config_fingerprint": "<sha256 of canonical validated config>",
+  "server_time_utc": "2026-12-21T14:00:39.860382+00:00"
+}
+```
+
+### `GET /api/v1/config`
+The effective validated configuration, as loaded at startup. Decimals are returned as
+strings so they round-trip exactly.
+```json
+{
+  "config_fingerprint": "…",
+  "config": { "execution": {"mode": "paper", …}, "risk": {"risk_per_trade_pct": "5.0", …}, … },
+  "derived": { "max_notional_pct_of_equity": "100.00", "min_stop_pct_for_full_risk": "5.00" }
+}
+```
+`POST` to either path returns `405`.
+
+## Planned (not implemented — do not rely on these)
+| Endpoint | Phase | Purpose |
+|---|---|---|
+| `GET /api/v1/market/overview` | 2–4 | BTC price, regime, influence, breadth, funding |
+| `GET /api/v1/scanner` | 3–8 | Ranked candidates: LONG / SHORT / NO TRADE |
+| `GET /api/v1/committee/{decision_id}` | 7 | Agent assessments, debate, veto |
+| `GET /api/v1/tournament` | 8/10 | Strategy leaderboard and validation status |
+| `GET /api/v1/positions`, `/api/v1/account` | 9 | Paper positions and account/risk state |
+| `GET /api/v1/system/health` | 2+/13 | Detailed watchdog state |
+| `GET /api/v1/reports/{daily|weekly|monthly}` | 12 | Reports in Brussels time |
+| `WS /api/v1/stream` | 12 | Real-time dashboard updates |

@@ -1,0 +1,214 @@
+"""Configuration schema with contradiction checks.
+
+Risk values are Decimal (TOML floats are parsed as Decimal by the loader).
+"""
+
+from __future__ import annotations
+
+import itertools
+from decimal import Decimal
+from typing import Literal, Self
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from pydantic import Field, field_validator, model_validator
+
+from btcbot.contracts.common import Contract, PositiveDecimal, Symbol, Timeframe
+
+
+class ExecutionConfig(Contract):
+    mode: Literal["paper"]  # there is no other accepted value — by design
+    exchange: Literal["bybit"]
+    market: Literal["linear_usdt_perpetual"]
+    margin_mode: Literal["isolated"]
+
+
+class AccountConfig(Contract):
+    starting_balance: PositiveDecimal
+    currency: Literal["USDT"]
+
+
+class RiskTiers(Contract):
+    normal_pct: Decimal = Field(ge=0, le=100)
+    elevated_pct: Decimal = Field(ge=0, le=100)
+    severe_pct: Decimal = Field(ge=0, le=100)
+    critical_pct: Decimal = Field(ge=0, le=0)  # critical always means NO TRADE
+
+    @model_validator(mode="after")
+    def _monotonic(self) -> Self:
+        if not (self.normal_pct >= self.elevated_pct >= self.severe_pct >= self.critical_pct):
+            raise ValueError(
+                "risk tiers must be non-increasing: normal>=elevated>=severe>=critical"
+            )
+        return self
+
+
+class RiskConfig(Contract):
+    risk_per_trade_pct: Decimal = Field(gt=0, le=100)
+    max_margin_per_trade_pct: Decimal = Field(gt=0, le=100)
+    max_leverage: Decimal = Field(ge=1, le=100)
+    max_new_trades_per_day: int = Field(ge=1)
+    max_simultaneous_positions: int = Field(ge=1)
+    max_daily_loss_pct: Decimal = Field(gt=0, lt=100)
+    tiers: RiskTiers
+
+    @model_validator(mode="after")
+    def _consistent(self) -> Self:
+        if self.tiers.normal_pct != self.risk_per_trade_pct:
+            raise ValueError("tiers.normal_pct must equal risk_per_trade_pct (the ceiling)")
+        if self.max_simultaneous_positions * self.max_margin_per_trade_pct > 100:
+            raise ValueError("max positions x max margin per trade exceeds 100% of equity")
+        if self.max_simultaneous_positions * self.risk_per_trade_pct > self.max_daily_loss_pct:
+            raise ValueError(
+                "worst-case simultaneous open risk (positions x risk) exceeds the daily loss limit"
+            )
+        if self.max_simultaneous_positions > self.max_new_trades_per_day:
+            raise ValueError("max simultaneous positions cannot exceed max new trades per day")
+        return self
+
+    @property
+    def max_notional_pct(self) -> Decimal:
+        """Largest position notional as % of equity permitted by the margin cap."""
+        return self.max_margin_per_trade_pct * self.max_leverage
+
+    @property
+    def min_stop_pct_for_full_risk(self) -> Decimal:
+        """Stop distance (%) below which the margin cap, not the risk %, limits size."""
+        return self.risk_per_trade_pct / self.max_notional_pct * 100
+
+
+class TakeProfitConfig(Contract):
+    r_multiples: tuple[Decimal, Decimal, Decimal]
+    close_fractions: tuple[Decimal, Decimal, Decimal]
+    breakeven_after_tp1: bool
+    stop_to_tp1_after_tp2: bool
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        r = self.r_multiples
+        if r[0] <= 0 or not (r[0] < r[1] < r[2]):
+            raise ValueError("take-profit R multiples must be positive and strictly ascending")
+        if any(f <= 0 for f in self.close_fractions) or sum(self.close_fractions) != 1:
+            raise ValueError("take-profit close fractions must be positive and sum to exactly 1")
+        return self
+
+
+class PullbackConfig(Contract):
+    reference_pct: Decimal = Field(gt=0)
+    min_pct: Decimal = Field(gt=0)
+    max_pct: Decimal = Field(gt=0)
+    volatility_aware: bool
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        if not (self.min_pct <= self.reference_pct <= self.max_pct):
+            raise ValueError("pullback must satisfy min_pct <= reference_pct <= max_pct")
+        return self
+
+
+class CommitteeWeights(Contract):
+    trend: Decimal = Field(ge=0, le=1)
+    liquidity_smc: Decimal = Field(ge=0, le=1)
+    momentum_volume: Decimal = Field(ge=0, le=1)
+    head_trader: Decimal = Field(ge=0, le=1)
+    risk_execution: Decimal = Field(ge=0, le=1)
+
+    @model_validator(mode="after")
+    def _sum(self) -> Self:
+        total = (
+            self.trend
+            + self.liquidity_smc
+            + self.momentum_volume
+            + self.head_trader
+            + self.risk_execution
+        )
+        if total != 1:
+            raise ValueError(f"committee weights must sum to exactly 1 (got {total})")
+        return self
+
+
+class CommitteeConfig(Contract):
+    reject_below: Decimal = Field(gt=0, le=100)
+    high_quality_at: Decimal = Field(gt=0, le=100)
+    weights: CommitteeWeights
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        if self.reject_below > self.high_quality_at:
+            raise ValueError("reject_below must not exceed high_quality_at")
+        return self
+
+
+class UniverseConfig(Contract):
+    symbols: tuple[Symbol, ...] = Field(min_length=1)
+    discovery_enabled: bool
+
+    @field_validator("symbols")
+    @classmethod
+    def _unique(cls, v: tuple[str, ...]) -> tuple[str, ...]:
+        if len(v) != len(set(v)):
+            raise ValueError("duplicate symbols in universe")
+        return v
+
+
+class TimeframeConfig(Contract):
+    regime: Timeframe
+    trend: Timeframe
+    setup: Timeframe
+    momentum: Timeframe
+    entry: Timeframe
+
+    @model_validator(mode="after")
+    def _hierarchy(self) -> Self:
+        order = [self.regime, self.trend, self.setup, self.momentum, self.entry]
+        durations = [tf.duration for tf in order]
+        if any(a <= b for a, b in itertools.pairwise(durations)):
+            raise ValueError("timeframes must strictly descend: regime > trend > ... > entry")
+        return self
+
+
+class EventConfig(Contract):
+    pre_event_block_minutes: int = Field(ge=0)
+    post_event_block_minutes: int = Field(ge=0)
+
+
+class CostConfig(Contract):
+    taker_fee_pct: Decimal = Field(ge=0, lt=1)
+    maker_fee_pct: Decimal = Field(gt=-1, lt=1)  # rebates are negative
+    base_slippage_bps: Decimal = Field(ge=0)
+
+
+class BacktestConfig(Contract):
+    min_history_days: int = Field(ge=365)
+    training_days: int = Field(gt=0)
+    validation_days: int = Field(gt=0)
+    out_of_sample_days: int = Field(gt=0)
+    intrabar_assumption: Literal["STOP_FIRST"]
+
+
+class ReportingConfig(Contract):
+    timezone: str
+
+    @field_validator("timezone")
+    @classmethod
+    def _tz(cls, v: str) -> str:
+        try:
+            ZoneInfo(v)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError(f"unknown timezone {v!r}") from exc
+        return v
+
+
+class AppConfig(Contract):
+    config_version: str = Field(pattern=r"^\d+\.\d+\.\d+$")
+    execution: ExecutionConfig
+    account: AccountConfig
+    risk: RiskConfig
+    take_profit: TakeProfitConfig
+    pullback: PullbackConfig
+    committee: CommitteeConfig
+    universe: UniverseConfig
+    timeframes: TimeframeConfig
+    events: EventConfig
+    costs: CostConfig
+    backtest: BacktestConfig
+    reporting: ReportingConfig
