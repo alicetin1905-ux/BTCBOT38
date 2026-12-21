@@ -22,6 +22,8 @@ flow and CVD, walls, execution quality, breakout / pullback confirmation, and re
 replay. **Phase 6 of 13 (news and events) is complete**: four official calendars and six
 official press feeds, deduplication, verification, a risk score and block windows around major
 releases. By choice there is no crypto news and no exchange announcement feed.
+**Phase 7 of 13 (AI committee) is built and
+tested with scripted answers**, but no real AI model has answered yet: that needs an API key.
 No strategy or trading functionality exists yet.
 See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for authoritative progress.
 
@@ -38,6 +40,7 @@ uv run python -m btcbot.btc_influence --db data/btcbot.sqlite assess --symbol ET
 uv run python -m btcbot.microstructure live --seconds 90  # order book, trade flow, liquidity (live)
 uv run python -m btcbot.events --db data/btcbot.sqlite poll    # read the official calendars and feeds
 uv run python -m btcbot.events --db data/btcbot.sqlite assess  # event risk and block windows
+uv run python -m btcbot.committee --db data/btcbot.sqlite snapshot  # what the AI agents would see
 ```
 
 ## Documentation

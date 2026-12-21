@@ -1,5 +1,43 @@
 # TEST REPORT
 
+## Phase 7 — AI trading committee — 2026-12-21
+
+| Check | Result |
+|---|---|
+| `pytest` on Python 3.13 and 3.12 | 779 passed on each |
+| ruff, ruff format, mypy --strict | clean |
+| Planted mistakes in the committee, ledger and contracts | 39 of 41 caught in the end. The other two were in redundant code, which was removed |
+
+**All answers in these tests are scripted. No AI model was called and nothing was spent.**
+
+| Acceptance criterion (§39) | Tests |
+|---|---|
+| Independent execution | The five first questions contain nothing of the others and run in parallel; one identical snapshot; no tools |
+| Invalid outputs | 16 kinds of bad answer in two rounds, 5 ways of not finishing, another model than ordered |
+| Missing responses | Every role in every round; time-outs, provider faults, overall deadline |
+| Contradictory assessments | A SHORT 95 lowers a LONG; both views and every change are kept |
+| Risk veto | First and second round; nobody is asked afterwards; needs a reason |
+| Head Trader restrictions | Unknown strategy, forbidden or mismatched direction, extra fields; alone he reaches 15 points |
+| Deterministic inputs | Same data gives the same id; later candles change nothing; every missing input blocks |
+| Reconstruction | Five kinds of decision rebuilt from the record; five kinds of tampering noticed |
+
+Also tested: budget (spent, unsettled, parallel requests, new month), limits per day and symbol,
+and the Claude adapter against simulated HTTP answers, including that no personal or project
+name is sent.
+
+On real data (60 days of Bybit candles until 2026-12-21, ETHUSDT):
+- The snapshot is about 28 kB. BTC, ETH and SOL at another moment: 28 to 29 kB.
+- A full meeting with long scripted answers sends 706 kB in 15 questions, the longest 65 kB of
+  90 kB allowed. It can cost at most 0.16 USD without retries.
+
+Found and fixed:
+- With talkative agents the last question came to 76 of 90 kB, before order book and news were
+  added. Beyond the limit, fourteen paid questions would have been wasted. The Head Trader now
+  gets the first round as conclusions only.
+- The SDK sends the key as `Authorization: Bearer`, not as `x-api-key`.
+
+Not verified: any answer of a real model, real token use, cost and duration (needs a key).
+
 ## Phase 6b — Official event sources — 2026-12-21
 
 | Check | Result |

@@ -41,13 +41,18 @@ Phase 2 adds **no HTTP endpoints**. Market data is operated through
 Phase 3 adds **no HTTP endpoints** either. Analysis runs through
 `python -m btcbot.regime` (`analyse`, `verify`); see OPERATIONS.md. Phase 4 adds none
 either: `python -m btcbot.btc_influence` (`assess`, `scan`, `shocks`, `verify`). Nor does
-Phase 5: `python -m btcbot.microstructure` (`live`, `replay`).
+Phase 5: `python -m btcbot.microstructure` (`live`, `replay`), or Phase 7:
+`python -m btcbot.committee` (`snapshot`, `decide`, `spend`, `show`, `verify`).
 
-## External APIs consumed (public, unauthenticated only)
+## External APIs consumed
+All market and event data is public and unauthenticated. The AI provider is the only service with
+a key. That key cannot trade, and nothing about the user or the account is sent.
+
 | Host | Paths | Used for |
 |---|---|---|
 | `api.bybit.com` / `api.bytick.com` | `/v5/market/{time, instruments-info, kline, tickers, funding/history, open-interest, account-ratio, orderbook}` (allow-list in `data/rest_client.py`) | Instruments, historical klines, funding, OI, long/short ratio |
 | `stream.bybit.com` | `/v5/public/linear` only (private paths rejected) | Live tickers, klines, order book, trades, liquidations (`allLiquidation`) |
+| `api.anthropic.com` | `/v1/messages` through the official SDK | Committee answers (Phase 7). Sends the market snapshot and the agents' own texts |
 | `public.bybit.com` | `/trading/{SYMBOL}/{SYMBOL}{YYYY-MM-DD}.csv.gz` | Historical trades → candles |
 
 Config validation restricts these URLs to these hosts and schemes. The client refuses any
@@ -58,7 +63,7 @@ REST path outside the allow-list before sending a request.
 |---|---|---|
 | `GET /api/v1/market/overview` | 2–4 | BTC price, regime, influence, breadth, funding |
 | `GET /api/v1/scanner` | 3–8 | Ranked candidates: LONG / SHORT / NO TRADE |
-| `GET /api/v1/committee/{decision_id}` | 7 | Agent assessments, debate, veto |
+| `GET /api/v1/committee/{decision_id}` | 12 | Agent assessments, debate, veto |
 | `GET /api/v1/tournament` | 8/10 | Strategy leaderboard and validation status |
 | `GET /api/v1/positions`, `/api/v1/account` | 9 | Paper positions and account/risk state |
 | `GET /api/v1/system/health` | 2+/13 | Detailed watchdog state |

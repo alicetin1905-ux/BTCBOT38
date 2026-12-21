@@ -15,7 +15,7 @@ earlier claims.
 | 4 | BTC market influence engine | **COMPLETE** | 2026-12-21. All 7 criteria pass. BTC dominance not integrated: no reliable free source with history (D-036, open) |
 | 5 | Microstructure and liquidity intelligence | **COMPLETE** | 2026-12-21. All 8 criteria pass, incl. live verification. Nothing consumes it before Phase 8 |
 | 6 | News and event intelligence | **COMPLETE** | 2026-12-21. All 8 criteria pass, incl. live verification. Official sources only, by user choice (D-048): no exchange announcements and no crypto news |
-| 7 | AI trading committee | IN_PROGRESS | Analysis and plan done, no code yet. Waits for the provider and budget (D-008) |
+| 7 | AI trading committee | **TESTED** | 2026-12-21. All 8 criteria pass with scripted answers. Not COMPLETE: no real model has answered yet (needs an API key) |
 | 8 | Strategy engine and tournament | NOT_STARTED | |
 | 9 | Risk, portfolio, account, paper execution, state machine | NOT_STARTED | Contracts and transition table already exist |
 | 10 | Backtesting and statistical validation | NOT_STARTED | |
@@ -523,7 +523,7 @@ source are a limitation (KNOWN_LIMITATIONS.md): a hack at an exchange is seen la
 
 ---
 
-## Phase 7 — AI trading committee — IN_PROGRESS (analysis and plan; no code yet)
+## Phase 7 — AI trading committee — TESTED (live check open)
 
 ### Analysis findings (step A, 2026-12-21)
 - `contracts/committee.py`, the weights and the 75 / 85 thresholds exist since Phase 1. A veto
@@ -569,9 +569,19 @@ figure can easily differ by a factor of two. "Month" is 10 decisions a day.
 7. The key is stored as a network secret or environment variable, never in chat, code or logs.
 
 ### Acceptance criteria (§39)
-1. Independent agent execution. 2. Invalid AI outputs. 3. Missing agent responses. 4. Contradictory
-assessments. 5. Risk veto. 6. Head Trader restrictions. 7. Deterministic quantitative inputs.
-8. Decision reconstruction.
+| # | Criterion | Result |
+|---:|---|---|
+| 1 | Independent agent execution | PASS (scripted) |
+| 2 | Invalid AI outputs | PASS (scripted) |
+| 3 | Missing agent responses | PASS (scripted) |
+| 4 | Contradictory assessments | PASS (scripted) |
+| 5 | Risk veto | PASS (scripted) |
+| 6 | Head Trader restrictions | PASS (scripted) |
+| 7 | Deterministic quantitative inputs | PASS (real stored candles and synthetic data) |
+| 8 | Decision reconstruction | PASS (scripted) |
+
+Tests per criterion: TEST_REPORT.md. The phase becomes COMPLETE after one live meeting with Claude
+Haiku 5.5 that gives usable answers, with measured tokens and cost (OPERATIONS.md).
 
 ---
 
@@ -613,7 +623,8 @@ persistence and restart recovery. **Phase 10 — Backtester** reusing Phase 9 co
 | BTC dominance source | Phase 4 | Choose a reliable public source (decision later) |
 | No permitted source for exchange announcements and crypto news | A hack or outage is noticed late, or only through market data | Accepted with choice A (D-048). |
 | OMB schedule must be transcribed every year | Without the 2028 schedule entries are blocked from late December 2027 | Yearly task, OPERATIONS.md |
-| AI provider and cost | Phase 7 waits for it. AI cost can exceed any result on 2,000 USDT | **User decision needed (D-008)**: provider and monthly budget |
+| AI provider and cost | AI cost can exceed any result on 2,000 USDT | **Decided (D-008):** Claude Haiku 5.5, at most 20 USD a month, enforced in code. Real cost still to be measured |
+| No API key yet | The live check of Phase 7 is open | The user decides where the key is kept (OPERATIONS.md) |
 | Margin cap vs risk % interaction | Actual risk is usually well below 5% | Documented in RISK_SPECIFICATION.md §3; **user confirmed intended** (D-013) |
 
 ## Session log
@@ -734,3 +745,15 @@ persistence and restart recovery. **Phase 10 — Backtester** reusing Phase 9 co
 - **Blockers:** D-008, provider and monthly budget. Open besides that: D-036, D-029 (Phase 9).
 - **Exact next action:** when the user has chosen, record D-008 and build plan items 1–6 with
   the scripted provider; then ask for the key and verify live within the budget.
+
+### Session 9 — 2026-12-21 (Phase 7, build)
+- **Current phase:** Phase 7 → TESTED. Version 0.7.0.
+- **Completed:** plan items 1–6 (snapshot, prompts, provider, engine, score, storage, replay, CLI).
+- **Remaining:** the live check with a real model, and measuring tokens, cost and duration.
+- **Tests:** 779 passed on Python 3.13 and 3.12; ruff and mypy clean.
+- **Blockers:** an API key. The secure credential field of the development environment does not
+  accept keys for this provider, so the user chooses where the key is kept. Open besides that:
+  D-036, D-029 (Phase 9).
+- **Exact next action:** when `BTCBOT_ANTHROPIC_API_KEY` is set, run the first live check from
+  OPERATIONS.md, compare cost with the estimate, correct prompts or formats if needed, record the
+  results and set Phase 7 to COMPLETE. Then Phase 8 step A.

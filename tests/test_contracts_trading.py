@@ -304,14 +304,22 @@ WEIGHTS = {
 
 
 def decision(assessments: list[AgentAssessment], **over: Any) -> CommitteeDecision:
+    revised = [a.model_copy(update={"stage": "REVISED"}) for a in assessments]
     base: dict[str, Any] = {
         "decision_id": "d1",
         "snapshot_id": "snap-1",
         "as_of": T,
+        "completed_at": T,
+        "outcome": "CANDIDATE",
         "initial_assessments": assessments,
+        "revised_assessments": revised,
         "component_weights": WEIGHTS,
         "component_scores": dict.fromkeys(WEIGHTS, 80.0),
+        "reject_below": 75,
+        "high_quality_at": 85,
         "final_score": 80,
+        "recommended_action": "LONG",
+        "strategy_id": "breakout",
         "final_action": "LONG",
         "risk_veto": False,
         "rationale": "aligned",
@@ -326,15 +334,12 @@ def test_only_risk_agent_may_veto() -> None:
 
 
 def test_committee_veto_forces_no_trade() -> None:
-    agents = [assessment(r) for r in ROLES[:3]] + [
-        assessment("RISK_CONTRARIAN", veto=True, direction="NO_TRADE"),
-        assessment("HEAD_TRADER"),
-    ]
-    with pytest.raises(ValidationError):
+    agents = [assessment(r, veto=r == "RISK_CONTRARIAN") for r in ROLES]
+    with pytest.raises(ValidationError, match="risk_veto is False"):
         decision(agents)  # veto present but not recorded
-    with pytest.raises(ValidationError, match="NO_TRADE"):
+    with pytest.raises(ValidationError, match="forces NO_TRADE"):
         decision(agents, risk_veto=True)  # Head Trader cannot override veto
-    decision(agents, risk_veto=True, final_action="NO_TRADE")
+    decision(agents, risk_veto=True, final_action="NO_TRADE", outcome="VETOED")
 
 
 def test_committee_requires_same_snapshot_and_unique_roles() -> None:

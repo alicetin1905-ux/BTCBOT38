@@ -130,7 +130,7 @@ timezone-aware timestamps that are normalised to UTC. Field-level detail is in
 | `market` | Candle, Ticker, Instrument, OrderBookSnapshot, OrderBookUpdate, PublicTrade, FundingRate, OpenInterest | OHLC consistency; candle grid alignment; book sorted and not crossed; source must be a real Bybit source (there is no "synthetic" source) |
 | `events` | EventReport, NewsEvent, SourceFetch, SourceHealth, EventRiskAssessment, EventRelease, EventReaction, MarketConditions | No direction field anywhere; social media cannot be CONFIRMED without corroboration; a repeat cannot corroborate its own original; publication not after retrieval; unknown risk is never NONE; a venue outage is always NO_TRADE |
 | `analysis` | MarketRegime, SwingPoint, MarketStructure, LiquidityLevel, MicrostructureAssessment, BTCInfluenceAssessment | No swing or structure event confirmed after `as_of`; zones carry a detection rule and an invalidation; an unsynchronised book cannot report pressure; BTC opposition forces extra confirmation |
-| `committee` | AgentAssessment, DebateEntry, CommitteeDecision | Only the Risk agent can veto; a veto forces NO_TRADE; all agents share one snapshot; weights sum to 1 |
+| `committee` | MarketSnapshot, AiCall, AgentAssessment, DebateEntry, CommitteeDecision | The snapshot id is the hash of its content; only the Risk agent can veto; a veto forces NO_TRADE; a trade needs all five agents in both rounds, a score at or above the threshold, a strategy and no blocker; the score must be the weighted support |
 | `trading` | StrategySignal, TradeProposal, RiskApproval, PaperOrder, PaperPosition, AccountSnapshot, StateTransition | Bracket ordering; approval only if every check passes and margin = notional/leverage; **stop can never be widened**; **no adding to a position**; `execution_mode` is always `"paper"`; only legal state transitions |
 | `research` | StrategyVersion, StageResult, BacktestResult | APPROVED requires all 8 validation stages passed plus a named human approver; net = gross − fees − funding − slippage |
 
@@ -302,7 +302,8 @@ UTC epoch milliseconds.
 **Created in Phase 2** (migration 0001; column detail in DATA_DICTIONARY.md):
 `schema_migrations`, `instruments`, `candles` (key also includes `source`, so sources never
 overwrite each other), `funding_rates`, `open_interest`, `long_short_ratio` (added) and
-`data_quality_events`; migration 0002 the four `event_*` tables. Every other table below is
+`data_quality_events`; migration 0002 the four `event_*` tables; migration 0004 the four
+committee tables. Every other table below is
 still **design only**.
 
 | Table | Key | Purpose | Phase |
@@ -317,8 +318,9 @@ still **design only**.
 | `event_fetches` | id | Every read attempt: evidence for source health | 6 (created) |
 | `event_releases` | event_id, released_at | When a critical event stopped blocking | 6 (created) |
 | `event_reactions` | event_id, symbol | Measured market reaction; never overwritten | 6 (created) |
-| `decision_snapshots` | snapshot_id (content hash) | Immutable inputs available at decision time | 7 |
-| `agent_assessments`, `committee_decisions` | ids | Full committee record, including raw AI output | 7 |
+| `committee_snapshots` | snapshot_id (content hash) | Immutable inputs available at decision time | 7 (created) |
+| `ai_calls`, `ai_texts` | call_id; text hash | Every request, its raw answer and its cost; also the budget ledger (D-066) | 7 (created) |
+| `committee_decisions` | decision_id | The full decision with assessments, debate and settings used | 7 (created) |
 | `strategy_versions` | strategy_id, version | Registry and governance stages | 8 |
 | `trade_proposals`, `risk_approvals` | proposal_id | Proposals and Risk Engine output | 9 |
 | `state_transitions` | append-only | Audit trail for every state change | 9 |
@@ -340,18 +342,41 @@ Balances are derived from the ledger.
 | data | WS disconnect, gap, stale feed, REST 403/429 | Mark data stale → watchdog blocks entries; keep managing open positions; recover |
 | microstructure | Lost message, stale or delayed feed | Book cleared, resubscribe. State `DATA_UNAVAILABLE`/`LIQUIDITY_UNSTABLE` (enforced by contract) |
 | events | Source down, or no calendar for the coming period | Event risk *unknown* is treated as elevated, never as "no risk". Without a macro calendar new entries are blocked |
-| committee | AI timeout or invalid output | No assessment → no trade. Risk controls are unaffected |
+| committee | AI timeout, refusal, invalid output, no key, budget spent | No complete set of answers → NO_TRADE (implemented). Risk controls are unaffected |
 | risk / account | Inconsistent state | Reject all new entries; raise watchdog alarm |
 | state | Restart | Reload persisted states. Daily counters keyed by Brussels day are not reset |
 | config | Invalid or contradictory | Process refuses to start (implemented) |
 
-## 12. AI integration (Planned for Phase 7)
+## 12. AI integration (implemented in Phase 7; no real model has answered yet)
 
-The committee will call an LLM through a provider interface. Each agent gets the same
-structured, timestamped snapshot (features, not raw ticks). Outputs are parsed into
-`AgentAssessment`. Anything that fails validation counts as a missing response. Prompt
-version, model id and raw response are stored. The provider, model and credentials are
-open decisions (see `DECISION_LOG.md` D-008). No AI credentials are needed before Phase 7.
+```
+gather → build_snapshot → filters ──blocked──────────────► NO_TRADE (no request, no cost)
+                              │ open
+              limits and budget ──reached────────────────► NO_TRADE
+                              │
+   5 first assessments (parallel, cannot see each other)
+                              │ any missing, veto, all NO_TRADE ► NO_TRADE
+   5 cross-examinations → 4 revisions → Head Trader
+                              │
+   code: support × weights, threshold, veto ─────────────► CANDIDATE or NO_TRADE
+```
+
+| Module (`committee/`) | Role |
+|---|---|
+| `gather`, `snapshot` | One view per decision from closed bars, BTC influence, events and microstructure; lists what is missing; decides which directions are open |
+| `prompts` | Versioned instructions and answer formats; a test pins their hash |
+| `provider`, `anthropic_provider` | Interface, cost calculation, Claude through the official SDK without tools or hidden retries |
+| `replies` | Strict parsing, and comparison of every cited value with the snapshot (D-063) |
+| `scoring` | Support, weighted score, disagreements (D-062) |
+| `engine` | The rounds, retries, limits and time-outs |
+| `replay` | Runs a stored decision again with the recorded answers and compares the result |
+
+- Models give opinions only. They get no tools, no account data and no way to size a trade, and
+  the package cannot import `account`, `risk`, `execution` or `state`.
+- Headlines and other agents' texts are declared to be material, not instructions. The harm of a
+  successful injection is limited: it can influence opinions, not rules, budget or permissions.
+- Another provider needs one class with `complete()`, a price list and a value in the
+  configuration.
 
 ## 13. Deployment (Planned)
 

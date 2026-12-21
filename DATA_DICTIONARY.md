@@ -162,9 +162,22 @@ Windows use the arrival time. "Median" is over the kept book history (300 s, sam
 ## Committee (`contracts/committee.py`)
 | Contract | Key fields | Invariants |
 |---|---|---|
-| AgentAssessment | agent_role, stage, snapshot_id, direction, score, confidence, evidence, contradictions, missing_data, invalidation, recommendation, veto, prompt_version, model_id, raw_response | only RISK_CONTRARIAN may veto; ≥1 evidence |
-| DebateEntry | from_role, to_role, argument, at | — |
-| CommitteeDecision | initial/revised assessments, debate, missing_agents, disagreements, component weights and scores, final_score, final_action, risk_veto, rationale | one assessment per role per stage; same snapshot for all; weights sum to 1; any veto ⇒ risk_veto ⇒ NO_TRADE |
+| MarketSnapshot | snapshot_id, symbol, as_of, payload (canonical JSON), permitted, blockers, candidates | id = SHA-256 of the content; candidates for the same symbol, not from the future, one per strategy |
+| AiCall | stage, role, attempt, provider, model_id, request_id, text_ids, reserved_usd, cost_usd, tokens, status, raw_text, detail | cost and finish time if and only if settled |
+| AgentAssessment | agent_role, stage, snapshot_id, direction, score, confidence, evidence, rejected_evidence, contradictions, missing_data, invalidation, recommendation, veto, veto_reason, prompt_version, model_id, raw_response | only RISK_CONTRARIAN may veto; ≥1 evidence |
+| DebateEntry | from_role, to_role, argument, evidence, rejected_evidence, at | — |
+| CommitteeDecision | outcome, research, initial/revised assessments, debate, missing_agents, disagreements, blockers, component weights and scores, thresholds, final_score, recommended_action, strategy_id, final_action, risk_veto, rationale, cost_usd | one assessment per role per stage; same snapshot for all; weights sum to 1; score = weighted support; any veto ⇒ NO_TRADE; LONG/SHORT only with all five agents twice, no blocker, not research, score ≥ threshold, a strategy, and the Head Trader's own direction |
+
+### Committee rules (Phase 7; parameters in `[committee]`)
+| Item | Rule |
+|---|---|
+| Component support | The agent's score if its last direction equals the Head Trader's, else 0 |
+| Final score | 25% trend, 25% liquidity/SMC, 20% momentum/volume, 15% Head Trader, 15% risk. No score if the Head Trader recommends no trade |
+| Outcome | CANDIDATE, BELOW_THRESHOLD, NO_TRADE, VETOED, BLOCKED, INCOMPLETE, UNAVAILABLE. Only CANDIDATE has a direction |
+| Evidence match | Path exists, value equal, or rounded by the agent (within half of its last digit and 2%) |
+| Usable answer | Finished normally, exact format, ≥ 2 different matching evidence items, an invalidation for LONG/SHORT, a reason for a veto |
+| Snapshot blockers | A timeframe missing or stale, no direction left by BTC influence, entries blocked by events, no live order book or its rejection, no strategy candidate, older than 120 s |
+| Budget | `reserved_usd` = (prompt bytes + 4,000) × dearest input price + longest answer. Booked before sending |
 
 ## Trading (`contracts/trading.py`)
 | Contract | Key fields | Invariants |
@@ -216,6 +229,14 @@ epoch milliseconds. The full design for later phases is in ARCHITECTURE.md §10.
 | `event_fetches` | id (autoincrement) | source_id, at_ms, ok, items, rejected, coverage_from_ms (migration 0003), coverage_until_ms, retry_at_ms, detail |
 | `event_releases` | event_id, released_at_ms | reason |
 | `event_reactions` | event_id, symbol | known_at_ms, payload (EventReaction JSON) |
+
+**Created (migration 0004, Phase 7):**
+| Table | Primary key | Columns |
+|---|---|---|
+| `committee_snapshots` | snapshot_id | symbol, as_of_ms, payload (MarketSnapshot JSON) |
+| `ai_texts` | text_id (SHA-256) | body: instructions, snapshot text, question, format and settings, each stored once |
+| `ai_calls` | call_id | decision_id, symbol, started_at_ms, month (UTC), status, charged_nusd (billionths of a dollar, rounded up), payload (AiCall JSON) |
+| `committee_decisions` | decision_id | snapshot_id, symbol, completed_at_ms, outcome, config (settings used), payload (CommitteeDecision JSON) |
 
 Order books, public trades and liquidations are not stored in the database. They are recorded
 on request to gzip files (below, D-045).

@@ -27,6 +27,7 @@ Environment variables:
 | `BTCBOT_CONFIG` | `config/default.toml` | Which config file to load (selects a file; it cannot override values) |
 | `BTCBOT_HOST` | `127.0.0.1` | Bind address |
 | `BTCBOT_PORT` | `8000` | Port |
+| `BTCBOT_ANTHROPIC_API_KEY` | none | AI committee (Phase 7). Without it: no committee, no trade |
 
 If the configuration is invalid or contradictory, the process exits at startup with a
 `ConfigError` describing the problem.
@@ -149,3 +150,35 @@ Notes:
 - A source that refuses (401 / 403 / 451) is left alone for a day; 429 waits as long as asked.
   Both survive a restart. Do not work around a refusal.
 - An unreadable entry makes a whole calendar count as failed, on purpose.
+
+## Committee CLI (Phase 7)
+`python -m btcbot.committee --db PATH <command>`. Prints JSON.
+
+| Command | What it does | Cost |
+|---|---|---|
+| `snapshot [--symbol S] [--at T] [--save FILE]` | What the agents would see, and what blocks a trade | none |
+| `decide [--symbol S] [--at T] [--file FILE] [--research]` | One meeting. Stored data has no live order book, so this needs `--research` and never gives a trade | at most the budget |
+| `spend` | Charged and left this UTC month | none |
+| `show [ID]` | A stored decision with usage and problems (default: the newest) | none |
+| `verify [ID]` | Runs a stored decision again from the record; exit code 1 if it differs | none |
+
+**The key.** Create one in the Claude Console and set it as `BTCBOT_ANTHROPIC_API_KEY` in the
+environment of the process. Never put it in a file of this repository, a log or a chat. Without
+it there is no committee and no trade; everything else works.
+
+**First live check** (one meeting on a stored real situation; at most about 0.31 USD including
+all retries, probably a few cents):
+```bash
+uv run python -m btcbot.committee --db data/btcbot.sqlite decide --research \
+  --file tests/fixtures/committee/ethusdt_2026-12-21T0000Z.json
+uv run python -m btcbot.committee --db data/btcbot.sqlite verify
+```
+Look at `usage`: `status`, `problems`, tokens and `charged_usd`.
+
+**The budget** is 20 USD per UTC calendar month (`monthly_budget_usd`); a higher value is refused.
+The ledger is in the database: a new or second database starts at zero. Therefore also set a
+monthly spend limit of 20 USD in the Claude Console, as an independent lock.
+
+**Another model:** set `model`, or one agent under `[committee.ai.role_models]`, and add its
+prices. Prices are not read automatically: compare them with the provider's price page when it
+changes them.

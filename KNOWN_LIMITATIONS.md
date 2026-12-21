@@ -121,6 +121,29 @@ Current as of Phase 2 (2026-12-21). Only implemented behaviour is described as w
   reaction lists it as unavailable.
 - All `[events]` values except the 30 / 15-minute windows are unvalidated (D-033).
 
+## AI committee (Phase 7)
+- **No real model has answered yet.** Everything was tested with scripted answers. Unknown until
+  the live check: how often Claude Haiku 5.5 gives usable answers, whether it accepts the answer
+  formats, real token use, cost and duration.
+- **Nothing shows that the committee improves results.** That needs strategies and a backtest
+  (Phases 8 and 10). Score and confidence are opinions, not probabilities.
+- The evidence check proves that a cited number is in the snapshot, not that the conclusion
+  follows from it. Numbers in the free text of an argument are not checked.
+- All five agents run on the same model, so they can share the same blind spot. Agreement between
+  them is weaker evidence than five independent people.
+- A model is not deterministic: the same question can give another answer. Only the calculation
+  from recorded answers is repeatable.
+- An AI may recognise a past period. Answers on old snapshots are therefore no fair test of
+  forecasting skill; a backtest needs data from after the model's training.
+- One failed answer after its retry costs the decision. Strict on purpose (D-065); it can make
+  trades rare.
+- The budget ledger is per database, uses configured prices, and does not see other uses of the
+  same key. Set a limit in the Claude Console as well.
+- Until Phase 8 there are no strategy candidates, so only research meetings are possible. Nothing
+  calls the committee on a schedule yet (orchestrator).
+- The Risk Analyst cannot judge portfolio exposure; the Risk Engine will (Phase 9).
+- All `[committee.ai]` limits except the monthly maximum are unvalidated starting values (D-033).
+
 ## Modelling assumptions (flagged)
 - Fee defaults (taker 0.055%, maker 0.020%) are assumptions to verify (D-011).
 - Pullback range 0.15–0.60% is an unvalidated initial setting (D-012).

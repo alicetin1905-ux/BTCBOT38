@@ -1,5 +1,21 @@
 # CHANGELOG
 
+## [0.7.0] — 2026-12-21 — Phase 7: AI trading committee (live check open)
+### Added
+- `committee`: one hashed snapshot for all agents, versioned prompts, five independent
+  assessments, cross-examination, revision, Head Trader synthesis, score computed by code.
+- Claude Haiku 5.5 through the official SDK, behind a provider interface; hard maximum of 20 USD
+  per month with worst-case booking before each request (D-008, D-066).
+- Comparison of every cited value with the snapshot (D-063).
+- Storage of every request, answer and cost (migration 0004), and `verify`, which rebuilds a
+  stored decision from the record.
+- `python -m btcbot.committee snapshot|decide|spend|show|verify`.
+- Contracts `MarketSnapshot`, `AiCall`, `CommitteeOutcome`; config `[committee.ai]`.
+- Dependency `anthropic` (official SDK).
+### Changed
+- `CommitteeDecision` now refuses any trade with a missing agent, a blocker, a score below the
+  threshold or no strategy, and any score that is not the weighted support.
+
 ## [0.6.0] — 2026-12-21 — Phase 6: news and event intelligence
 ### Added
 - Ten official sources (`events.adapters`): OMB, New York Fed, BEA and FOMC calendars; Fed,

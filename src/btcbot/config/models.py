@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field, field_validator, model_validator
 
+from btcbot.contracts.committee import AgentRole
 from btcbot.contracts.common import Contract, PositiveDecimal, Symbol, Timeframe
 from btcbot.contracts.events import MacroKind
 
@@ -128,10 +129,62 @@ class CommitteeWeights(Contract):
         return self
 
 
+class AiPrice(Contract):
+    """USD per million tokens, for prompts of at most ``max_prompt_tokens``."""
+
+    input: Decimal = Field(gt=0)
+    output: Decimal = Field(gt=0)
+    cache_write: Decimal = Field(gt=0)
+    cache_read: Decimal = Field(gt=0)
+    max_prompt_tokens: int = Field(gt=0)
+
+
+#: Room for what the provider adds to a prompt itself (answer format, headers).
+PROMPT_OVERHEAD_TOKENS = 4_000
+
+
+class CommitteeAiConfig(Contract):
+    provider: Literal["anthropic"]
+    model: str = Field(min_length=1)
+    role_models: dict[AgentRole, str] = Field(default_factory=dict)  # overrides per agent
+    effort: Literal["low", "medium", "high"]
+    max_output_tokens: int = Field(ge=1_024, le=16_000)  # includes the model's reasoning
+    max_prompt_bytes: int = Field(ge=10_000)
+    call_timeout_seconds: Decimal = Field(gt=0, le=600)
+    decision_timeout_seconds: Decimal = Field(gt=0, le=1_800)
+    max_attempts: int = Field(ge=1, le=3)
+    max_concurrent_calls: int = Field(ge=1, le=10)
+    # Hard maximum chosen by the user (D-008). Raising it is a user decision.
+    monthly_budget_usd: Decimal = Field(ge=0, le=20)
+    max_decisions_per_day: int = Field(ge=0)  # UTC day
+    min_minutes_between_decisions: int = Field(ge=0)  # per symbol
+    max_snapshot_age_seconds: int = Field(ge=1)
+    min_verified_evidence: int = Field(ge=1, le=10)
+    prices: dict[str, AiPrice]
+
+    def model_for(self, role: AgentRole) -> str:
+        return self.role_models.get(role, self.model)
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        for role in AgentRole:
+            model = self.model_for(role)
+            price = self.prices.get(model)
+            if price is None:
+                raise ValueError(f"no price configured for model {model}")
+            # A token is at least one byte, so this keeps every prompt in the price tier.
+            if self.max_prompt_bytes + PROMPT_OVERHEAD_TOKENS > price.max_prompt_tokens:
+                raise ValueError(f"max_prompt_bytes can exceed the price tier of {model}")
+        if self.call_timeout_seconds > self.decision_timeout_seconds:
+            raise ValueError("call_timeout_seconds must not exceed decision_timeout_seconds")
+        return self
+
+
 class CommitteeConfig(Contract):
     reject_below: Decimal = Field(gt=0, le=100)
     high_quality_at: Decimal = Field(gt=0, le=100)
     weights: CommitteeWeights
+    ai: CommitteeAiConfig
 
     @model_validator(mode="after")
     def _check(self) -> Self:
