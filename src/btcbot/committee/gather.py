@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import datetime
 
 from btcbot.btc_influence.engine import BTC, ETH, REQUIRED, BtcInfluenceEngine, Key
@@ -21,16 +22,17 @@ from btcbot.storage.event_repo import EventRepository
 from btcbot.storage.market_repo import MarketRepository
 
 
-def gather(
+def gather_inputs(
     conn: sqlite3.Connection,
     cfg: AppConfig,
     symbol: str,
     t: datetime,
     microstructure: MicrostructureAssessment | None = None,
     btc_live: LiveStress | None = None,
-    candidates: Sequence[StrategySignal] = (),
-) -> MarketSnapshot:
-    """The snapshot of ``symbol`` as known at ``t``. Candles after ``t`` are not read."""
+) -> tuple[SnapshotInputs, dict[Key, Analysis]]:
+    """What is known about ``symbol`` at ``t``, and all analyses used, BTC included.
+
+    Candles after ``t`` are not read. Strategies and committee both start from this."""
     repo, tfs = MarketRepository(conn), cfg.timeframes
     own = (tfs.regime, tfs.trend, tfs.setup, tfs.momentum, tfs.entry)
     want: list[Key] = [(symbol, tf) for tf in own]
@@ -51,15 +53,25 @@ def gather(
         fetches={s.source_id: events.fetches(t, s.source_id) for s in specs},
         releases=events.releases(t),
     )
-    return build_snapshot(
-        SnapshotInputs(
-            symbol=symbol,
-            as_of=t,
-            analyses={tf: found[(symbol, tf)] for tf in own if (symbol, tf) in found},
-            btc={d: engine.assess(symbol, d, t, btc_live) for d in Direction},
-            events=EventRiskEngine(cfg.events, specs).assess(symbol, t, known),
-            microstructure=microstructure,
-            candidates=candidates,
-        ),
-        cfg,
+    inputs = SnapshotInputs(
+        symbol=symbol,
+        as_of=t,
+        analyses={tf: found[(symbol, tf)] for tf in own if (symbol, tf) in found},
+        btc={d: engine.assess(symbol, d, t, btc_live) for d in Direction},
+        events=EventRiskEngine(cfg.events, specs).assess(symbol, t, known),
+        microstructure=microstructure,
     )
+    return inputs, found
+
+
+def gather(
+    conn: sqlite3.Connection,
+    cfg: AppConfig,
+    symbol: str,
+    t: datetime,
+    microstructure: MicrostructureAssessment | None = None,
+    btc_live: LiveStress | None = None,
+    candidates: Sequence[StrategySignal] = (),
+) -> MarketSnapshot:
+    inputs, _ = gather_inputs(conn, cfg, symbol, t, microstructure, btc_live)
+    return build_snapshot(replace(inputs, candidates=candidates), cfg)

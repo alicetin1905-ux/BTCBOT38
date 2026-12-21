@@ -25,7 +25,9 @@ releases. By choice there is no crypto news and no exchange announcement feed.
 **Phase 7 of 13 (AI committee) is built and
 tested with scripted answers**, but no real AI model has answered yet. It uses the Claude
 subscription of the user through Claude Code.
-No strategy or trading functionality exists yet.
+**Phase 8 of 13 (strategies and tournament) is complete**: four strategies with one interface,
+compared on the same data with separate journals. **No strategy is validated or approved, so the
+system answers NO TRADE.** There is no Risk Engine, account or (paper) execution yet.
 See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for authoritative progress.
 
 ## Quick start
@@ -42,6 +44,8 @@ uv run python -m btcbot.microstructure live --seconds 90  # order book, trade fl
 uv run python -m btcbot.events --db data/btcbot.sqlite poll    # read the official calendars and feeds
 uv run python -m btcbot.events --db data/btcbot.sqlite assess  # event risk and block windows
 uv run python -m btcbot.committee --db data/btcbot.sqlite snapshot  # what the AI agents would see
+uv run python -m btcbot.tournament --db data/btcbot.sqlite signals   # what each strategy says, and why
+uv run python -m btcbot.tournament --db data/btcbot.sqlite replay    # all strategies on stored history
 ```
 
 ## Documentation

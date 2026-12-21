@@ -1,5 +1,21 @@
 # CHANGELOG
 
+## [0.8.0] — 2026-12-21 — Phase 8: strategies and tournament
+### Added
+- `strategies`: common interface, one context per moment, and four strategies: breakout with
+  pullback, trend following, liquidity sweep reversal, momentum continuation.
+- `quant.pullback`: the pullback definition of §9 with a volatility-aware range.
+- `tournament`: replay in R, a separate journal per strategy, leaderboard with a minimum sample,
+  ablation, append-only version register, and approval by a person only.
+- `python -m btcbot.tournament strategies|signals|replay|leaderboard|journal|approve`.
+- `GET /api/v1/tournament` (read-only).
+- Migration 0005 (five tables), contracts in `contracts/tournament.py`, config `[strategies]`,
+  `[tournament]`, `pullback.min_atr` and `pullback.max_atr`.
+### Changed
+- `StrategySignal` needs `setup_id`, `risk` and a regime for LONG and SHORT, and names switched-off
+  checks in `without`. The committee refuses signals with switched-off checks.
+- A strategy candidate in a committee snapshot has `risk` in place of `reward_to_risk`.
+
 ## [0.7.1] — 2026-12-21 — Phase 7: the committee uses the user's own Claude subscription
 ### Added
 - Provider `claude-code`: one `claude -p` run per question, without tools, settings, memory, files

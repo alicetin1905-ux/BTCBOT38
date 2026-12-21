@@ -208,3 +208,24 @@ in the database: a new or second database starts at zero.
 **Another model:** set `model`, or one agent under `[committee.ai.role_models]`, and add its
 prices. Prices are not read automatically: compare them with the provider's price page when it
 changes them.
+
+## Tournament CLI (Phase 8)
+`python -m btcbot.tournament --db PATH <command>`. Prints JSON. Nothing here places an order.
+
+| Command | What it does |
+|---|---|
+| `strategies` | The four strategies, where they may operate, their status and passed stages |
+| `signals [--symbol S] [--at T]` | What each strategy says about one moment, with the reasons, and which signals may go to the committee |
+| `replay [--symbols …] [--start T] [--end T] [--jobs N]` | All strategies on stored candles, with journals and ablation. Stores the run |
+| `leaderboard [--run ID]` | A stored result (default: the newest) |
+| `journal STRATEGY [--run ID]` | The trades of one strategy |
+| `approve STRATEGY VERSION --by NAME` | Approve by hand after all 8 stages. Asks to type the version again. Not possible before Phase 10 |
+
+- `replay` needs candles of BTCUSDT and of each coin: run `backfill-archive` first. The first 19
+  days only warm up the indicators. Three coins over 60 days take about half a minute.
+- "none: not enough trades" is not an error: below 100 trades there is no ranking.
+- After changing a setting in `[strategies]`, `[pullback]`, `[costs]` or an analysis section, raise
+  the `version` of every strategy it affects. The register refuses other parameters under an old
+  version number.
+- "not reproducible" means that the same inputs gave another result. Do not delete the stored run;
+  find the cause first.

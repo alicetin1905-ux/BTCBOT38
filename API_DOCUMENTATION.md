@@ -11,7 +11,7 @@ Liveness and mode information.
 ```json
 {
   "status": "ok",
-  "version": "0.6.0",
+  "version": "0.8.0",
   "execution_mode": "paper",
   "paper_trading_only": true,
   "live_trading_available": false,
@@ -31,7 +31,20 @@ strings so they round-trip exactly.
   "derived": { "max_notional_pct_of_equity": "100.00", "min_stop_pct_for_full_risk": "5.00" }
 }
 ```
-`POST` to either path returns `405`.
+
+### `GET /api/v1/tournament`
+The four strategies with version, permitted regimes, status, passed stages and whether they may
+give candidates, plus the newest stored replay (`TournamentRun`, see DATA_DICTIONARY.md). The
+database is opened read-only. Without a database or a run: `status` and `latest_run` are `null`.
+```json
+{
+  "note": "a signal replay is not a backtest and proves no profitability",
+  "strategies": [{"strategy_id": "breakout", "version": "1.0.0", "status": "RESEARCH",
+                  "stages": {}, "may_give_candidates": false, …}, …],
+  "latest_run": {"run_id": "…", "results": […], "limitations": […], …}
+}
+```
+There is no endpoint to approve a strategy. `POST` to any of these paths returns `405`.
 
 ## Command-line interface (Phase 2)
 Phase 2 adds **no HTTP endpoints**. Market data is operated through
@@ -42,7 +55,8 @@ Phase 3 adds **no HTTP endpoints** either. Analysis runs through
 `python -m btcbot.regime` (`analyse`, `verify`); see OPERATIONS.md. Phase 4 adds none
 either: `python -m btcbot.btc_influence` (`assess`, `scan`, `shocks`, `verify`). Nor does
 Phase 5: `python -m btcbot.microstructure` (`live`, `replay`), or Phase 7:
-`python -m btcbot.committee` (`check`, `snapshot`, `decide`, `spend`, `show`, `verify`).
+`python -m btcbot.committee` (`check`, `snapshot`, `decide`, `spend`, `show`, `verify`). Phase 8:
+`python -m btcbot.tournament` (`strategies`, `signals`, `replay`, `leaderboard`, `journal`, `approve`).
 
 ## External APIs consumed
 All market and event data is public and unauthenticated. The AI provider is the only service with
@@ -64,7 +78,6 @@ REST path outside the allow-list before sending a request.
 | `GET /api/v1/market/overview` | 2–4 | BTC price, regime, influence, breadth, funding |
 | `GET /api/v1/scanner` | 3–8 | Ranked candidates: LONG / SHORT / NO TRADE |
 | `GET /api/v1/committee/{decision_id}` | 12 | Agent assessments, debate, veto |
-| `GET /api/v1/tournament` | 8/10 | Strategy leaderboard and validation status |
 | `GET /api/v1/positions`, `/api/v1/account` | 9 | Paper positions and account/risk state |
 | `GET /api/v1/system/health` | 2+/13 | Detailed watchdog state |
 | `GET /api/v1/reports/{daily|weekly|monthly}` | 12 | Reports in Brussels time |

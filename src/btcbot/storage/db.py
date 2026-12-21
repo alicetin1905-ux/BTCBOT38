@@ -78,7 +78,14 @@ def migrate(conn: sqlite3.Connection) -> list[int]:
 
 
 def _split(sql: str) -> list[str]:
-    without_comments = "\n".join(
-        line for line in sql.splitlines() if not line.lstrip().startswith("--")
-    )
-    return [s.strip() for s in without_comments.split(";") if s.strip()]
+    """Separate statements. SQLite itself says where one ends, so triggers stay whole."""
+    lines = [line for line in sql.splitlines() if not line.lstrip().startswith("--")]
+    out, current = [], ""
+    for line in lines:
+        current += line + "\n"
+        if sqlite3.complete_statement(current):
+            out.append(current.strip())
+            current = ""
+    if current.strip():
+        raise MigrationError(f"unfinished statement: {current.strip()[:60]}")
+    return out

@@ -85,23 +85,39 @@ class StateTransition(Contract):
         return self
 
 
+class SignalRisk(Contract):
+    """What the Risk Engine needs to judge a signal. No size: sizing is not a strategy's job."""
+
+    stop_distance: PositiveDecimal  # 1R in price units
+    stop_distance_pct: float = Field(gt=0)
+    stop_distance_atr: float = Field(gt=0)
+    round_trip_cost_bps: float = Field(ge=0)  # fees and slippage, in and out, without funding
+    round_trip_cost_r: float = Field(ge=0)
+    reward_to_risk: tuple[float, ...] = Field(min_length=1)  # gross, per take-profit
+    room_r: float | None = None  # to the nearest opposing level; None = none known
+
+
 class StrategySignal(Contract):
     strategy_id: NonEmptyStr
     strategy_version: NonEmptyStr
     symbol: Symbol
     as_of: UtcDatetime
-    snapshot_id: NonEmptyStr
+    snapshot_id: NonEmptyStr  # identical for every strategy that saw the same inputs
     action: SignalAction
-    regime: RegimeLabel
+    regime: RegimeLabel | None  # None only when there is no regime, and so no trade
+    setup_id: NonEmptyStr | None = None  # the same setup keeps its id: never entered twice
     entry_price: PositiveDecimal | None = None
     stop_loss: PositiveDecimal | None = None
     take_profits: tuple[PositiveDecimal, ...] = ()
     invalidation: str | None = None
+    risk: SignalRisk | None = None
+    # Checks that were switched off for a study. Such a signal may never lead to a trade.
+    without: tuple[NonEmptyStr, ...] = ()
     evidence: tuple[NonEmptyStr, ...] = Field(min_length=1)
 
     @model_validator(mode="after")
     def _check(self) -> Self:
-        levels = (self.entry_price, self.stop_loss)
+        levels = (self.entry_price, self.stop_loss, self.risk, self.setup_id)
         if self.action is SignalAction.NO_TRADE:
             if any(v is not None for v in levels) or self.take_profits:
                 raise ValueError("NO_TRADE signals carry no price levels")
@@ -110,6 +126,10 @@ class StrategySignal(Contract):
             raise ValueError("LONG/SHORT signals require entry, stop_loss and take_profits")
         if not self.invalidation:
             raise ValueError("LONG/SHORT signals require an invalidation condition")
+        if self.risk is None or self.setup_id is None or self.regime is None:
+            raise ValueError("LONG/SHORT signals require risk information, a setup and a regime")
+        if self.risk.stop_distance != abs(self.entry_price - self.stop_loss):
+            raise ValueError("the risk information must describe this entry and stop")
         check_bracket(self.action, self.entry_price, self.stop_loss, self.take_profits)
         return self
 

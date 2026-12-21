@@ -1,0 +1,16 @@
+"""The strategies that compete, in a fixed order."""
+
+from __future__ import annotations
+
+from btcbot.strategies.base import Strategy
+from btcbot.strategies.breakout import Breakout
+from btcbot.strategies.momentum import MomentumContinuation
+from btcbot.strategies.sweep import SweepReversal
+from btcbot.strategies.trend import TrendFollowing
+
+STRATEGIES: tuple[type[Strategy], ...] = (
+    Breakout,
+    TrendFollowing,
+    SweepReversal,
+    MomentumContinuation,
+)

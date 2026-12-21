@@ -154,14 +154,14 @@ def _timeframe(a: Analysis, t: datetime, cfg: AppConfig) -> dict[str, Any] | str
 def _candidate(c: StrategySignal) -> dict[str, Any]:
     assert c.entry_price is not None
     assert c.stop_loss is not None
-    risk = abs(c.entry_price - c.stop_loss)
+    assert c.risk is not None
     return {
         "strategy_version": c.strategy_version,
         "direction": c.action.value,
         "entry": c.entry_price,
         "stop_loss": c.stop_loss,
         "take_profits": c.take_profits,
-        "reward_to_risk": [abs(tp - c.entry_price) / risk for tp in c.take_profits],
+        "risk": c.risk.model_dump(mode="json"),
         "invalidation": c.invalidation,
         "evidence": c.evidence,
     }
@@ -182,6 +182,8 @@ def _check_inputs(x: SnapshotInputs) -> None:
         wrong.append("microstructure")
     if any(c.symbol != x.symbol or c.as_of != t for c in x.candidates):
         wrong.append("strategy candidate")
+    if any(c.without for c in x.candidates):
+        raise ValueError("a signal with switched-off checks can never be a candidate")
     if wrong:
         raise ValueError(f"not from {x.symbol} at {t.isoformat()}: {', '.join(wrong)}")
 

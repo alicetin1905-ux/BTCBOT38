@@ -100,9 +100,13 @@ class PullbackConfig(Contract):
     min_pct: Decimal = Field(gt=0)
     max_pct: Decimal = Field(gt=0)
     volatility_aware: bool
+    min_atr: Decimal = Field(ge=0)  # a smaller dip is noise
+    max_atr: Decimal = Field(gt=0)  # a deeper one is no pullback any more
 
     @model_validator(mode="after")
     def _check(self) -> Self:
+        if self.min_atr >= self.max_atr:
+            raise ValueError("pullback must satisfy min_atr < max_atr")
         if not (self.min_pct <= self.reference_pct <= self.max_pct):
             raise ValueError("pullback must satisfy min_pct <= reference_pct <= max_pct")
         return self
@@ -517,6 +521,78 @@ class MicrostructureConfig(Contract):
         return self
 
 
+Version = Annotated[str, Field(pattern=r"^\d+\.\d+\.\d+$")]
+
+
+class CommonStrategyConfig(Contract):
+    """Entry confirmation and price-level rules shared by all strategies."""
+
+    confirm_min_body: Decimal = Field(ge=0, le=1)
+    strict_relative_volume: Decimal = Field(gt=0)
+    stop_buffer_atr: Decimal = Field(ge=0)
+    min_stop_atr: Decimal = Field(gt=0)
+    max_stop_atr: Decimal = Field(gt=0)
+    max_cost_r: Decimal = Field(gt=0, lt=1)
+    min_room_r: Decimal = Field(ge=0)
+    max_entry_drift_r: Decimal = Field(ge=0, lt=1)
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        if self.min_stop_atr >= self.max_stop_atr:
+            raise ValueError("strategies must satisfy min_stop_atr < max_stop_atr")
+        return self
+
+
+class BreakoutStrategyConfig(Contract):
+    version: Version
+    max_age_minutes: int = Field(gt=0)
+    min_level_age_minutes: int = Field(ge=0)
+    min_relative_volume: Decimal = Field(gt=0)
+    min_body_atr: Decimal = Field(ge=0)
+
+
+class TrendStrategyConfig(Contract):
+    version: Version
+    touch_bars: int = Field(ge=1)
+    rsi_min: Decimal = Field(ge=0, lt=100)
+    rsi_max: Decimal = Field(gt=0, le=100)
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        if self.rsi_min >= self.rsi_max:
+            raise ValueError("trend strategy must satisfy rsi_min < rsi_max")
+        return self
+
+
+class SweepStrategyConfig(Contract):
+    version: Version
+    max_age_minutes: int = Field(gt=0)
+    min_rejection: Decimal = Field(ge=0, le=1)
+    max_extension_atr: Decimal = Field(gt=0)
+
+
+class MomentumStrategyConfig(Contract):
+    version: Version
+    min_relative_volume: Decimal = Field(gt=0)
+    min_body_atr: Decimal = Field(ge=0)
+    max_extension_atr: Decimal = Field(gt=0)
+
+
+class StrategiesConfig(Contract):
+    common: CommonStrategyConfig
+    breakout: BreakoutStrategyConfig
+    trend: TrendStrategyConfig
+    sweep: SweepStrategyConfig
+    momentum: MomentumStrategyConfig
+
+
+class TournamentConfig(Contract):
+    min_trades: int = Field(ge=30)
+    min_trades_per_regime: int = Field(ge=10)
+    confidence_z: Decimal = Field(ge=1)
+    calmar_min_days: int = Field(ge=180)
+
+
 class ReportingConfig(Contract):
     timezone: str
 
@@ -548,4 +624,6 @@ class AppConfig(Contract):
     regime: RegimeConfig
     btc_influence: BtcInfluenceConfig
     microstructure: MicrostructureConfig
+    strategies: StrategiesConfig
+    tournament: TournamentConfig
     reporting: ReportingConfig

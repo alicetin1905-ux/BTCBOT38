@@ -674,7 +674,7 @@ def test_snapshot_is_complete_deterministic_and_citable(market: dict[Timeframe, 
         assert known[f"timeframes.{tf.value}.recent_bars_oldest_first.5.close"] == pytest.approx(
             an.bars.close[-1], rel=1e-6
         )
-    assert known["strategy_candidates.pullback.reward_to_risk.1"] == 1.5
+    assert known["strategy_candidates.pullback.risk.reward_to_risk.1"] == 1.5
     assert "portfolio exposure" in str(known["missing.1"])
 
 

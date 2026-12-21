@@ -16,7 +16,7 @@ earlier claims.
 | 5 | Microstructure and liquidity intelligence | **COMPLETE** | 2026-12-21. All 8 criteria pass, incl. live verification. Nothing consumes it before Phase 8 |
 | 6 | News and event intelligence | **COMPLETE** | 2026-12-21. All 8 criteria pass, incl. live verification. Official sources only, by user choice (D-048): no exchange announcements and no crypto news |
 | 7 | AI trading committee | **TESTED** | 2026-12-21. All 8 criteria pass with scripted answers. Not COMPLETE: no real model has answered yet (the user runs the live check on their own computer) |
-| 8 | Strategy engine and tournament | NOT_STARTED | |
+| 8 | Strategy engine and tournament | **COMPLETE** | 2026-12-21. All 7 criteria pass. No strategy is validated or approved. Started at the user's request while the live check of Phase 7 is open |
 | 9 | Risk, portfolio, account, paper execution, state machine | NOT_STARTED | Contracts and transition table already exist |
 | 10 | Backtesting and statistical validation | NOT_STARTED | |
 | 11 | Trade memory, supervisor, challenger | NOT_STARTED | |
@@ -587,6 +587,58 @@ Haiku 5.5 that gives usable answers, with measured tokens and use of the subscri
 
 ---
 
+## Phase 8 — Strategy engine and tournament — COMPLETE
+
+### Analysis findings (step A, 2026-12-21)
+- `StrategySignal`, `StrategyVersion` (approval needs 8 stages and a human), `confirm()` for
+  breakouts and pullbacks, and room for one candidate per strategy in the committee snapshot exist.
+  Missing: pullback math, a strategy interface, strategies, journals, leaderboard, governance.
+- The Risk Engine and paper execution come in Phase 9 and the backtester in Phase 10. The Risk
+  Engine must be the only place where positions are sized. So this phase accounts in **R** (result
+  divided by the initial risk) and has no money amounts.
+- Stored history has candles only: no recorded order books and no event collection in the past.
+  Strategies must refuse to trade without them. A study of history therefore has to switch those
+  two checks off explicitly, and the resulting signals may never reach the committee.
+- `Analysis` of a whole history contains the future. Strategies get frames cut at the last closed bar.
+
+### Plan
+1. `strategies` (rank 8): `StrategyContext` (frames, regime, BTC influence, microstructure, events)
+   with one id for all strategies; common gates and price levels in one base class; strategies A–D
+   contain only their own setup rules. Own version and settings per strategy.
+2. `quant/pullback.py`: the §9 definition with a volatility-aware range.
+3. `tournament` (rank 15): replay of signals on closed 5M bars with one cost model and stop-first
+   bars; a separate ledger and journal per strategy; leaderboard on the lower confidence bound,
+   never on recent profit; ablation on the same moments.
+4. Governance: append-only versions, evidence and status. Approval needs evidence per stage made by
+   a run of that kind for exactly those parameters, plus a human at a terminal. A replay of this
+   phase never counts as evidence.
+5. Only approved versions may give candidates to the committee. None is approved, so: NO TRADE.
+6. CLI, read-only API route, tests, planted mistakes, a run on real candles, documentation.
+
+### Acceptance criteria (§40)
+| # | Criterion | Result |
+|---:|---|---|
+| 1 | Identical input data | **PASS.** One context and one id per moment for all strategies. On real candles, 39 moments gave the same id and signals from a history that ends at that moment |
+| 2 | Reproducible outputs | **PASS.** A second replay of three coins, on one process instead of three, was identical. A different result under the same id is refused |
+| 3 | Consistent execution costs | **PASS.** One cost model outside the strategies; the same signal costs the same for all four |
+| 4 | Independent accounting | **PASS.** Own journal, position and figures per strategy, in the database too |
+| 5 | Minimum sample size | **PASS.** No rank below 100 closed trades. On real candles, nothing got a rank |
+| 6 | Strategy isolation | **PASS.** A strategy gives the same journal alone and among six others, one of which crashes at every moment |
+| 7 | No automatic promotion | **PASS.** A perfect record changes no status. Approval needs 8 stages and a person at a terminal |
+
+### Results on real candles (60 days, BTC, ETH, SOL; order flow and events switched off)
+| Strategy | Setups | Trades | Average per trade, after costs | 95% interval |
+|---|---:|---:|---:|---|
+| Trend | 65 | 31 | +0.41 R | −0.11 to +0.93 |
+| Momentum | 3 | 3 | +0.01 R | −1.07 to +1.09 |
+| Breakout | 1 | 1 | −1.21 R | — |
+| Sweep | 0 | 0 | — | — |
+
+This is **no evidence of profitability**: too few trades, an interval that includes zero, one
+falling market, only SHORT, and unknown funding. The settings were not adjusted to it (D-083).
+
+---
+
 ## Roadmap for Phases 2–13
 
 Each phase follows the §46 workflow: analyse → plan → implement → test → verify →
@@ -607,7 +659,7 @@ each produces its contract from §5.
 round, debate round, scoring per config weights, veto, persistence. Deterministic tests
 use a recorded fake provider. Live AI calls only after a provider decision.
 
-**Phase 8 — Strategies A–D + tournament registry.** **Phase 9 — Money**: account ledger,
+**Phase 8 — Strategies A–D + tournament registry.** Implemented. **Phase 9 — Money**: account ledger,
 risk engine (sizing per RISK_SPECIFICATION.md), state machine, paper execution,
 persistence and restart recovery. **Phase 10 — Backtester** reusing Phase 9 code.
 **Phase 11 — Memory, supervisor, challenger.** **Phase 12 — Dashboard and reports.**
@@ -772,3 +824,14 @@ persistence and restart recovery. **Phase 10 — Backtester** reusing Phase 9 co
 - **Exact next action:** the user runs the first live check from OPERATIONS.md and shares
   `data/live-check.json` and the output of `verify`. Then correct prompts or formats if needed,
   record the results, set Phase 7 to COMPLETE and start Phase 8 step A.
+
+### Session 11 — 2026-12-21 (Phase 8)
+- **Current phase:** Phase 8 → COMPLETE. Phase 7 stays TESTED. Version 0.8.0.
+- **Completed:** strategies A–D, tournament, governance, CLI, API route, migration 0005, tests,
+  planted mistakes, checks on real candles, documentation.
+- **Remaining:** nothing in Phase 8. Validation of the strategies belongs to Phase 10.
+- **Tests:** 1037 passed on Python 3.13 and 3.12; ruff and mypy clean.
+- **Blockers:** D-029 (instrument specifications) before Phase 9. Open besides that: the live check
+  of Phase 7 on the user's computer, and D-036.
+- **Exact next action:** decide D-029 with the user, then Phase 9 step A. When the user sends
+  `data/live-check.json` and the output of `verify`, finish Phase 7 first.

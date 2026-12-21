@@ -182,7 +182,8 @@ Windows use the arrival time. "Median" is over the kept book history (300 s, sam
 ## Trading (`contracts/trading.py`)
 | Contract | Key fields | Invariants |
 |---|---|---|
-| StrategySignal | strategy id/version, action, regime, entry, stop, take_profits, invalidation, evidence | NO_TRADE has no levels; LONG/SHORT need levels, invalidation and a valid bracket |
+| StrategySignal | strategy id/version, snapshot_id, action, regime, setup_id, entry, stop, take_profits, invalidation, risk, without, evidence | NO_TRADE has no levels; LONG/SHORT need levels, invalidation, setup, regime, risk and a valid bracket. `without` names switched-off checks |
+| SignalRisk | stop distance (price, %, ATR), round-trip cost (bps, R), reward_to_risk, room_r | stop distance = distance between entry and stop. No size and no money |
 | TradeProposal | direction (LONG/SHORT), order_type, entry, stop, tp1–3, committee/BTC/event scores, microstructure_state, evidence | valid bracket; computed `risk_per_unit` (1R) and `stop_distance_pct` |
 | RiskApproval | approved, risk_tier, risk_pct_applied, quantity, notional, leverage, required_margin, risk_amount, est_fees, est_slippage, checks, rejection_reasons, config_fingerprint | approve ⇒ all checks pass, qty > 0, margin = notional/leverage, tier ≠ CRITICAL; reject ⇒ reasons given, qty 0 |
 | PaperOrder | execution_mode="paper", side, order_type, quantity, limit_price, reduce_only, status, filled_qty, avg_fill_price, fees | limit_price iff LIMIT; filled ≤ qty; FILLED ⇒ fully filled |
@@ -204,6 +205,29 @@ OPEN / PARTIAL_TP1 → CLOSED is allowed (stop-out or TP3/manual close).
 | StageResult | stage, passed, evidence_ref, evaluated_at | — |
 | StrategyVersion | strategy_id, semver version, hypothesis, parameters, parameter_hash, status, stage_results, approved_by/at | APPROVED ⇒ all 8 stages passed + approver + time |
 | BacktestResult | run/strategy/config/data/code ids, segment, period, balances, gross/net PnL, fees, funding, slippage, trade counts, drawdown, ratios, intrabar_assumption, data_limitations | net = gross − fees − funding − slippage; ending = starting + net |
+
+## Tournament (`contracts/tournament.py`)
+All results are in R: profit or loss divided by the distance from the fill to the first stop.
+| Contract | Key fields | Invariants |
+|---|---|---|
+| SignalTrade | strategy, setup_id, snapshot_id, regime, times, entry, fill, stop, targets, exits, gross / fees / slippage / funding / net, missing_funding | net = gross − fees − slippage − funding; closed ⇔ all parts have an exit |
+| Performance | trades, sufficient, net and average R, interval, win rate, profit factor, drawdown, Sharpe and Sortino per trade, Calmar, profitable months, notes | a figure that cannot be calculated is empty, never 0 |
+| Ablation | module, verdict, difference with interval | HELPS / HARMS only if the interval excludes zero |
+| StrategyResult | rank, evaluations, signals, not_filled, errors, refusals, overall, by_regime, ablations | a rank only with a sufficient sample |
+| TournamentRun | run_id, code and config ids, period, data digest, switched-off checks, costs, results, limitations | has no pass or fail and no validation stage: it cannot be evidence (D-077) |
+| ValidationRun | run_id, stage, strategy, parameter_hash, passed | stage is one of the 8 validation stages |
+
+### Strategy rules (Phase 8; parameters in `[strategies]` and `[pullback]`, unvalidated, D-033)
+| Item | Rule |
+|---|---|
+| Pullback | LONG: (highest high − turning price) / highest high; the turning price is the lowest low after the bar of that high. SHORT mirrored. Allowed 0.15–0.60%, narrowed to 0.5–3 × ATR of 5M |
+| 5M confirmation | Last bar closes in the trade direction, body ≥ 50% of the bar, beyond the previous bar. If BTC asks for more: also volume ≥ 1.5 × normal |
+| A Breakout | 15M close beyond the previous day's extreme, or an intraday one that stood ≥ 60 minutes; volume ≥ 1.5; body ≥ 0.5 ATR; momentum not deteriorating; pullback that never closes back through the level |
+| B Trend | 1H structure, 1H and 30M averages and the long 1H average aligned; 1H RSI 45–75; 30M touches the fast average and closes back; 15M MACD histogram turns |
+| C Sweep | 30M bar trades through equal highs or lows and closes back ≥ 50%; then a 15M displacement and a 15M break of structure; entry ≤ 1.5 ATR from the level |
+| D Momentum | 15M close out of a consolidation; 1H trend aligned; volume ≥ 1.5; body ≥ 0.5 ATR; bandwidth expands; entry ≤ 1 ATR from the edge |
+| Stop | Behind the structure (and behind a valid order block around it for A, B and C) plus 0.25 ATR; 0.5–4 ATR from the entry |
+| Refused | Round trip above 0.30 R; less than 1.5 R room to the next opposing 1H or 30M level |
 
 ## Database tables
 SQLite in WAL mode (`storage/db.py`). Migrations live in `storage/migrations/NNNN_*.sql`, are
@@ -237,6 +261,15 @@ epoch milliseconds. The full design for later phases is in ARCHITECTURE.md §10.
 | `ai_texts` | text_id (SHA-256) | body: instructions, snapshot text, question, format and settings, each stored once |
 | `ai_calls` | call_id | decision_id, symbol, started_at_ms, month (UTC), status, charged_nusd (billionths of a dollar, rounded up), payload (AiCall JSON) |
 | `committee_decisions` | decision_id | snapshot_id, symbol, completed_at_ms, outcome, config (settings used), payload (CommitteeDecision JSON) |
+
+**Created (migration 0005, Phase 8):** triggers refuse every change, and removal from the first three.
+| Table | Primary key | Columns |
+|---|---|---|
+| `strategy_versions` | strategy_id, version | parameter_hash, created_at_ms, payload (hypothesis, all parameters) |
+| `validation_runs` | run_id | stage, strategy_id, version, finished_at_ms, payload (ValidationRun JSON) |
+| `strategy_status` | seq (autoincrement) | strategy_id, version, status, at_ms, by_whom, reason. The newest row counts |
+| `tournament_runs` | run_id | created_at_ms, payload (TournamentRun JSON) |
+| `tournament_trades` | run_id, strategy_id, seq | payload (SignalTrade JSON) |
 
 Order books, public trades and liquidations are not stored in the database. They are recorded
 on request to gzip files (below, D-045).

@@ -1,13 +1,13 @@
 # KNOWN LIMITATIONS
 
-Current as of Phase 2 (2026-12-21). Only implemented behaviour is described as working.
+Current as of Phase 8 (2026-12-21). Only implemented behaviour is described as working.
 
 ## Scope
-- Implemented: contracts, config, a health/config API, guard tests, and the **market data
-  layer** (SQLite storage, Bybit public REST/WS clients, archive candles, quality checks, live
-  service, CLI). There is **no** analysis, strategy, AI committee, risk engine, paper
-  execution, trade persistence, backtester, dashboard or reporting yet.
-- The system makes no trading decisions, and no profitability is claimed or implied.
+- Implemented: market data, analysis, regime, BTC influence, microstructure, events, the AI
+  committee (not yet tried with a real model), four strategies and their tournament. There is
+  **no** risk engine, account, paper execution, trade state, backtester, dashboard, reporting or
+  process that runs all of this by itself.
+- No strategy is approved, so the system answers NO TRADE. No profitability is claimed or implied.
 
 ## Data access
 - **Bybit REST (`api.bybit.com`, `api.bytick.com`) returns HTTP 403 (CloudFront geo-block)
@@ -117,8 +117,8 @@ Current as of Phase 2 (2026-12-21). Only implemented behaviour is described as w
 - Free sources for token unlocks were not found.
 - Bybit's own announcements are geo-blocked here. A Bybit outage is seen through the
   market data connection (Phase 2), not through news.
-- Strategy performance around events cannot be measured before strategies exist; every
-  reaction lists it as unavailable.
+- Strategy performance around events is not measured yet; every reaction lists it as
+  unavailable.
 - All `[events]` values except the 30 / 15-minute windows are unvalidated (D-033).
 
 ## AI committee (Phase 7)
@@ -135,8 +135,7 @@ Current as of Phase 2 (2026-12-21). Only implemented behaviour is described as w
   attempt. Their tokens are counted together.
 - Whether Claude reports the used part of the limit on every answer is unknown. Without a report
   the bot only stops at the limit itself.
-- **Nothing shows that the committee improves results.** That needs strategies and a backtest
-  (Phases 8 and 10). Score and confidence are opinions, not probabilities.
+- **Nothing shows that the committee improves results.** That needs a backtest (Phase 10). Score and confidence are opinions, not probabilities.
 - The evidence check proves that a cited number is in the snapshot, not that the conclusion
   follows from it. Numbers in the free text of an argument are not checked.
 - All five agents run on the same model, so they can share the same blind spot. Agreement between
@@ -150,10 +149,32 @@ Current as of Phase 2 (2026-12-21). Only implemented behaviour is described as w
 - The budget ledger is per database, uses configured prices, and does not see other uses of the
   same subscription or key. Claude Code keeps questions in the cache for an hour, which is dearer
   than the configured price, so the list-price value is slightly too low.
-- Until Phase 8 there are no strategy candidates, so only research meetings are possible. Nothing
+- No strategy is approved, so only research meetings are possible. Nothing
   calls the committee on a schedule yet (orchestrator).
 - The Risk Analyst cannot judge portfolio exposure; the Risk Engine will (Phase 9).
 - All `[committee.ai]` limits except the monthly maximum are unvalidated starting values (D-033).
+
+## Strategies and tournament (Phase 8)
+- **There is no evidence that any strategy makes money.** 60 days of three coins gave 35 trades in
+  total, 31 of them from one strategy, all SHORT in one falling market. None gets a rank.
+- **Signals are rare**: in those 60 days, breakout 1, momentum 3, sweep 0. The first 19 days are
+  warm-up. At this rate 100 trades per strategy need years of data or many more coins.
+- No LONG signal has occurred on real candles yet, only in made-up test situations.
+- A replay has no order-flow check, no event risk and no committee. Live signals pass more checks,
+  so a replay says little about them.
+- Nothing can fill the 8 validation stages before Phase 10. Until then no approval is possible.
+- Entry is a market order at the next 5M open. Spread beyond the fixed slippage, order size, delay
+  and unfilled orders are not modelled.
+- Funding rates are missing (REST is blocked). The number of unknown moments is shown; the cost is
+  not estimated.
+- Coins move together, so trades at the same time are not independent. The real uncertainty is
+  larger than the interval shows. With four strategies and several variants, one will look good by
+  chance; the interval is not corrected for that.
+- A tight stop makes costs heavy: with 0.15% for a round trip, a stop closer than 0.5% is refused.
+  Of 7 complete breakout setups in those 60 days, 2 were refused for costs.
+- Volume and order flow can only be measured with recordings; the value of the AI committee only
+  with committee decisions on strategy signals. Both are reported as not measurable.
+- Nothing evaluates the strategies on a schedule yet (orchestrator).
 
 ## Modelling assumptions (flagged)
 - Fee defaults (taker 0.055%, maker 0.020%) are assumptions to verify (D-011).

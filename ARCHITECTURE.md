@@ -88,13 +88,13 @@ rank. `tests/test_architecture.py` enforces this and also checks that:
 | 2 | `config` | Central Configuration Manager: load, validate, fingerprint | 1 | **Implemented** |
 | 3 | `storage` | SQLite persistence, migrations, integrity checks | 2 | **Implemented (market data tables)** |
 | 4 | `data` | Bybit REST/WS/archive clients, normalisation, validation | 2 | **Implemented** (REST live-unverified, see §9) |
-| 5 | `quant` | Indicators, swings, BOS/CHoCH, SMC, breakout math | 3 | **Implemented** (pullback math in Phase 8 with the strategies) |
+| 5 | `quant` | Indicators, swings, BOS/CHoCH, SMC, breakout math | 3 | **Implemented** |
 | 6 | `regime` | Market regime classifier; analysis CLI | 3 | **Implemented** (BTC and event inputs in Phases 4/6) |
 | 7 | `btc_influence` | BTC structure, shocks, correlation, influence score | 4 | **Implemented** (dominance not used, D-036) |
 | 7 | `microstructure` | Order book, trade flow, CVD, walls, slippage | 5 | **Implemented** |
 | 7 | `events` | News/calendar ingestion, dedup, verification, event risk score, reactions | 6 | **Implemented**; official sources only (D-048) |
-| 8 | `strategies` | Strategy interface and strategies A–D | 8 | Planned |
-| 8 | `committee` | Five-agent committee, debate, scoring | 7 | Planned |
+| 8 | `strategies` | Strategy interface and strategies A–D | 8 | **Implemented**; none validated |
+| 8 | `committee` | Five-agent committee, debate, scoring | 7 | **Implemented**; no real model has answered yet |
 | 9 | `supervisor` | Trade Supervisor review | 11 | Planned |
 | 10 | `account` | Account Engine: balance, equity, margin, PnL | 9 | Planned |
 | 11 | `risk` | Risk Engine: sizing, limits, daily lock, portfolio exposure | 9 | Planned |
@@ -102,12 +102,12 @@ rank. `tests/test_architecture.py` enforces this and also checks that:
 | 13 | `execution` | Paper execution: fills, fees, slippage, funding, TPs | 9 | Planned |
 | 14 | `memory` | Trade memory, snapshots, similar setups, counterfactuals | 11 | Planned |
 | 14 | `backtest` | Event-driven backtester, walk-forward, Monte Carlo | 10 | Planned |
-| 15 | `tournament` | Strategy leaderboard, ablation, promotion governance | 8/10 | Planned |
+| 15 | `tournament` | Strategy leaderboard, ablation, promotion governance | 8/10 | **Implemented**; validation runs in Phase 10 |
 | 15 | `challenger` | Strategy Challenger (writes proposals, never strategies) | 11 | Planned |
 | 16 | `reporting` | Daily/weekly/monthly reports (Brussels time) | 12 | Planned |
 | 16 | `watchdog` | Health monitoring, entry blocking | 2+/13 | Planned |
 | 17 | `orchestrator` | Live loop wiring modules together | 9+ | Planned |
-| 18 | `api` | FastAPI HTTP layer | 1 (min.) / 12 | **Implemented (health + config only)** |
+| 18 | `api` | FastAPI HTTP layer | 1 (min.) / 12 | **Implemented (health, config, tournament)** |
 
 The frontend (`frontend/`, React + TypeScript) consumes only `api` and is planned for
 Phase 12.
@@ -144,7 +144,7 @@ timezone-aware timestamps that are normalised to UTC. Field-level detail is in
 | Account equity | `account` → `AccountSnapshot.equity` | `equity` is a computed field, never stored separately |
 | Indicators | `quant` | Phase 3 |
 | Position state | `state` + `ALLOWED_TRANSITIONS` | Transition table implemented and tested |
-| Strategy version | `tournament` registry → `StrategyVersion` | Contract implemented |
+| Strategy version | `tournament` registry → `StrategyVersion` | Implemented; append-only in the database |
 
 ## 7. Time rules
 
@@ -293,6 +293,35 @@ source adapter ─▶ service (hosts, limits, back-off) ─▶ normalise ─▶ 
 - `events` and `microstructure` share a rank. Spread, depth and volatility reach the
   stability check through the `MarketConditions` contract; the orchestrator will supply it.
 
+## 9e. Strategies and tournament (implemented in Phase 8)
+
+```
+closed bars, BTC influence, events, order book
+        │  History.at(t): cut at the last closed bar, read-only, one snapshot id
+        ▼
+  StrategyContext ──► breakout · trend · sweep · momentum   (cannot see each other)
+        │                     each: LONG, SHORT or NO TRADE, with reasons
+        ├─ live ───► desk: approved versions only ──► committee snapshot
+        └─ history ► replay: fills with one cost model ──► one ledger per strategy
+                                   └► leaderboard, ablation, stored run
+```
+
+| Module | Role |
+|---|---|
+| `strategies/context` | What is known at one moment, the same for all strategies |
+| `strategies/base` | The interface and all shared checks (D-075) |
+| `strategies/breakout`, `trend`, `sweep`, `momentum` | Only the setup of each strategy |
+| `tournament/fills` | What a signal would have become on the following 5M bars (D-078) |
+| `tournament/replay` | Every strategy, and every variant without one module, on the same moments |
+| `tournament/performance` | Figures in R, confidence interval, ranking (D-079) |
+| `tournament/governance` | Versions, evidence, approval by a person (D-080) |
+| `tournament/desk` | From live signals to committee candidates (D-081) |
+
+- A strategy that crashes is counted as an error and does not touch the others.
+- A run has an id made from code version, settings, data, period and strategies. Running it again
+  with another result is refused as not reproducible.
+- `strategies` and `tournament` cannot import account, risk, execution or state.
+
 ## 10. Database design (market data tables implemented in Phase 2; rest planned)
 
 SQLite (WAL mode) through a thin repository layer with numbered SQL migrations. Decimal
@@ -303,7 +332,7 @@ UTC epoch milliseconds.
 `schema_migrations`, `instruments`, `candles` (key also includes `source`, so sources never
 overwrite each other), `funding_rates`, `open_interest`, `long_short_ratio` (added) and
 `data_quality_events`; migration 0002 the four `event_*` tables; migration 0004 the four
-committee tables. Every other table below is
+committee tables; migration 0005 the five strategy tables. Every other table below is
 still **design only**.
 
 | Table | Key | Purpose | Phase |
@@ -321,7 +350,8 @@ still **design only**.
 | `committee_snapshots` | snapshot_id (content hash) | Immutable inputs available at decision time | 7 (created) |
 | `ai_calls`, `ai_texts` | call_id; text hash | Every request, its raw answer and its cost; also the budget ledger (D-066) | 7 (created) |
 | `committee_decisions` | decision_id | The full decision with assessments, debate and settings used | 7 (created) |
-| `strategy_versions` | strategy_id, version | Registry and governance stages | 8 |
+| `strategy_versions`, `validation_runs`, `strategy_status` | version; run_id; seq | Fixed versions, their evidence and their status history. Append-only | 8 (created) |
+| `tournament_runs`, `tournament_trades` | run_id | Results and one journal per strategy | 8 (created) |
 | `trade_proposals`, `risk_approvals` | proposal_id | Proposals and Risk Engine output | 9 |
 | `state_transitions` | append-only | Audit trail for every state change | 9 |
 | `paper_orders`, `paper_positions`, `fills` | ids | Paper execution | 9 |

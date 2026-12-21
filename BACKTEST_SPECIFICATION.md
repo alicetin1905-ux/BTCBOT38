@@ -4,6 +4,10 @@ Status: **Planned (Phase 10).** Only the `BacktestResult` and `StrategyVersion`
 contracts and the backtest config section exist today. No backtest has been run, and no
 performance claim of any kind is made.
 
+The **signal replay** of Phase 8 (`btcbot.tournament replay`) is not a backtest: it follows entry
+signals in R, without account, limits, committee, order flow, events or an out-of-sample period.
+Its fill rules (D-078) are the starting point for Phase 10. It is never evidence (D-077).
+
 ## Data
 | Input | Source | Coverage (measured 2026-12-21) | Notes |
 |---|---|---|---|
@@ -46,6 +50,9 @@ decisions are unchanged), confidence intervals where sample size allows.
 Profit factor > 1.3 is a research target only. Acceptance requires positive out-of-sample
 net expectancy after costs, an adequate sample, acceptable drawdown, and consistency across
 regimes. A high win rate alone is never sufficient.
+
+Each of these ends as a `ValidationRun` for one strategy version and one parameter hash. Only
+these can bring a version closer to approval, and only a person can approve it (D-080).
 
 ## Outputs
 `BacktestResult` per segment, CSV trade journal, equity and drawdown curves, HTML report,

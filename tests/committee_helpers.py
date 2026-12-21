@@ -66,6 +66,15 @@ def signal(action: str = "LONG", strategy: str = "pullback", **over: Any) -> Str
         "stop_loss": Decimal(2970 if long else 3030),
         "take_profits": (Decimal(3045 if long else 2955),),
         "invalidation": "close beyond the stop",
+        "setup_id": "synthetic-1",
+        "risk": {
+            "stop_distance": Decimal(30),
+            "stop_distance_pct": 1.0,
+            "stop_distance_atr": 1.5,
+            "round_trip_cost_bps": 15.0,
+            "round_trip_cost_r": 0.15,
+            "reward_to_risk": (1.5,),
+        },
         "evidence": ("synthetic",),
     }
     return StrategySignal.model_validate({**base, **over})

@@ -1,5 +1,41 @@
 # TEST REPORT
 
+## Phase 8 — Strategies and tournament (0.8.0) — 2026-12-21
+
+| Check | Result |
+|---|---|
+| `pytest` on Python 3.13 and 3.12 | 1037 passed on each (220 new) |
+| ruff, ruff format, mypy --strict | clean |
+| 105 planted mistakes in strategies, replay, figures, governance | 105 caught. The first round missed 20, which led to 25 more tests |
+
+| Acceptance criterion (§40) | Tests |
+|---|---|
+| Identical input data | One id for all; every input changes it; frames are read-only and end at the last closed bar; a longer history changes nothing, structures included |
+| Reproducible outputs | Same run twice; six kinds of changed input give another id; another result under the same id is refused; recorded values per strategy version |
+| Consistent execution costs | Same signal, four strategies, same result; fees and slippage on every fill |
+| Independent accounting | Alone and together gives the same journal; journals cannot be swapped when stored |
+| Minimum sample size | 99 and 100 trades; per market regime too |
+| Strategy isolation | A strategy that crashes every time; no shared position |
+| No automatic promotion | A perfect stored record; each missing stage; a failed stage; no person; other parameters; changed or deleted records |
+
+Also tested: each of the four strategies LONG and mirrored SHORT through the real analysis, every
+condition one by one, 9 price paths in both directions, gaps, funding, and the pullback definition.
+
+On real data (60 days of Bybit candles of BTC, ETH and SOL until 2026-12-21):
+- 39 moments, 24 of them with a signal: the same signals from a history that ends there. 0 differences.
+- Two replays: identical. Results are in IMPLEMENTATION_PLAN.md; they prove nothing about profit.
+
+Found and fixed:
+- The sweep rule looked for equal lows in the wrong state and could hardly ever fire.
+- 31 trades counted as "enough" per regime while the same 31 were "not enough" in total. A part is
+  now never conclusive while the whole is not.
+- Migrations with triggers were cut in the wrong place.
+- A suspicion that costs refuse many breakouts did not hold: 2 of 7 complete setups. Most breakouts
+  end earlier, on volume or on the pullback.
+
+Not verified: a signal with a real live order book (tests use a made-up one), a LONG or a sweep
+signal on real candles, and any profitability.
+
 ## Phase 7 — Own Claude subscription (0.7.1) — 2026-12-21
 
 | Check | Result |

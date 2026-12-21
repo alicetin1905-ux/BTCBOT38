@@ -184,6 +184,14 @@ class MarketRepository:
             ],
         )
 
+    def funding_rates(self, symbol: str) -> dict[datetime, Decimal]:
+        rows = self._conn.execute(
+            "SELECT funding_time_ms, funding_rate FROM funding_rates WHERE symbol=?"
+            " ORDER BY funding_time_ms",
+            (symbol,),
+        )
+        return {from_epoch_ms(t): Decimal(r) for t, r in rows}
+
     def save_open_interest(self, items: Sequence[OpenInterest]) -> int:
         return self._insert_ignore(
             "INSERT OR IGNORE INTO open_interest (symbol, interval, ts_ms, open_interest, source,"

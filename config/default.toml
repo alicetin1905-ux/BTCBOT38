@@ -39,7 +39,9 @@ stop_to_tp1_after_tp2 = true
 reference_pct = 0.30
 min_pct = 0.15
 max_pct = 0.60
-volatility_aware = true
+volatility_aware = true            # also requires min_atr..max_atr (ATR of the entry timeframe)
+min_atr = 0.5
+max_atr = 3.0
 
 [committee]
 reject_below = 75.0
@@ -275,6 +277,50 @@ spread_behaviour = 0.05
 liquidity_stability = 0.10
 pullback_quality = 0.15
 execution_cost = 0.10
+
+# Phase 8. Every value below is an unvalidated starting value (DECISION_LOG D-033, D-073).
+# Changing any setting that can change a signal needs a new strategy version: the registry
+# refuses a known version with other parameters.
+[strategies.common]
+confirm_min_body = 0.5             # body / range of the confirming 5M bar
+strict_relative_volume = 1.5       # of that bar, when BTC asks for additional confirmation
+stop_buffer_atr = 0.25             # beyond the structural stop; ATR of the setup timeframe
+min_stop_atr = 0.5
+max_stop_atr = 4.0
+max_cost_r = 0.30                  # fees and slippage of a round trip, in R
+min_room_r = 1.5                   # to the nearest opposing level
+max_entry_drift_r = 0.25           # beyond this the planned entry is missed: never chase
+
+[strategies.breakout]
+version = "1.0.0"
+max_age_minutes = 180
+min_level_age_minutes = 60         # an intraday extreme must have stood this long
+min_relative_volume = 1.5
+min_body_atr = 0.5
+
+[strategies.trend]
+version = "1.0.0"
+touch_bars = 4
+rsi_min = 45.0                     # mirrored for SHORT
+rsi_max = 75.0
+
+[strategies.sweep]
+version = "1.0.0"
+max_age_minutes = 360
+min_rejection = 0.5                # close back this far into the range of the sweep bar
+max_extension_atr = 1.5            # entry at most this far from the swept level
+
+[strategies.momentum]
+version = "1.0.0"
+min_relative_volume = 1.5
+min_body_atr = 0.5
+max_extension_atr = 1.0
+
+[tournament]
+min_trades = 100                   # fewer closed trades: no rank and no conclusion
+min_trades_per_regime = 30
+confidence_z = 1.96
+calmar_min_days = 365
 
 [reporting]
 timezone = "Europe/Brussels"
