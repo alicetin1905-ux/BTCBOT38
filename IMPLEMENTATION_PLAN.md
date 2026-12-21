@@ -15,7 +15,7 @@ earlier claims.
 | 4 | BTC market influence engine | **COMPLETE** | 2026-12-21. All 7 criteria pass. BTC dominance not integrated: no reliable free source with history (D-036, open) |
 | 5 | Microstructure and liquidity intelligence | **COMPLETE** | 2026-12-21. All 8 criteria pass, incl. live verification. Nothing consumes it before Phase 8 |
 | 6 | News and event intelligence | **COMPLETE** | 2026-12-21. All 8 criteria pass, incl. live verification. Official sources only, by user choice (D-048): no exchange announcements and no crypto news |
-| 7 | AI trading committee | NOT_STARTED | Needs AI provider decision + credential |
+| 7 | AI trading committee | IN_PROGRESS | Analysis and plan done, no code yet. Waits for the provider and budget (D-008) |
 | 8 | Strategy engine and tournament | NOT_STARTED | |
 | 9 | Risk, portfolio, account, paper execution, state machine | NOT_STARTED | Contracts and transition table already exist |
 | 10 | Backtesting and statistical validation | NOT_STARTED | |
@@ -465,7 +465,7 @@ Measured from this environment with a generic client name. "Terms" is what the s
 | Bank of England news RSS | Personal, non-commercial use | **Connected** |
 | Bank of Japan news RSS | Copying with source, not commercial (read through a search result, not on the page itself) | **Connected** |
 | Bitcoin Core RSS | No terms published; robots.txt excludes nothing | **Connected** |
-| SEC press RSS | Refused with 403 and refers to its policy for automated access. As far as known that asks for contact details in the User-Agent; the policy page itself could not be read | Not connected: the user decides whether to give a contact address |
+| SEC press RSS | Refused with 403 and refers to its policy for automated access. As far as known that asks for contact details in the User-Agent; the policy page itself could not be read | Skipped by the user (2026-12-21) |
 | Ethereum blog | Terms forbid robots and automatic access | Dropped |
 | Solana status, Coinbase status | robots.txt excludes `/api/`; the terms could not be read | Dropped |
 | OKX announcements | Using the API means accepting an API agreement | Dropped: not accepted on the user's behalf |
@@ -523,6 +523,57 @@ source are a limitation (KNOWN_LIMITATIONS.md): a hack at an exchange is seen la
 
 ---
 
+## Phase 7 — AI trading committee — IN_PROGRESS (analysis and plan; no code yet)
+
+### Analysis findings (step A, 2026-12-21)
+- `contracts/committee.py`, the weights and the 75 / 85 thresholds exist since Phase 1. A veto
+  already forces NO_TRADE by contract. There is no `committee` package and no AI client.
+- The input is small: the real JSON of regime (4 timeframes), BTC influence and event risk for one
+  coin is about 21,000 characters. Microstructure comes on top.
+- `api.anthropic.com` and `api.openai.com` answer from this environment (401 without a key).
+  `generativelanguage.googleapis.com` gives 403 without a key; whether it works with one is unknown.
+
+### Provider options (official price pages read 2026-12-21; USD per 1M tokens, input / output)
+Estimate per decision: 15 calls (5 independent, 5 cross-examination, 4 revisions, 1 synthesis),
+240,000 input and 37,500 output tokens, without caching discounts. **Not measured**; the real
+figure can easily differ by a factor of two. "Month" is 10 decisions a day.
+
+| Model | Price | Per decision | Per month |
+|---|---|---:|---:|
+| Claude Haiku 5.5 / GPT-6 Luna | 0.10 / 0.50 | 0.04 | 13 |
+| GPT-6.1 Terra | 1 / 5 | 0.43 | 129 |
+| Gemini Helium | 1.50 / 7.50 | 0.64 | 193 |
+| Claude Sonnet 5.6 / GPT-6.2 Sol | 2 / 10 | 0.86 | 257 |
+| Gemini Neon | 3 / 15 | 1.29 | 386 |
+| Claude Opus 5.6 / Gemini Carbon | 4 / 20 | 1.72 | 515 |
+| GPT-6.3 Astra | 8 / 40 | 3.43 | 1,030 |
+
+- Claude Max and Ultra plans include 100 and 200 USD of API credit a month, Team up to 500; Pro
+  and Free include none. The credit has to be claimed. Gemini's free tier uses the data to improve
+  Google's products.
+- With 2,000 USDT of paper capital, 257 USD a month is about 13% of the capital. Nothing shows yet
+  that a more expensive model gives better decisions.
+
+### Plan
+1. The provider sits behind one interface; model per role, timeout, rate limit, decisions per day
+   and a **hard monthly budget** are configuration. Budget reached → no committee → no trade.
+2. One immutable, timestamped snapshot for all agents, built by code from Phases 3–6. The agents get
+   no tools and no market data beyond it. News text is marked as untrusted content.
+3. Rounds: five independent assessments that cannot see each other → cross-examination →
+   revision → Head Trader. Initial assessments and disagreements are never overwritten.
+4. Code, not the model, computes the score, applies the weights and thresholds and enforces the
+   veto. A missing or invalid answer is never filled in: it leads to NO TRADE.
+5. Everything is stored: snapshot, prompt version, model id, raw answers, tokens and cost, so a
+   decision can be reconstructed.
+6. Tests use a scripted provider and cost nothing. A live check follows once a key exists.
+7. The key is stored as a network secret or environment variable, never in chat, code or logs.
+
+### Acceptance criteria (§39)
+1. Independent agent execution. 2. Invalid AI outputs. 3. Missing agent responses. 4. Contradictory
+assessments. 5. Risk veto. 6. Head Trader restrictions. 7. Deterministic quantitative inputs.
+8. Decision reconstruction.
+
+---
 
 ## Roadmap for Phases 2–13
 
@@ -560,9 +611,9 @@ persistence and restart recovery. **Phase 10 — Backtester** reusing Phase 9 co
 | Funding/OI history REST-only | Backtests may lack funding costs | Mark as a data limitation; never estimate |
 | Historical order books only from 2023-01-18 and are large | Microstructure backtests limited | Ablation compares with/without; report coverage |
 | BTC dominance source | Phase 4 | Choose a reliable public source (decision later) |
-| No permitted source for exchange announcements and crypto news | A hack or outage is noticed late, or only through market data | Accepted with choice A (D-048). SEC feed: **user decision** on a contact address |
+| No permitted source for exchange announcements and crypto news | A hack or outage is noticed late, or only through market data | Accepted with choice A (D-048). |
 | OMB schedule must be transcribed every year | Without the 2028 schedule entries are blocked from late December 2027 | Yearly task, OPERATIONS.md |
-| AI provider and cost | Phase 7 | Decision + credential needed before Phase 7 |
+| AI provider and cost | Phase 7 waits for it. AI cost can exceed any result on 2,000 USDT | **User decision needed (D-008)**: provider and monthly budget |
 | Margin cap vs risk % interaction | Actual risk is usually well below 5% | Documented in RISK_SPECIFICATION.md §3; **user confirmed intended** (D-013) |
 
 ## Session log
@@ -675,3 +726,11 @@ persistence and restart recovery. **Phase 10 — Backtester** reusing Phase 9 co
 - **Exact next action:** when the user says to continue, start Phase 7 step A (AI trading
   committee): re-read §39 of the master prompt and put the AI provider and its cost to the
   user (D-008) before writing any provider code.
+
+### Session 8 — 2026-12-21 (Phase 7, step A)
+- **Current phase:** Phase 7 → IN_PROGRESS. Analysis, provider comparison and plan only; no code.
+- **Completed:** SEC feed closed (skipped by the user); official prices read; cost estimate; plan.
+- **Tests:** no code changed since 0.6.0 (610 passed).
+- **Blockers:** D-008, provider and monthly budget. Open besides that: D-036, D-029 (Phase 9).
+- **Exact next action:** when the user has chosen, record D-008 and build plan items 1–6 with
+  the scripted provider; then ask for the key and verify live within the budget.
