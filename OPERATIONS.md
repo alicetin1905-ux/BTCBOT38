@@ -27,7 +27,7 @@ Environment variables:
 | `BTCBOT_CONFIG` | `config/default.toml` | Which config file to load (selects a file; it cannot override values) |
 | `BTCBOT_HOST` | `127.0.0.1` | Bind address |
 | `BTCBOT_PORT` | `8000` | Port |
-| `BTCBOT_ANTHROPIC_API_KEY` | none | AI committee (Phase 7). Without it: no committee, no trade |
+| `BTCBOT_ANTHROPIC_API_KEY` | none | Only for `provider = "anthropic"`. The default uses the login of Claude Code (Phase 7) |
 
 If the configuration is invalid or contradictory, the process exits at startup with a
 `ConfigError` describing the problem.
@@ -157,39 +157,53 @@ Notes:
 | Command | What it does | Cost |
 |---|---|---|
 | `snapshot [--symbol S] [--at T] [--save FILE]` | What the agents would see, and what blocks a trade | none |
-| `decide [--symbol S] [--at T] [--file FILE] [--research]` | One meeting. Stored data has no live order book, so this needs `--research` and never gives a trade | at most the budget |
-| `spend` | Charged and left this UTC month | none |
+| `decide [--symbol S] [--at T] [--file FILE] [--research]` | One meeting. Stored data has no live order book, so this needs `--research` and never gives a trade | part of the subscription limit |
+| `check` | Whether the AI can be used on this computer; asks it nothing | none |
+| `spend` | Used and left this UTC month, and how it is billed | none |
 | `show [ID]` | A stored decision with usage and problems (default: the newest) | none |
 | `verify [ID]` | Runs a stored decision again from the record; exit code 1 if it differs | none |
 
-**The key.** Create one in the Claude Console and set it as `BTCBOT_ANTHROPIC_API_KEY` in the
-environment of the process. Never put it in a file of this repository, a log or a chat. Without
-it there is no committee and no trade; everything else works.
+**The login (default, `provider = "claude-code"`).** The committee uses Claude Code with your own
+Claude subscription (D-070). You log in once, in the browser; the bot never sees the login.
+Without it there is no committee and no trade; everything else works.
+- **Leave usage credits off** (Claude: Settings > Usage). With credits on, Claude continues at a
+  price per use once the limit is reached. The bot stops at 80% of the limit and at the first
+  report of paid extra usage, but switching it off is the only certain lock.
+- The limits per five hours and per week are shared with your own use of Claude.
+- Use it only for yourself and never share the login or a token made with `claude setup-token`.
 
-**First live check** (one meeting on a stored real situation; at most about 0.31 USD including
-all retries, probably a few cents). On a Mac, in Terminal, with git installed:
+**First live check** (one meeting on a stored real situation; nothing is billed). On a Mac, in
+Terminal, with git installed:
 ```bash
-curl -LsSf https://astral.sh/uv/install.sh | sh     # only if uv is not installed; then reopen Terminal
+curl -LsSf https://astral.sh/uv/install.sh | sh     # only if uv is not installed
+curl -fsSL https://claude.ai/install.sh | bash      # only if Claude Code is not installed
+# Close Terminal and open it again after installing.
+
+claude update
+claude auth login                                   # choose the account with the subscription
+
 git clone -b claude/gifted-keller-4e9xfx https://github.com/alicetin1905-ux/BTCBOT38.git
 cd BTCBOT38
 uv sync
 mkdir -p data
 
-# Type or paste the key at the empty prompt and press Enter. It is not shown, not saved
-# to a file or the shell history, and gone when the window closes.
-read -rs BTCBOT_ANTHROPIC_API_KEY && export BTCBOT_ANTHROPIC_API_KEY
-
+uv run python -m btcbot.committee --db data/btcbot.sqlite check     # must say "ready": true
 uv run python -m btcbot.committee --db data/btcbot.sqlite decide --research \
   --file tests/fixtures/committee/ethusdt_2026-12-21T0000Z.json > data/live-check.json
 uv run python -m btcbot.committee --db data/btcbot.sqlite verify
 ```
 The meeting shows nothing while it runs and stops by itself after five minutes at most. The
-result in `data/live-check.json` does not contain the key.
-Look at `usage`: `status`, `problems`, tokens and `charged_usd`.
+result in `data/live-check.json` does not contain the login.
+Look at `usage` (`status`, `problems`, tokens) and `subscription_used`.
+
+**With an API key instead** (`provider = "anthropic"`, billed per use): create a key in the Claude
+Console and set `BTCBOT_ANTHROPIC_API_KEY` in the environment of the process, for example with
+`read -rs BTCBOT_ANTHROPIC_API_KEY && export BTCBOT_ANTHROPIC_API_KEY`. Never put it in a file of
+this repository, a log or a chat. Also set a monthly spend limit of 20 USD in the Console.
 
 **The budget** is 20 USD per UTC calendar month (`monthly_budget_usd`); a higher value is refused.
-The ledger is in the database: a new or second database starts at zero. Therefore also set a
-monthly spend limit of 20 USD in the Claude Console, as an independent lock.
+With the subscription it is not money but the value of the questions at list price. The ledger is
+in the database: a new or second database starts at zero.
 
 **Another model:** set `model`, or one agent under `[committee.ai.role_models]`, and add its
 prices. Prices are not read automatically: compare them with the provider's price page when it

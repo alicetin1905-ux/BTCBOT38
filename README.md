@@ -23,7 +23,8 @@ replay. **Phase 6 of 13 (news and events) is complete**: four official calendars
 official press feeds, deduplication, verification, a risk score and block windows around major
 releases. By choice there is no crypto news and no exchange announcement feed.
 **Phase 7 of 13 (AI committee) is built and
-tested with scripted answers**, but no real AI model has answered yet: that needs an API key.
+tested with scripted answers**, but no real AI model has answered yet. It uses the Claude
+subscription of the user through Claude Code.
 No strategy or trading functionality exists yet.
 See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for authoritative progress.
 

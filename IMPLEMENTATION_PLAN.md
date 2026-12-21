@@ -15,7 +15,7 @@ earlier claims.
 | 4 | BTC market influence engine | **COMPLETE** | 2026-12-21. All 7 criteria pass. BTC dominance not integrated: no reliable free source with history (D-036, open) |
 | 5 | Microstructure and liquidity intelligence | **COMPLETE** | 2026-12-21. All 8 criteria pass, incl. live verification. Nothing consumes it before Phase 8 |
 | 6 | News and event intelligence | **COMPLETE** | 2026-12-21. All 8 criteria pass, incl. live verification. Official sources only, by user choice (D-048): no exchange announcements and no crypto news |
-| 7 | AI trading committee | **TESTED** | 2026-12-21. All 8 criteria pass with scripted answers. Not COMPLETE: no real model has answered yet (needs an API key) |
+| 7 | AI trading committee | **TESTED** | 2026-12-21. All 8 criteria pass with scripted answers. Not COMPLETE: no real model has answered yet (the user runs the live check on their own computer) |
 | 8 | Strategy engine and tournament | NOT_STARTED | |
 | 9 | Risk, portfolio, account, paper execution, state machine | NOT_STARTED | Contracts and transition table already exist |
 | 10 | Backtesting and statistical validation | NOT_STARTED | |
@@ -565,8 +565,9 @@ figure can easily differ by a factor of two. "Month" is 10 decisions a day.
    veto. A missing or invalid answer is never filled in: it leads to NO TRADE.
 5. Everything is stored: snapshot, prompt version, model id, raw answers, tokens and cost, so a
    decision can be reconstructed.
-6. Tests use a scripted provider and cost nothing. A live check follows once a key exists.
-7. The key is stored as a network secret or environment variable, never in chat, code or logs.
+6. Tests use a scripted provider and cost nothing. A live check follows.
+7. Changed on 2026-12-21 (D-070): the user's own Claude Pro subscription through Claude Code
+   instead of an API key. Login and keys are never in chat, code or logs.
 
 ### Acceptance criteria (§39)
 | # | Criterion | Result |
@@ -581,7 +582,8 @@ figure can easily differ by a factor of two. "Month" is 10 decisions a day.
 | 8 | Decision reconstruction | PASS (scripted) |
 
 Tests per criterion: TEST_REPORT.md. The phase becomes COMPLETE after one live meeting with Claude
-Haiku 5.5 that gives usable answers, with measured tokens and cost (OPERATIONS.md).
+Haiku 5.5 that gives usable answers, with measured tokens and use of the subscription limit
+(OPERATIONS.md).
 
 ---
 
@@ -623,8 +625,9 @@ persistence and restart recovery. **Phase 10 — Backtester** reusing Phase 9 co
 | BTC dominance source | Phase 4 | Choose a reliable public source (decision later) |
 | No permitted source for exchange announcements and crypto news | A hack or outage is noticed late, or only through market data | Accepted with choice A (D-048). |
 | OMB schedule must be transcribed every year | Without the 2028 schedule entries are blocked from late December 2027 | Yearly task, OPERATIONS.md |
-| AI provider and cost | AI cost can exceed any result on 2,000 USDT | **Decided (D-008):** Claude Haiku 5.5, at most 20 USD a month, enforced in code. Real cost still to be measured |
-| No API key yet | The live check of Phase 7 is open | **Decided by the user:** the key stays on their own computer, and they run the check there (OPERATIONS.md) |
+| AI provider and cost | AI cost can exceed any result on 2,000 USDT | **Decided (D-008):** Claude Haiku 5.5, at most 20 USD a month, enforced in code. Through the user's own subscription nothing is billed (D-070) |
+| Use of the Pro subscription for a bot | Anthropic can limit or stop it; shared limits | **Accepted by the user (D-070).** Without the AI there is no trade; an API key remains possible |
+| The login is only on the user's computer | The live check of Phase 7 is open | The user runs the check there (OPERATIONS.md) |
 | Margin cap vs risk % interaction | Actual risk is usually well below 5% | Documented in RISK_SPECIFICATION.md §3; **user confirmed intended** (D-013) |
 
 ## Session log
@@ -757,3 +760,15 @@ persistence and restart recovery. **Phase 10 — Backtester** reusing Phase 9 co
 - **Exact next action:** the user runs the first live check from OPERATIONS.md and shares
   `data/live-check.json` and the output of `verify`. Then compare cost with the estimate, correct prompts or formats if needed, record the
   results and set Phase 7 to COMPLETE. Then Phase 8 step A.
+
+### Session 10 — 2026-12-21 (Phase 7, own subscription)
+- **Current phase:** Phase 7 → TESTED. Version 0.7.1.
+- **Completed:** the user chose their Claude Pro subscription instead of an API key (D-070). New
+  provider `claude-code`, limits (D-071, D-072), command `check`, new steps in OPERATIONS.md.
+- **Remaining:** the live check with a real model; measuring tokens, duration and limit use.
+- **Tests:** 817 passed on Python 3.13 and 3.12; ruff and mypy clean.
+- **Blockers:** the login exists only on the user's computer, available from 2026-12-22. Open
+  besides that: D-036, D-029 (Phase 9).
+- **Exact next action:** the user runs the first live check from OPERATIONS.md and shares
+  `data/live-check.json` and the output of `verify`. Then correct prompts or formats if needed,
+  record the results, set Phase 7 to COMPLETE and start Phase 8 step A.

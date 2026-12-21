@@ -124,7 +124,17 @@ Current as of Phase 2 (2026-12-21). Only implemented behaviour is described as w
 ## AI committee (Phase 7)
 - **No real model has answered yet.** Everything was tested with scripted answers. Unknown until
   the live check: how often Claude Haiku 5.5 gives usable answers, whether it accepts the answer
-  formats, real token use, cost and duration.
+  formats, real token use, duration, and what part of a Pro limit one meeting takes.
+- **Use of the subscription is a grey area** (D-070). The consumer terms restrict automated use and
+  reliance on advice about derivatives. Anthropic can limit or stop it. The bot then has no
+  committee, and so no trades.
+- Claude Code adds one line of its own to every question ("You are a Claude agent…"). The rest is
+  exactly what is stored. A later version may add more; several settings that prevent it are not
+  in its public documentation. Check after an update.
+- Claude Code itself asks again when an answer is cut off, up to four requests for one stored
+  attempt. Their tokens are counted together.
+- Whether Claude reports the used part of the limit on every answer is unknown. Without a report
+  the bot only stops at the limit itself.
 - **Nothing shows that the committee improves results.** That needs strategies and a backtest
   (Phases 8 and 10). Score and confidence are opinions, not probabilities.
 - The evidence check proves that a cited number is in the snapshot, not that the conclusion
@@ -138,7 +148,8 @@ Current as of Phase 2 (2026-12-21). Only implemented behaviour is described as w
 - One failed answer after its retry costs the decision. Strict on purpose (D-065); it can make
   trades rare.
 - The budget ledger is per database, uses configured prices, and does not see other uses of the
-  same key. Set a limit in the Claude Console as well.
+  same subscription or key. Claude Code keeps questions in the cache for an hour, which is dearer
+  than the configured price, so the list-price value is slightly too low.
 - Until Phase 8 there are no strategy candidates, so only research meetings are possible. Nothing
   calls the committee on a schedule yet (orchestrator).
 - The Risk Analyst cannot judge portfolio exposure; the Risk Engine will (Phase 9).

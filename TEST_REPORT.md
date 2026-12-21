@@ -1,5 +1,28 @@
 # TEST REPORT
 
+## Phase 7 — Own Claude subscription (0.7.1) — 2026-12-21
+
+| Check | Result |
+|---|---|
+| `pytest` on Python 3.13 and 3.12 | 817 passed on each (36 new) |
+| ruff, ruff format, mypy --strict | clean |
+| 30 planted mistakes in the new provider | 30 caught. The first round missed 2, which led to stricter tests |
+
+**No AI model has answered.** The real Claude Code 2.1.354 was run against a stand-in server on
+the same machine, with a made-up login. That shows what it sends and prints, not what a model says.
+- A full meeting of 15 questions: what arrived at the server equals what is stored in the
+  database, plus one fixed line and a version header. `verify` rebuilt the decision.
+- Limit reached, temporary refusal, wrong login, refused, cut off and wrong format: each ended in
+  NO_TRADE with the right reason. A reached limit is not retried.
+- No process was left behind.
+
+Found and fixed:
+- `@path` in a text made Claude Code insert that file into the question, also without tools. A
+  headline could have sent a file of the user to the AI. Closed in two ways (D-071).
+- Claude Code added the folder, the operating system and the date to every question. Switched off.
+
+Not verified: a real answer, real limit reports, use of a Pro limit, and anything on a Mac.
+
 ## Phase 7 — AI trading committee — 2026-12-21
 
 | Check | Result |

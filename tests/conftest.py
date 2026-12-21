@@ -10,6 +10,12 @@ from btcbot.config.loader import DEFAULT_CONFIG_PATH
 T0 = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
 
 
+@pytest.fixture(autouse=True)
+def _no_real_claude(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test may ever use the Claude login of the computer it runs on."""
+    monkeypatch.setattr("btcbot.committee.claude_code_provider.find_binary", lambda: None)
+
+
 @pytest.fixture
 def default_toml() -> str:
     return DEFAULT_CONFIG_PATH.read_text(encoding="utf-8")

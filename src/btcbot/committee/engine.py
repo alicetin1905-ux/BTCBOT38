@@ -81,6 +81,7 @@ class _Sent[T]:
     value: T | None
     problem: str = ""
     wait: float | None = None  # seconds before a retry; None = a retry is pointless
+    exhausted: bool = False
 
 
 @dataclass
@@ -125,9 +126,12 @@ class Committee:
         repo: CommitteeRepository,
         clock: Callable[[], datetime] = utc_now,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        *,
+        why_no_provider: str = "not set up",
     ) -> None:
         self.cfg = cfg
         self.provider = provider
+        self.why_no_provider = why_no_provider
         self.repo = repo
         self._clock = clock
         self._sleep = sleep
@@ -170,7 +174,7 @@ class Committee:
         """The first reason why the AI may not be used now."""
         ai = self.cfg.ai
         if self.provider is None:
-            return "no AI provider: the API key is not set"
+            return f"no AI provider: {self.why_no_provider}"
         if self.repo.decisions_with_calls(now) >= ai.max_decisions_per_day:
             return f"daily maximum of {ai.max_decisions_per_day} AI decisions reached"
         last = self.repo.last_call_ms(m.snapshot.symbol)
@@ -356,6 +360,7 @@ class Committee:
                 sent = await self._send(call, request, read)
             if sent.value is not None:
                 return sent.value
+            m.out_of_budget = m.out_of_budget or sent.exhausted
             m.note(f"{who} attempt {attempt}: {sent.problem}", stage, role, attempt)
             if sent.wait is None or attempt == ai.max_attempts:
                 return None
@@ -435,7 +440,7 @@ class Committee:
         self._settle(call, status, call.reserved_usd if e.charged else Decimal(0), str(e))
         wait = max(1.0, e.wait_seconds or 0.0)
         again = e.retryable and wait <= _MAX_WAIT_SECONDS
-        return _Sent(None, f"{status.value}: {e}", wait if again else None)
+        return _Sent(None, f"{status.value}: {e}", wait if again else None, e.exhausted)
 
     def _settle(
         self,

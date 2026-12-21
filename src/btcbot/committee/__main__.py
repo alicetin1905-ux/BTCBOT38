@@ -1,15 +1,17 @@
 """AI committee CLI: ``python -m btcbot.committee --db PATH <command>``.
 
 snapshot  the market view the agents would receive (free, no AI)
-decide    hold one meeting; costs money, within the configured monthly budget
-spend     what the AI has cost this month and what is left
+check     whether the AI can be used on this computer (free, asks nothing)
+decide    hold one meeting with the AI, within the configured limits
+spend     what the AI has used this month and what is left
 show      a stored decision with its requests
 verify    rebuild a stored decision from the record (free, no AI)
 
 There is no live order book here, so ``decide`` on stored data is only possible
 with --research, which never leads to a trade. A snapshot can be saved with --save
 and studied again with --file, for example to compare models on the same situation.
-The key is read from the variable BTCBOT_ANTHROPIC_API_KEY.
+The AI is reached through the login of Claude Code on this computer (provider
+"claude-code") or with a key in BTCBOT_ANTHROPIC_API_KEY (provider "anthropic").
 """
 
 from __future__ import annotations
@@ -24,9 +26,11 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from btcbot.committee.anthropic_provider import AnthropicProvider
+from btcbot.committee.claude_code_provider import ClaudeCodeProvider
 from btcbot.committee.engine import Committee
 from btcbot.committee.gather import gather
+from btcbot.committee.provider import ProviderError
+from btcbot.committee.providers import open_provider
 from btcbot.committee.replay import verify
 from btcbot.config import load_config
 from btcbot.config.models import AppConfig
@@ -64,15 +68,38 @@ def _decision(d: CommitteeDecision, calls: list[AiCall]) -> dict[str, Any]:
     return {**d.model_dump(mode="json", exclude=hide), "usage": usage_summary(calls)}
 
 
+def _billing(cfg: AppConfig) -> str:
+    if cfg.committee.ai.provider == "claude-code":
+        return "own Claude subscription: not billed, amounts are the value at list price"
+    return "API account: billed per use"
+
+
 async def _decide(
     cfg: AppConfig, repo: CommitteeRepository, s: MarketSnapshot, research: bool
-) -> CommitteeDecision:
-    provider = AnthropicProvider.from_env()
+) -> tuple[CommitteeDecision, dict[str, float]]:
+    """The decision, and the used part of the subscription limits if known."""
     try:
-        return await Committee(cfg.committee, provider, repo).decide(s, research=research)
+        provider = open_provider(cfg.committee.ai)
+    except ProviderError as e:
+        committee = Committee(cfg.committee, None, repo, why_no_provider=str(e))
+        return await committee.decide(s, research=research), {}
+    try:
+        d = await Committee(cfg.committee, provider, repo).decide(s, research=research)
+        return d, provider.use if isinstance(provider, ClaudeCodeProvider) else {}
     finally:
-        if provider is not None:
-            await provider.aclose()
+        await provider.aclose()
+
+
+async def _check(cfg: AppConfig) -> int:
+    report = {"provider": cfg.committee.ai.provider, "billing": _billing(cfg)}
+    try:
+        provider = open_provider(cfg.committee.ai)
+    except ProviderError as e:
+        _dump({**report, "ready": False, "problem": str(e)})
+        return 1
+    _dump({**report, "ready": True, "using": provider.name, "model": cfg.committee.ai.model})
+    await provider.aclose()
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -89,12 +116,15 @@ def main(argv: list[str] | None = None) -> int:
             s.add_argument("--file", help="a saved snapshot, instead of --symbol and --at")
             s.add_argument("--research", action="store_true", help="study only, never a trade")
     sub.add_parser("spend")
+    sub.add_parser("check")
     for name in ("show", "verify"):
         s = sub.add_parser(name)
         s.add_argument("decision_id", nargs="?", help="default: the newest")
     a = p.parse_args(argv)
 
     cfg = load_config().config
+    if a.cmd == "check":
+        return asyncio.run(_check(cfg))
     conn = connect(a.db)
     try:
         repo = CommitteeRepository(conn)
@@ -112,8 +142,9 @@ def main(argv: list[str] | None = None) -> int:
                 size = len(snap.payload.encode())
                 _dump({**body, "payload_bytes": size, "payload": json.loads(snap.payload)})
                 return 0
-            d = asyncio.run(_decide(cfg, repo, snap, a.research))
-            _dump(_decision(d, repo.calls(d.decision_id)))
+            d, use = asyncio.run(_decide(cfg, repo, snap, a.research))
+            out = _decision(d, repo.calls(d.decision_id))
+            _dump({**out, "billing": _billing(cfg), "subscription_used": use})
             return 0
         if a.cmd == "spend":
             month, limit = month_of(utc_now()), cfg.committee.ai.monthly_budget_usd
@@ -121,6 +152,7 @@ def main(argv: list[str] | None = None) -> int:
             _dump(
                 {
                     "month_utc": month,
+                    "billing": _billing(cfg),
                     "budget_usd": limit,
                     "charged_usd": spent,
                     "left_usd": limit - spent,

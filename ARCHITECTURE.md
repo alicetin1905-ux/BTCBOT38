@@ -365,7 +365,9 @@ gather → build_snapshot → filters ──blocked─────────�
 |---|---|
 | `gather`, `snapshot` | One view per decision from closed bars, BTC influence, events and microstructure; lists what is missing; decides which directions are open |
 | `prompts` | Versioned instructions and answer formats; a test pins their hash |
-| `provider`, `anthropic_provider` | Interface, cost calculation, Claude through the official SDK without tools or hidden retries |
+| `provider`, `providers` | Interface and cost calculation; opens the provider chosen in the configuration |
+| `claude_code_provider` | Default: the user's own subscription. One `claude -p` run per question, without tools, files, settings or API keys; watches the limits (D-070 to D-072) |
+| `anthropic_provider` | API key: the official SDK without tools or hidden retries |
 | `replies` | Strict parsing, and comparison of every cited value with the snapshot (D-063) |
 | `scoring` | Support, weighted score, disagreements (D-062) |
 | `engine` | The rounds, retries, limits and time-outs |

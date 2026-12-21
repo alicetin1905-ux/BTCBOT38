@@ -52,10 +52,11 @@ momentum_volume = 0.20
 head_trader = 0.15
 risk_execution = 0.15
 
-# D-008: model and monthly maximum were chosen by the user. When the budget is
-# spent there is no committee, and therefore no trade.
+# D-008, D-070: model, monthly maximum and the use of the own Claude subscription were
+# chosen by the user. Without budget or provider there is no committee, so no trade.
 [committee.ai]
-provider = "anthropic"
+provider = "claude-code"         # own subscription; "anthropic" = API key, billed per use
+max_subscription_use = 0.80      # the rest of the limit stays free for the user
 model = "claude-haiku-5-5"       # per agent: [committee.ai.role_models] HEAD_TRADER = "..."
 effort = "medium"
 max_output_tokens = 8000         # includes the model's reasoning
@@ -64,7 +65,7 @@ call_timeout_seconds = 90
 decision_timeout_seconds = 300
 max_attempts = 2
 max_concurrent_calls = 5
-monthly_budget_usd = 20.00       # hard maximum per UTC calendar month
+monthly_budget_usd = 20.00       # hard maximum per UTC month; at list price, see D-070
 max_decisions_per_day = 12
 min_minutes_between_decisions = 15
 max_snapshot_age_seconds = 120

@@ -80,12 +80,14 @@ class ProviderError(Exception):
         charged: bool = True,
         timed_out: bool = False,
         wait_seconds: float | None = None,
+        exhausted: bool = False,
     ) -> None:
         super().__init__(detail)
         self.retryable = retryable
         self.charged = charged
         self.timed_out = timed_out
         self.wait_seconds = wait_seconds
+        self.exhausted = exhausted  # a usage limit: nothing more to expect for now
 
 
 class AiProvider(Protocol):

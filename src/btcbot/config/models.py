@@ -144,7 +144,10 @@ PROMPT_OVERHEAD_TOKENS = 4_000
 
 
 class CommitteeAiConfig(Contract):
-    provider: Literal["anthropic"]
+    # claude-code: the user's own Claude subscription; anthropic: a paid API key.
+    provider: Literal["claude-code", "anthropic"]
+    # claude-code only: stop when this part of a subscription limit is used.
+    max_subscription_use: Decimal = Field(gt=0, le=1)
     model: str = Field(min_length=1)
     role_models: dict[AgentRole, str] = Field(default_factory=dict)  # overrides per agent
     effort: Literal["low", "medium", "high"]
@@ -154,7 +157,8 @@ class CommitteeAiConfig(Contract):
     decision_timeout_seconds: Decimal = Field(gt=0, le=1_800)
     max_attempts: int = Field(ge=1, le=3)
     max_concurrent_calls: int = Field(ge=1, le=10)
-    # Hard maximum chosen by the user (D-008). Raising it is a user decision.
+    # Hard maximum chosen by the user (D-008). Raising it is a user decision. With a
+    # subscription nothing is billed; it then limits the list-price value (D-070).
     monthly_budget_usd: Decimal = Field(ge=0, le=20)
     max_decisions_per_day: int = Field(ge=0)  # UTC day
     min_minutes_between_decisions: int = Field(ge=0)  # per symbol

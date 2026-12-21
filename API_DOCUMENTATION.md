@@ -42,7 +42,7 @@ Phase 3 adds **no HTTP endpoints** either. Analysis runs through
 `python -m btcbot.regime` (`analyse`, `verify`); see OPERATIONS.md. Phase 4 adds none
 either: `python -m btcbot.btc_influence` (`assess`, `scan`, `shocks`, `verify`). Nor does
 Phase 5: `python -m btcbot.microstructure` (`live`, `replay`), or Phase 7:
-`python -m btcbot.committee` (`snapshot`, `decide`, `spend`, `show`, `verify`).
+`python -m btcbot.committee` (`check`, `snapshot`, `decide`, `spend`, `show`, `verify`).
 
 ## External APIs consumed
 All market and event data is public and unauthenticated. The AI provider is the only service with

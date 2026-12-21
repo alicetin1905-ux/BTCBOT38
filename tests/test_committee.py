@@ -501,7 +501,7 @@ def test_no_key_means_no_committee() -> None:
     room.committee.provider = None
     d = room.decide()
     assert (d.outcome, d.final_action) == (O.UNAVAILABLE, SignalAction.NO_TRADE)
-    assert "key is not set" in d.rationale
+    assert d.rationale == "no AI provider: not set up"
 
 
 def test_daily_maximum_and_pause_per_symbol() -> None:
@@ -959,15 +959,16 @@ def test_adapter_key_source(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 # ------------------------------------------------------------------- CLI
-def test_cli_without_key(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    monkeypatch.delenv("BTCBOT_ANTHROPIC_API_KEY", raising=False)
+def test_cli_without_ai(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     db = str(tmp_path / "c.sqlite")
     assert main(["--db", db, "decide", "--symbol", "ETHUSDT", "--research"]) == 0
     out = json.loads(capsys.readouterr().out)
     assert (out["outcome"], out["final_action"]) == ("UNAVAILABLE", "NO_TRADE")
     assert out["usage"]["requests"] == 0
+    assert "Claude Code is not installed" in out["rationale"]
+    assert out["subscription_used"] == {}
+    assert main(["--db", db, "check"]) == 1
+    assert json.loads(capsys.readouterr().out)["ready"] is False
     assert main(["--db", db, "spend"]) == 0
     assert json.loads(capsys.readouterr().out)["charged_usd"] == "0"
     assert main(["--db", db, "verify"]) == 0
@@ -980,7 +981,7 @@ REAL = Path(__file__).parent / "fixtures" / "committee" / "ethusdt_2026-12-21T00
 
 
 def test_meeting_on_a_real_stored_snapshot(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Real market data of 2026-12-21, scripted answers of a realistic length."""
     snap = MarketSnapshot.model_validate_json(REAL.read_text("utf-8"))
@@ -1012,7 +1013,6 @@ def test_meeting_on_a_real_stored_snapshot(
     assert longest < ai_cfg().ai.max_prompt_bytes * 0.8
     assert asyncio.run(verify(room.repo, d.decision_id)).reproduced is True
 
-    monkeypatch.delenv("BTCBOT_ANTHROPIC_API_KEY", raising=False)
     args = ["--db", str(tmp_path / "x.sqlite"), "decide", "--research", "--file", str(REAL)]
     assert main(args) == 0
     assert json.loads(capsys.readouterr().out)["snapshot_id"] == snap.snapshot_id

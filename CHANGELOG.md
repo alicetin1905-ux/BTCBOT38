@@ -1,5 +1,16 @@
 # CHANGELOG
 
+## [0.7.1] — 2026-12-21 — Phase 7: the committee uses the user's own Claude subscription
+### Added
+- Provider `claude-code`: one `claude -p` run per question, without tools, settings, memory, files
+  or API keys (D-070, D-071). It is the new default; `anthropic` (API key) remains available.
+- The bot stops at 80% of a subscription limit (`max_subscription_use`) and as soon as Claude
+  reports paid extra usage (D-072).
+- `python -m btcbot.committee check`; `decide` and `spend` say how the AI is billed, and `decide`
+  shows the used part of the subscription limits.
+### Changed
+- A reached usage limit gives the outcome UNAVAILABLE instead of INCOMPLETE.
+
 ## [0.7.0] — 2026-12-21 — Phase 7: AI trading committee (live check open)
 ### Added
 - `committee`: one hashed snapshot for all agents, versioned prompts, five independent
