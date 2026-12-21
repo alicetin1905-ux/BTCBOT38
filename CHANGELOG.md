@@ -1,5 +1,21 @@
 # CHANGELOG
 
+## [0.4.0] — 2026-12-21 — Phase 4: BTC market influence engine
+### Added
+- `btc_influence.sync`: synchronised closes and returns that never span a gap.
+- `btc_influence.relative`: correlation with a minimum sample, beta, relative strength /
+  volume / volatility, and the synthetic ETH/BTC cross.
+- `btc_influence.shock`: BTC shock detection with direction and cooldown.
+- `btc_influence.engine`: influence score 0–100, stance, confirmation and rejection rules,
+  with numeric evidence and a list of unavailable inputs.
+- `python -m btcbot.btc_influence assess|scan|shocks|verify`.
+- `BTCInfluenceAssessment`: `reject_recommended`, `features`, `unavailable_inputs`.
+- Config `[btc_influence]` (unvalidated starting values).
+- 38 tests (342 total).
+### Changed
+- `BTCInfluenceAssessment` with stance UNAVAILABLE now **must** require additional
+  confirmation.
+
 ## [0.3.0] — 2026-12-21 — Phase 3: quant analysis and market structure
 ### Added
 - `quant.series`: `Bars` from confirmed candles, split into gap-free segments; `head(k)`.

@@ -11,7 +11,7 @@ Liveness and mode information.
 ```json
 {
   "status": "ok",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "execution_mode": "paper",
   "paper_trading_only": true,
   "live_trading_available": false,
@@ -39,7 +39,8 @@ Phase 2 adds **no HTTP endpoints**. Market data is operated through
 `quality`); see OPERATIONS.md for arguments and output.
 
 Phase 3 adds **no HTTP endpoints** either. Analysis runs through
-`python -m btcbot.regime` (`analyse`, `verify`); see OPERATIONS.md.
+`python -m btcbot.regime` (`analyse`, `verify`); see OPERATIONS.md. Phase 4 adds none
+either: `python -m btcbot.btc_influence` (`assess`, `scan`, `shocks`, `verify`).
 
 ## External APIs consumed (public, unauthenticated only)
 | Host | Paths | Used for |

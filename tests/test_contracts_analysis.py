@@ -129,6 +129,27 @@ def test_btc_opposition_requires_extra_confirmation() -> None:
         btc(correlation=0.8)  # no sample size
 
 
+def test_btc_unavailable_and_rejection_rules() -> None:
+    with pytest.raises(ValidationError):
+        btc(stance="UNAVAILABLE", score=None)  # missing context needs confirmation
+    btc(stance="UNAVAILABLE", score=None, requires_additional_confirmation=True)
+    with pytest.raises(ValidationError):
+        btc(reject_recommended=True)  # rejection only for adverse stances
+    btc(stance="OPPOSING", score=10, requires_additional_confirmation=True, reject_recommended=True)
+    with pytest.raises(ValidationError):
+        btc(features={"x": float("nan")})
+
+
+def test_btc_assessment_cannot_size_or_approve() -> None:
+    from btcbot.contracts.analysis import BTCInfluenceAssessment
+
+    names = set(BTCInfluenceAssessment.model_fields)
+    forbidden = {"size", "quantity", "leverage", "margin", "approved", "approve", "risk_pct"}
+    assert not names & forbidden
+    words = ("position", "qty", "quantity", "leverage", "approv", "notional", "margin")
+    assert not any(w in n for n in names for w in words)
+
+
 def news(**over: Any) -> NewsEvent:
     base: dict[str, Any] = {
         "event_id": "e1",

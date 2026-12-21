@@ -78,6 +78,10 @@ def test_fingerprint_is_stable_and_sensitive(default_toml: str) -> None:
         ("displacement_min_body_ratio = 0.6", "displacement_min_body_ratio = 1.5", "body_ratio"),
         ("low_volatility_percentile = 20.0", "low_volatility_percentile = 90.0", "below high"),
         ("contraction_ratio = 0.67", "contraction_ratio = 1.2", "contraction_ratio"),
+        ("weight_momentum_15m = 0.20", "weight_momentum_15m = 0.25", "sum to exactly 1"),
+        ("min_correlation_samples = 72", "min_correlation_samples = 500", "exceeds"),
+        ("reject_at = 25.0", "reject_at = 45.0", "reject_at"),
+        ("supportive_at = 60.0", "supportive_at = 45.0", "supportive_at"),
     ],
 )
 def test_invalid_or_contradictory_config_rejected(

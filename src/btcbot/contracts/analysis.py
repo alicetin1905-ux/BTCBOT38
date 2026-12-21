@@ -267,6 +267,12 @@ class BTCInfluenceAssessment(Contract):
     btc_shock_detected: bool
     correlation: SignedUnit | None = None
     correlation_sample_size: int = Field(default=0, ge=0)
+    # Strong opposition, or a shock against the direction: reject unless a later stage
+    # has explicit, validated grounds. Context only: this contract can never approve,
+    # size or lever a trade (the Risk Engine is independent).
+    reject_recommended: bool = False
+    features: dict[str, float] = Field(default_factory=dict)  # numeric evidence
+    unavailable_inputs: tuple[NonEmptyStr, ...] = ()  # inputs that were missing, never guessed
     reasons: tuple[NonEmptyStr, ...] = Field(min_length=1)
 
     @model_validator(mode="after")
@@ -274,6 +280,12 @@ class BTCInfluenceAssessment(Contract):
         adverse = self.stance in (BTCStance.OPPOSING, BTCStance.HIGH_RISK)
         if (adverse or self.btc_shock_detected) and not self.requires_additional_confirmation:
             raise ValueError("BTC opposition/shock must require additional confirmation")
+        if self.stance is BTCStance.UNAVAILABLE and not self.requires_additional_confirmation:
+            raise ValueError("missing BTC context must require additional confirmation")
+        if self.reject_recommended and not adverse:
+            raise ValueError("rejection can only be recommended for OPPOSING or HIGH_RISK")
+        if any(v != v or v in (float("inf"), float("-inf")) for v in self.features.values()):
+            raise ValueError("features must be finite (omit undefined values)")
         if (self.stance is BTCStance.UNAVAILABLE) != (self.score is None):
             raise ValueError("score must be None iff stance is UNAVAILABLE")
         if self.correlation is not None and self.correlation_sample_size < 2:

@@ -279,6 +279,46 @@ class RegimeConfig(Contract):
         return self
 
 
+Weight = Annotated[Decimal, Field(ge=0, le=1)]
+
+
+class BtcInfluenceConfig(Contract):
+    weight_structure_4h: Weight
+    weight_regime_4h: Weight
+    weight_structure_1h: Weight
+    weight_momentum_15m: Weight
+    correlation_hours: Annotated[int, Field(ge=24, le=24 * 365)]
+    min_correlation_samples: Annotated[int, Field(ge=10, le=24 * 365)]
+    supportive_at: Decimal = Field(gt=50, le=100)
+    opposing_at: Decimal = Field(ge=0, lt=50)
+    reject_at: Decimal = Field(ge=0, lt=50)
+    shock_move_bars: Annotated[int, Field(ge=1, le=288)]
+    shock_move_sigma: Decimal = Field(gt=0, le=50)
+    shock_lookback: Annotated[int, Field(ge=20, le=10_000)]
+    shock_relative_volume: Decimal = Field(gt=1, le=1000)
+    shock_atr_ratio: Decimal = Field(gt=1, le=100)
+    shock_atr_lag: Annotated[int, Field(ge=1, le=1_000)]
+    shock_choch_hours: Annotated[int, Field(ge=1, le=168)]
+    shock_cooldown_bars: Annotated[int, Field(ge=0, le=1_000)]
+    relative_bars: Annotated[int, Field(ge=1, le=24 * 30)]
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        total = (
+            self.weight_structure_4h
+            + self.weight_regime_4h
+            + self.weight_structure_1h
+            + self.weight_momentum_15m
+        )
+        if total != 1:
+            raise ValueError(f"btc_influence weights must sum to exactly 1, got {total}")
+        if self.min_correlation_samples > self.correlation_hours:
+            raise ValueError("min_correlation_samples exceeds the correlation window")
+        if self.reject_at > self.opposing_at:
+            raise ValueError("reject_at must not exceed opposing_at")
+        return self
+
+
 class ReportingConfig(Contract):
     timezone: str
 
@@ -308,4 +348,5 @@ class AppConfig(Contract):
     data: DataConfig
     quant: QuantConfig
     regime: RegimeConfig
+    btc_influence: BtcInfluenceConfig
     reporting: ReportingConfig

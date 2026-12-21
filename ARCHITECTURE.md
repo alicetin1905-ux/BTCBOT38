@@ -90,7 +90,7 @@ rank. `tests/test_architecture.py` enforces this and also checks that:
 | 4 | `data` | Bybit REST/WS/archive clients, normalisation, validation | 2 | **Implemented** (REST live-unverified, see §9) |
 | 5 | `quant` | Indicators, swings, BOS/CHoCH, SMC, breakout math | 3 | **Implemented** (pullback math in Phase 8 with the strategies) |
 | 6 | `regime` | Market regime classifier; analysis CLI | 3 | **Implemented** (BTC and event inputs in Phases 4/6) |
-| 7 | `btc_influence` | BTC structure, shocks, correlation, influence score | 4 | Planned |
+| 7 | `btc_influence` | BTC structure, shocks, correlation, influence score | 4 | **Implemented** (dominance open, D-036; liquidity inputs in Phase 5) |
 | 7 | `microstructure` | Order book, trade flow, CVD, walls, slippage | 5 | Planned |
 | 7 | `events` | News/calendar ingestion, dedup, event risk score | 6 | Planned |
 | 8 | `strategies` | Strategy interface and strategies A–D | 8 | Planned |
@@ -237,6 +237,19 @@ confirmed candles ─▶ quant.series.Bars ─▶ quant.indicators.compute ─�
 - Indicators are float64 features; structure levels are exact `Decimal` prices (D-030).
 - Batch analysis of 60 days of 5M bars (17,280) takes about 2.5 s. Incremental per-bar
   updates for the live loop are left to the orchestrator (Phase 9+).
+
+## 9b. BTC influence (Implemented in Phase 4)
+
+`btc_influence.engine.BtcInfluenceEngine.assess(symbol, direction, t)` returns a
+`BTCInfluenceAssessment`. It reads Phase 3 analyses of BTCUSDT (5M / 15M / 1H / 4H) and
+1H analyses of the target and ETHUSDT, all as known at `t`.
+
+- `sync` joins series on `open_time`; `relative` computes cross-market metrics; `shock`
+  detects BTC shocks; `engine` combines them into the score.
+- It is context only. It cannot import `risk`, `account`, `state` or `execution`, and its
+  contract has no approval, size or leverage field (D-038).
+- The consumers (committee, strategies, Risk Engine, supervisor, dashboard) do not exist
+  yet. Each will read this contract when it is built (Phases 7, 8, 9, 11, 12).
 
 ## 10. Database design (market data tables implemented in Phase 2; rest planned)
 

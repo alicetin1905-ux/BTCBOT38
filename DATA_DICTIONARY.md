@@ -102,7 +102,21 @@ bar after the gap and restarts warm-up (D-031). NaN = undefined (D-032).
 | Premium / discount | Dealing range = latest swing high and low. Equilibrium = midpoint; premium [eq, high], discount [low, eq]. Invalidated by a close outside the range, or replaced by a new range |
 | Regime | Primary: BULL_TREND if structure trend bullish AND close > EMA slow AND EMA fast > EMA slow AND momentum > 0; BEAR mirrored; else RANGE. Secondary: HIGH/LOW_VOLATILITY (mid-rank ATR% percentile over `volatility_lookback` bars), VOLATILITY_EXPANSION/CONTRACTION (bandwidth vs `bandwidth_lag` bars ago), TREND_EXHAUSTION (valid exhaustion within `exhaustion_window` bars). No regime during warm-up |
 | MicrostructureAssessment | state, book_synchronised, quality_score, spread_bps, depth by level count, imbalance [-1,1], cvd, buy_sell_ratio, est_slippage_bps, reasons | unsynchronised ⇒ DATA_UNAVAILABLE or LIQUIDITY_UNSTABLE; DATA_UNAVAILABLE ⇒ no score |
-| BTCInfluenceAssessment | target_symbol, direction_evaluated, stance, score, requires_additional_confirmation, btc_shock_detected, correlation, correlation_sample_size, reasons | OPPOSING/HIGH_RISK/shock ⇒ extra confirmation required; UNAVAILABLE ⇔ score None; correlation needs a sample size |
+| BTCInfluenceAssessment | target_symbol, direction_evaluated, stance, score, requires_additional_confirmation, btc_shock_detected, correlation, correlation_sample_size, reject_recommended, features, unavailable_inputs, reasons | OPPOSING/HIGH_RISK/UNAVAILABLE/shock ⇒ extra confirmation required; UNAVAILABLE ⇔ score None; reject_recommended only for OPPOSING/HIGH_RISK; features finite; correlation needs a sample size. **No approval, size or leverage field** |
+
+### BTC influence rules (Phase 4; parameters in `[btc_influence]`, unvalidated, D-033)
+| Item | Rule |
+|---|---|
+| Synchronisation | Join on identical `open_time`. A return needs the bar and the bar before it in both series. Windows are bounded in time |
+| BTC bias ∈ [−1, 1] | 0.30 × 4H structure + 0.25 × 4H regime + 0.25 × 1H structure + 0.20 × 15M momentum, where momentum = clip(ln(1 + momentum) / (volatility × √n) / 2, −1, 1) |
+| Alignment | +bias for LONG, −bias for SHORT |
+| Coupling | BTCUSDT: 1. Others: clip(ρ, 0, 1), ρ = correlation of synchronised 1H log returns over 168 h, ≥ 72 samples. ρ unknown: 1 if alignment < 0, else 0 |
+| Score | 50 + 50 × alignment × coupling. 50 = neutral. It is **not a probability** |
+| Stance | UNAVAILABLE (BTC data missing, stale or unwarmed) → HIGH_RISK (active shock) → SUPPORTIVE ≥ 60 → OPPOSING ≤ 40 → NEUTRAL |
+| Rejection recommended | OPPOSING or HIGH_RISK with score ≤ 25, or an active shock against the direction |
+| Shock (BTC 5M) | Rapid move: 3-bar log move ≥ 4 × σ × √3, σ from the 288 returns before the move. Or ≥ 2 of: relative volume ≥ 4; ATR ≥ 1.8 × ATR 12 bars ago; 1H CHoCH in the last 2 h. Active for 6 more bars after the last trigger |
+| Reported, not scored | Beta, relative strength (24 h), relative volume, relative volatility, ETH/BTC change and EMA trend (synthetic ETHUSDT / BTCUSDT) |
+| Always listed as unavailable | BTC dominance (D-036), sector strength, liquidations and liquidity deterioration (Phase 5) |
 
 ## Committee (`contracts/committee.py`)
 | Contract | Key fields | Invariants |

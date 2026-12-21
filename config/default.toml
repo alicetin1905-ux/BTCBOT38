@@ -139,5 +139,26 @@ expansion_ratio = 1.5
 contraction_ratio = 0.67
 exhaustion_window = 10            # bars an exhaustion event stays relevant
 
+[btc_influence]
+# Phase 4. Unvalidated starting values (DECISION_LOG D-033 applies).
+weight_structure_4h = 0.30
+weight_regime_4h = 0.25
+weight_structure_1h = 0.25
+weight_momentum_15m = 0.20
+correlation_hours = 168            # 7 days of 1H returns
+min_correlation_samples = 72
+supportive_at = 60.0
+opposing_at = 40.0
+reject_at = 25.0
+shock_move_bars = 3                # k: 5M bars in the rapid-move window
+shock_move_sigma = 4.0             # z
+shock_lookback = 288               # 1 day of 5M returns for sigma
+shock_relative_volume = 4.0
+shock_atr_ratio = 1.8
+shock_atr_lag = 12                 # ATR now vs 12 bars (1 h) ago
+shock_choch_hours = 2
+shock_cooldown_bars = 6            # shock stays active 30 min after its last trigger
+relative_bars = 24                 # 1H bars for relative strength and ETH/BTC change
+
 [reporting]
 timezone = "Europe/Brussels"

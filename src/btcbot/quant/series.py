@@ -7,6 +7,7 @@ restarts after a gap and no value ever spans missing data (fail-closed).
 
 from __future__ import annotations
 
+from bisect import bisect_left, bisect_right
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -69,6 +70,19 @@ class Bars:
             if seg.start <= i < seg.stop:
                 return seg
         raise IndexError(i)
+
+    def closed_by(self, t: datetime) -> int:
+        """Number of bars whose close is at or before ``t``."""
+        return bisect_right(self.open_time, t - self.timeframe.duration)
+
+    def find(self, open_time: datetime) -> int | None:
+        """Index of the bar opening at ``open_time``, if present."""
+        k = bisect_left(self.open_time, open_time)
+        return k if k < len(self) and self.open_time[k] == open_time else None
+
+    def upto(self, t: datetime) -> Bars:
+        """The bars closed by ``t``: what an observer had at ``t``."""
+        return self.head(self.closed_by(t))
 
     def head(self, k: int) -> Bars:
         """The first ``k`` bars, as an observer at ``close_time(k - 1)`` saw them."""

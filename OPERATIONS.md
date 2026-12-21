@@ -92,3 +92,17 @@ Notes:
 - `--at` must carry a UTC offset, e.g. `2026-12-20T12:00:00+00:00`.
 - Analysis parameters are in `[quant]` / `[regime]`. They are unvalidated (D-033); change
   them only with a DECISION_LOG entry.
+
+## BTC influence CLI (Phase 4)
+`python -m btcbot.btc_influence --db PATH <command>` reads stored candles and prints JSON.
+It needs BTCUSDT on 5M / 15M / 1H / 4H, and 1H for the target and ETHUSDT.
+
+| Command | What it does |
+|---|---|
+| `assess [--symbol ETHUSDT] [--direction LONG] [--at ISO-8601]` | One assessment with score, stance, evidence, unavailable inputs and reasons |
+| `scan [--symbol] [--hours 168] [--step-minutes 60]` | Count of stances per direction over a period |
+| `shocks [--limit 20]` | BTC shock triggers in the stored 5M history |
+| `verify [--symbol] [--hours 336] [--points 20]` | Lookahead check of the assessments. Exit code 1 on any mismatch |
+
+`UNAVAILABLE` usually means too little history (about 19 days of 4H bars are needed), a
+missing timeframe, or a gap within the last 24 hours of 5M bars. The reasons say which.

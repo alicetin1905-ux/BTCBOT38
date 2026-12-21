@@ -15,8 +15,9 @@ guard tests). **Phase 2 of 13 (market data) is complete**: the system runs on By
 public WebSocket and trade archives. REST code exists but is not used, because Bybit REST is
 geo-blocked from the development environment. **Phase 3 of 13 (quant analysis and market
 structure) is complete**: indicators, swings, BOS/CHoCH, SMC zones and a regime classifier,
-all point-in-time and verified free of lookahead. No strategy or trading functionality
-exists yet.
+all point-in-time and verified free of lookahead. **Phase 4 of 13 (BTC market influence) is
+complete**: BTC bias, shocks, correlation and an influence score, as context only. No
+strategy or trading functionality exists yet.
 See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for authoritative progress.
 
 ## Quick start
@@ -28,6 +29,7 @@ uv run python -m btcbot.data probe                      # REST / WS / archive re
 uv run python -m btcbot.data backfill-archive --days 3  # BTCUSDT candles from public archives
 uv run python -m btcbot.data live --seconds 60          # live WS ingest with staleness checks
 uv run python -m btcbot.regime --db data/btcbot.sqlite analyse --timeframe 240  # structure + regime
+uv run python -m btcbot.btc_influence --db data/btcbot.sqlite assess --symbol ETHUSDT  # BTC context
 ```
 
 ## Documentation

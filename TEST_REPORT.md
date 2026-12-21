@@ -1,5 +1,43 @@
 # TEST REPORT
 
+## Phase 4 — BTC market influence engine — 2026-12-21
+
+### Automated checks
+| Check | Result |
+|---|---|
+| Tests, Py 3.13.18 and 3.12.3 | **342 passed**, 0 failed; 3 runs on each |
+| ruff check / format | clean (82 files) |
+| mypy --strict | clean (70 files) |
+
+### New tests (38)
+| File | Tests | Covers |
+|---|---:|---|
+| `test_btc_influence.py` | 32 | synchronised joins with bars missing in either series, time-bounded windows, later-starting series; correlation and beta vs Python's `statistics`; zero variance; minimum sample; relative strength and ETH/BTC vs manual values; calm data, spike, cooldown, direction, two-factor shocks, lookback; score formula, stance, confirmation and rejection rules over all four symbols; fail-safe coupling; context does not move the score; missing / stale / unwarmed / gapped BTC data; shock in context; no import of money modules; **lookahead truncation**; CLI |
+| `test_contracts_analysis.py` (+2) | 14 | UNAVAILABLE needs confirmation; rejection only when adverse; no approval / size / leverage field |
+| `test_config.py` (+4) | 41 | weights sum to 1, sample size vs window, threshold order |
+
+### Real-data verification (60 days of Bybit archive: BTCUSDT, ETHUSDT, SOLUSDT)
+| Check | Result |
+|---|---|
+| Data | ETHUSDT and SOLUSDT backfilled 2026-10-22 to 2026-12-20: 60/60 days ok each |
+| Lookahead | BTCUSDT and ETHUSDT assessments at 41 times over 30 days, both directions: **0 mismatches in 164** |
+| Correlation, beta, relative strength | Recomputed from raw database rows with Python's `statistics`: **exact match**. ETHUSDT ρ 0.885, β 1.053; SOLUSDT ρ 0.840, β 0.905 (168 samples each) |
+| Shocks | 16,989 evaluable 5M bars: 205 trigger bars in 85 episodes; active 4.5% of the time |
+| Stances, ETHUSDT, 1,001 hourly points, LONG | SUPPORTIVE 133, NEUTRAL 291, OPPOSING 523 (430 with rejection), HIGH_RISK 42 (25 with rejection), UNAVAILABLE 12 (warm-up) |
+
+These numbers describe the rules' behaviour. **They say nothing about profitability.**
+
+### Defects found and fixed before commit
+1. A config edit removed the `[reporting]` header; the config tests caught it.
+2. `shocks --limit 0` printed every event, and a database without BTC 5M data crashed with
+   a `KeyError`. Both fixed and tested.
+3. The first synthetic market only trended up, so the rule test never saw NEUTRAL. The
+   market now rises, moves sideways and falls, and the test asserts that every stance occurs.
+
+### Not verified
+- No live run: the engine was only run on stored candles.
+- No integration with consumers: they do not exist yet.
+
 ## Phase 3 — Quant analysis and market structure — 2026-12-21
 
 ### Automated checks

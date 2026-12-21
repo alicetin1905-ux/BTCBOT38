@@ -58,6 +58,20 @@ Current as of Phase 2 (2026-12-21). Only implemented behaviour is described as w
 - Indicator values were checked against our own plain-Python references, not against an
   external charting platform.
 
+## BTC influence (Phase 4)
+- **BTC dominance, sector strength, liquidations and liquidity deterioration are not used.**
+  Each assessment lists them as unavailable. Dominance is an open decision (D-036); the last
+  two come with Phase 5.
+- All weights and thresholds are unvalidated. On 59 days of real data the shock rule fired
+  85 separate times (≈ 1.4 per day, active 4.5% of the time). Whether that is too often is
+  a question for Phases 8–10.
+- The score is not a probability, and nothing consumes it yet.
+- A gap in BTC 5M data makes the context unavailable for 292 bars (≈ 24 h); a gap in 4H
+  data for 113 bars (≈ 19 days). This is deliberate (fail-closed), but long gaps are costly.
+- A negative correlation counts as no coupling, not as an inverse relation.
+- One assessment takes about 60 ms on 60 days of data. That is fine live, but slow for
+  a long backtest (Phase 10).
+
 ## Modelling assumptions (flagged)
 - Fee defaults (taker 0.055%, maker 0.020%) are assumptions to verify (D-011).
 - Pullback range 0.15–0.60% is an unvalidated initial setting (D-012).

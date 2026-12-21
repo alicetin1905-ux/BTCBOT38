@@ -12,7 +12,7 @@ earlier claims.
 | 1 | Repository audit and system architecture | **COMPLETE** | 2026-12-21. See below |
 | 2 | Market data engine | **COMPLETE** | 2026-12-21. All 7 criteria pass. User accepted archive + WS operation without live REST (D-028) |
 | 3 | Quant analysis and market structure | **COMPLETE** | 2026-12-21. All 8 criteria pass, incl. lookahead truncation on 60 days of real BTCUSDT |
-| 4 | BTC market influence engine | NOT_STARTED | Needs a BTC dominance source decision |
+| 4 | BTC market influence engine | **COMPLETE** | 2026-12-21. All 7 criteria pass. BTC dominance not integrated: no reliable free source with history (D-036, open) |
 | 5 | Microstructure and liquidity intelligence | NOT_STARTED | |
 | 6 | News and event intelligence | NOT_STARTED | Needs source/licensing decisions |
 | 7 | AI trading committee | NOT_STARTED | Needs AI provider decision + credential |
@@ -255,6 +255,100 @@ The plan below is kept as written, with corrections marked.
 | Lookahead prevention | **VERIFIED** | Truncation test: synthetic (26 cut-offs + dense on 3 walks) and **real BTCUSDT, 6 timeframes, ~60 cut-offs each, plus gapped real data: 0 mismatches**. Covers indicators, structures, SMC, `MarketStructure` and regime |
 | Deterministic, independently testable | **VERIFIED** | Plain-Python references agree on synthetic and real data; brute-force checks for swings, FVG and displacement; repeated runs identical; 304 tests on Py 3.13 and 3.12 |
 
+## Phase 4 — BTC market influence engine — COMPLETE
+
+Decisions D-036 to D-040. The plan is kept as written.
+
+### Analysis findings (step A, 2026-12-21)
+- Spec: §14 (BTC analysis: 4H/1H structure, 15M momentum, daily H/L, S/R, BOS/CHoCH,
+  volatility, relative volume, liquidity, shocks; cross-market: dominance, ETH/BTC, alt vs
+  BTC, sector strength, correlation, relative volume / momentum / volatility; shock
+  detection; influence score 0–100), §36 (tasks and acceptance tests).
+- Phase 3 already provides everything needed for BTC itself: `analyse(...).as_of(t)` on
+  BTCUSDT 4H / 1H / 15M / 5M, plus the regime classifier.
+- Contract `BTCInfluenceAssessment` exists. It lacks the numeric evidence, a rejection flag
+  and a list of inputs that were unavailable.
+- **Inputs not available, so they are reported as unavailable and never estimated:**
+  - **BTC dominance.** No Bybit endpoint provides it. CoinGecko's free `/global` endpoint is
+    reachable from here (it returned 52.95% on 2026-12-21), but its history needs a paid key
+    (HTTP 401). Live-only, it could never be backtested or validated, and using it means
+    allowing a non-Bybit host. **User decision: D-036.**
+  - **Sector strength.** Needs a sector taxonomy; none from Bybit.
+  - **Liquidations and liquidity deterioration** (shock inputs). Need the order book and
+    liquidation streams, which belong to Phase 5.
+- **Integration** with the committee, strategies, Risk Engine, supervisor and dashboard
+  happens in those phases (7, 8, 9, 11, 12). Phase 4 delivers the contract they consume.
+
+### Design
+- **ETH/BTC** is the synthetic cross `ETHUSDT close / BTCUSDT close` on synchronised bars.
+  The USDT leg cancels. It is labelled synthetic: Bybit linear has no ETHBTC perpetual.
+- **Synchronisation:** two series are joined on identical `open_time` (confirmed bars only).
+  A return counts only if **both** series have the bar and the bar before it (no return
+  spans a gap in either series). Windows are bounded in time, not in bar count, so a gap
+  shrinks the sample instead of reaching further back.
+- **Point-in-time:** the assessment at *t* uses only bars closed by *t* (Phase 3 `as_of`).
+  Truncation test as in Phase 3.
+- **Fail-closed:** missing, stale or unwarmed BTC data → `UNAVAILABLE` (score None), which
+  **requires additional confirmation**.
+- **The score uses only the specified BTC inputs.** Cross-market metrics (relative
+  strength, ETH/BTC, relative volume and volatility) are reported as features with
+  reasons, but do not move the score until they are validated (Rule 4).
+
+### Rules (parameters in config `[btc_influence]`; initial values unvalidated)
+| Item | Rule |
+|---|---|
+| BTC bias ∈ [−1, 1] | Weighted mean of: 4H structure trend (+1/−1/0), 4H regime (BULL +1, BEAR −1, RANGE 0), 1H structure trend, 15M momentum z = clip(ln(1+momentum) / (volatility × √n) / 2, −1, 1). Weights in config |
+| Alignment | d × bias, with d = +1 for LONG, −1 for SHORT |
+| Coupling | Target BTCUSDT: 1. Else correlation ρ of synchronised 1H log returns over the last `correlation_hours`, needing ≥ `min_correlation_samples`: coupling = clip(ρ, 0, 1). **ρ unknown:** coupling 1 if alignment < 0 (opposition counts fully), 0 if alignment ≥ 0 (support does not count). Fail-safe in both directions |
+| Score | 50 + 50 × alignment × coupling, in [0, 100]. 50 = neutral |
+| Stance | UNAVAILABLE if inputs are missing. HIGH_RISK if a shock is active. Else SUPPORTIVE ≥ `supportive_at`, OPPOSING ≤ `opposing_at`, else NEUTRAL |
+| Additional confirmation | Required for OPPOSING, HIGH_RISK, UNAVAILABLE, or any active shock |
+| Rejection recommended | Score ≤ `reject_at`, or an active shock moving against the direction |
+| Shock (BTC 5M) | Rapid move: \|ln(close_i / close_{i−k})\| ≥ z × σ₁ × √k, with σ₁ = std of 1-bar log returns over the previous `shock_lookback` bars. Supporting factors: relative volume ≥ v; ATR now / ATR m bars ago ≥ e; a 1H CHoCH in the last h hours. **Shock = rapid move, or ≥ 2 supporting factors.** Stays active for `shock_cooldown_bars`. Direction = sign of the k-bar move |
+| BTC data present | Last closed BTC bar on 5M / 15M / 1H / 4H is the most recent one possible at *t* (not stale); 4H regime and shock statistics defined |
+| Correlation, beta | Pearson ρ and β = cov / var(BTC) on synchronised returns; undefined for zero variance |
+| Relative strength | Alt return − BTC return over n synchronised 1H bars (same start and end times) |
+| Relative volume / volatility | Alt / BTC on 1H (relative volume 20, volatility 20) |
+| ETH/BTC | Change over n bars and trend sign (EMA fast vs slow) of the synthetic ratio |
+
+### Files
+| Create | Purpose |
+|---|---|
+| `btc_influence/sync.py` | Synchronised closes and returns of two series up to *t* |
+| `btc_influence/relative.py` | Correlation, beta, relative strength / volume / volatility, ETH/BTC |
+| `btc_influence/shock.py` | BTC shock detection |
+| `btc_influence/engine.py` | BTC context per *t*, influence score, `BTCInfluenceAssessment` |
+| `btc_influence/__main__.py` | CLI: `assess`, `shocks`, `verify` over stored candles |
+| Modify | `contracts/analysis.py` (`features`, `reject_recommended`, `unavailable_inputs`; UNAVAILABLE ⇒ confirmation), config `[btc_influence]` |
+
+### Acceptance criteria (§36)
+| Criterion | Verification |
+|---|---|
+| Synchronised market data | Join on open_time; returns never span a gap in either series; time-bounded windows; tests with bars missing in one series and different start times |
+| Relative strength calculations | Against plain-Python references on synthetic and real data |
+| Correlation sample requirements | Below the minimum → no correlation, sample size reported, fail-safe coupling; zero variance → undefined; perfectly (anti-)correlated synthetic series → ±1 |
+| Missing BTC data | No BTC, stale BTC, gap / warm-up → UNAVAILABLE, score None, confirmation required |
+| Shock detection | Synthetic spikes trigger; calm data does not; cooldown; direction; real 60-day BTC scan reported |
+| Additional confirmation requirements | Every stance / shock combination checked against the rules; contract validators |
+| Risk Engine independence | Layering test (btc_influence cannot import account / risk / state / execution); the contract has no size, leverage or approval field; the score cannot approve |
+| (Phase 3 standard) No lookahead | Truncation test of the assessment on synthetic and real data |
+
+### Status per acceptance criterion (2026-12-21; evidence in TEST_REPORT.md)
+| Criterion | Status |
+|---|---|
+| Synchronised market data | **VERIFIED** (synthetic gaps; real data vs raw database rows) |
+| Relative strength calculations | **VERIFIED** (manual values; exact on real ETH and SOL) |
+| Correlation sample requirements | **VERIFIED** |
+| Missing BTC data | **VERIFIED** (missing, stale, unwarmed, gap) |
+| Shock detection | **VERIFIED** for price, volume, volatility and structure. Liquidations and liquidity deterioration: Phase 5 |
+| Additional confirmation requirements | **VERIFIED** (all stances; contract-enforced) |
+| Risk Engine independence | **VERIFIED** structurally (imports, contract fields). To be re-tested against the real Risk Engine in Phase 9 |
+
+| §36 task not done here | Why |
+|---|---|
+| BTC dominance | "Where reliable": no free source with history (D-036) |
+| Integration with committee, strategies, Risk Engine, supervisor, dashboard | They do not exist yet; each integrates in its own phase |
+
 ## Roadmap for Phases 2–13
 
 Each phase follows the §46 workflow: analyse → plan → implement → test → verify →
@@ -354,3 +448,16 @@ persistence and restart recovery. **Phase 10 — Backtester** reusing Phase 9 co
   (304 tests), and write the "Phase 4 — plan" section. Open question to put to the user in
   that plan: the BTC dominance source (no Bybit endpoint provides it; options must be
   public and documented, never estimated).
+
+### Session 4 — 2026-12-21 (Phase 4)
+- **Current phase:** Phase 4 → **COMPLETE** (all 7 criteria VERIFIED).
+- **Completed:** plan; `btc_influence` package (sync, relative, shock, engine, CLI);
+  contract and config additions; real-data verification on BTC, ETH and SOL; version 0.4.0.
+- **Tests:** 342 passed (Py 3.13 ×3, 3.12 ×3); ruff, format, mypy --strict clean.
+- **Blockers:** none. Open: D-036 (BTC dominance), D-008 (AI provider, Phase 7), D-029
+  (instrument specs, Phase 9).
+- **Exact next action:** when the user says to continue, start Phase 5 step A
+  (microstructure): read §13 and §37, re-verify the repository (342 tests), and write the
+  "Phase 5 — plan" section: local order book from snapshot + delta with sequence checks,
+  trade flow and CVD, liquidity metrics, the liquidation stream, and the two shock inputs
+  deferred by D-039.
