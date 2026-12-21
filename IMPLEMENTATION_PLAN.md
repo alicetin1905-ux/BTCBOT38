@@ -750,7 +750,7 @@ persistence and restart recovery. **Phase 10 — Backtester** reusing Phase 9 co
 - **Current phase:** Phase 7 → TESTED. Version 0.7.0.
 - **Completed:** plan items 1–6 (snapshot, prompts, provider, engine, score, storage, replay, CLI).
 - **Remaining:** the live check with a real model, and measuring tokens, cost and duration.
-- **Tests:** 779 passed on Python 3.13 and 3.12; ruff and mypy clean.
+- **Tests:** 781 passed on Python 3.13 and 3.12; ruff and mypy clean.
 - **Blockers:** an API key. The secure credential field of the development environment does not
   accept keys for this provider. The user chose to keep the key on their own computer and to run
   the check there, on 2026-12-22 at the earliest. Open besides that: D-036, D-029 (Phase 9).

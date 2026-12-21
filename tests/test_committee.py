@@ -787,6 +787,23 @@ def test_stored_decision_can_be_rebuilt(name: str) -> None:
     assert (v.reproduced, v.findings) == (True, ())
 
 
+@pytest.mark.parametrize("usable", [True, False])
+def test_the_order_in_which_answers_arrive_does_not_matter(usable: bool) -> None:
+    """Found with the real service: failures were reported in order of arrival."""
+    room = Room(answer if usable else lambda q: f"nonsense from {q.role.value}")
+    complete = room.provider.complete
+
+    async def last_agent_first(request: AiRequest) -> AiAnswer:
+        await asyncio.sleep(0.01 * (len(R) - list(R).index(request.role)))
+        return await complete(request)
+
+    room.provider.complete = last_agent_first  # type: ignore[method-assign]
+    d = room.decide()
+    assert d.outcome is (O.CANDIDATE if usable else O.INCOMPLETE)
+    v = asyncio.run(verify(room.repo, d.decision_id))
+    assert (v.reproduced, v.findings) == (True, ())
+
+
 def test_all_sent_text_is_stored() -> None:
     room = Room()
     d = room.decide()

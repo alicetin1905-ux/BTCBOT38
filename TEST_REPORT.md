@@ -4,11 +4,11 @@
 
 | Check | Result |
 |---|---|
-| `pytest` on Python 3.13 and 3.12 | 779 passed on each |
+| `pytest` on Python 3.13 and 3.12 | 781 passed on each |
 | ruff, ruff format, mypy --strict | clean |
 | Planted mistakes in the committee, ledger and contracts | 39 of 41 caught in the end. The other two were in redundant code, which was removed |
 
-**All answers in these tests are scripted. No AI model was called and nothing was spent.**
+**All answers in these tests are scripted. No AI model has answered and nothing was spent.**
 
 | Acceptance criterion (§39) | Tests |
 |---|---|
@@ -35,6 +35,11 @@ Found and fixed:
   added. Beyond the limit, fourteen paid questions would have been wasted. The Head Trader now
   gets the first round as conclusions only.
 - The SDK sends the key as `Authorization: Bearer`, not as `x-api-key`.
+- In a rehearsal with a deliberately wrong key, the real service refused all five requests (HTTP
+  401) without cost, and the key was in neither the output nor the database. It also showed that
+  `verify` reported a false difference: failures were listed in order of arrival. Fixed, with a
+  test that fails on the old code.
+- The written steps failed in a clean copy because the folder `data` did not exist. Fixed.
 
 Not verified: any answer of a real model, real token use, cost and duration (needs a key).
 

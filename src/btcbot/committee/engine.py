@@ -94,10 +94,27 @@ class _Meeting:
     debate: list[DebateEntry] = field(default_factory=list)
     revised: list[AgentAssessment] = field(default_factory=list)
     missing: list[AgentRole] = field(default_factory=list)
-    problems: list[str] = field(default_factory=list)
+    #: (round, agent, attempt, text): answers arrive in any order, reports do not.
+    problems: list[tuple[int, int, int, str]] = field(default_factory=list)
     unresolved: tuple[str, ...] = ()
     strategy_id: str | None = None
     out_of_budget: bool = False
+
+    def note(
+        self, text: str, stage: CallStage | None = None, role: AgentRole | None = None, n: int = 0
+    ) -> None:
+        self.problems.append(
+            (
+                list(CallStage).index(stage) if stage else -1,
+                list(AgentRole).index(role) if role else -1,
+                n,
+                text,
+            )
+        )
+
+    @property
+    def report(self) -> list[str]:
+        return [p[-1] for p in sorted(self.problems)]
 
 
 class Committee:
@@ -139,13 +156,13 @@ class Committee:
         if blockers and not research:
             return self._close(m, blockers, research, CommitteeOutcome.BLOCKED)
         if limit := self._limit(m, now):
-            m.problems.append(limit)
+            m.note(limit)
             return self._close(m, blockers, research, CommitteeOutcome.UNAVAILABLE)
         try:
             async with asyncio.timeout(float(self.cfg.ai.decision_timeout_seconds)):
                 await self._rounds(m)
         except TimeoutError:
-            m.problems.append(f"no decision within {self.cfg.ai.decision_timeout_seconds} seconds")
+            m.note(f"no decision within {self.cfg.ai.decision_timeout_seconds} seconds")
             return self._close(m, blockers, research, CommitteeOutcome.UNAVAILABLE)
         return self._close(m, blockers, research, None)
 
@@ -326,7 +343,7 @@ class Committee:
         )
         who = f"{role.value} {stage.value}"
         if request.prompt_bytes > ai.max_prompt_bytes:
-            m.problems.append(f"{who}: prompt of {request.prompt_bytes} bytes is too long")
+            m.note(f"{who}: prompt of {request.prompt_bytes} bytes is too long", stage, role)
             return None
         for attempt in range(1, ai.max_attempts + 1):
             async with self._slots:
@@ -334,12 +351,12 @@ class Committee:
                     call = self._reserve(m, request, attempt)
                 except BudgetExceededError as e:
                     m.out_of_budget = True
-                    m.problems.append(f"{who}: {e}")
+                    m.note(f"{who}: {e}", stage, role, attempt)
                     return None
                 sent = await self._send(call, request, read)
             if sent.value is not None:
                 return sent.value
-            m.problems.append(f"{who} attempt {attempt}: {sent.problem}")
+            m.note(f"{who} attempt {attempt}: {sent.problem}", stage, role, attempt)
             if sent.wait is None or attempt == ai.max_attempts:
                 return None
             await self._sleep(sent.wait)
@@ -469,14 +486,14 @@ class Committee:
             total = final_score(scores, weights)
 
         if forced is not None:
-            outcome, why = forced, "; ".join([*m.problems, *blockers])
+            outcome, why = forced, "; ".join([*m.report, *blockers])
         elif vetoes:
             outcome, why = CommitteeOutcome.VETOED, f"risk veto: {vetoes[-1].veto_reason}"
         elif m.missing:
             outcome = (
                 CommitteeOutcome.UNAVAILABLE if m.out_of_budget else CommitteeOutcome.INCOMPLETE
             )
-            why = "; ".join(m.problems)
+            why = "; ".join(m.report)
         elif total is None:
             why = "the Head Trader recommends no trade" if head else "all agents prefer no trade"
             outcome = CommitteeOutcome.NO_TRADE
