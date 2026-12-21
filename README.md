@@ -27,7 +27,11 @@ tested with scripted answers**, but no real AI model has answered yet. It uses t
 subscription of the user through Claude Code.
 **Phase 8 of 13 (strategies and tournament) is complete**: four strategies with one interface,
 compared on the same data with separate journals. **No strategy is validated or approved, so the
-system answers NO TRADE.** There is no Risk Engine, account or (paper) execution yet.
+system answers NO TRADE.**
+**Phase 9 of 13 (risk, portfolio and paper execution) is complete**: a Risk Engine that decides every
+size, a simulated account with a daily loss lock, simulated orders, and recovery after a restart.
+**No paper trade is possible yet**: no strategy is approved, and Bybit's contract specifications are
+unknown because its REST service is blocked here (D-029). Nothing can place a real order.
 See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for authoritative progress.
 
 ## Quick start

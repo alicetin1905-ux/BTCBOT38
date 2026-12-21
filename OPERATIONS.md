@@ -229,3 +229,18 @@ changes them.
   version number.
 - "not reproducible" means that the same inputs gave another result. Do not delete the stored run;
   find the cause first.
+
+## Paper account CLI (Phase 9)
+`python -m btcbot.execution [--db PATH] <command>`. Prints JSON. Simulated money only.
+
+| Command | What it does |
+|---|---|
+| `open` | Opens the simulated account with the configured balance, once per database |
+| `status` | Balance, equity, margin, trading day, lock, positions and pending entries |
+| `history ID` | Every state change of one trade, with time, actor and reason |
+
+- There is no command to reset an account, unlock a day or change a position. For a new start use a new
+  database file; the old one stays as it was.
+- After a crash or restart nothing has to be done: the engine continues from the database.
+- "the account was changed by another process": two programs use the same account. Stop one of them.
+- "every trade refused: the contract specifications are unknown" is expected until D-029 is solved.

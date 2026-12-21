@@ -33,6 +33,7 @@ def proposal(**over: Any) -> TradeProposal:
         "direction": "LONG",
         "strategy_id": "breakout",
         "strategy_version": "0.1.0",
+        "setup_id": "setup-1",
         "snapshot_id": "snap-1",
         "created_at": T,
         "order_type": "LIMIT",
@@ -112,6 +113,9 @@ def approval(**over: Any) -> RiskApproval:
         "leverage": "5",
         "required_margin": "200",
         "risk_amount": "20",
+        "risk_budget": "20",
+        "max_margin": "200",
+        "max_notional": "1000",
         "est_fees": "1.1",
         "est_slippage": "0.2",
         "checks": {"margin_cap": True, "daily_loss": True},
@@ -124,6 +128,9 @@ def test_risk_approval_invariants() -> None:
     approval()
     with pytest.raises(ValidationError):
         approval(required_margin="250")  # != notional / leverage
+    for low in ({"risk_budget": "19"}, {"max_margin": "199"}, {"max_notional": "999"}):
+        with pytest.raises(ValidationError, match="own limits"):
+            approval(**low)
     with pytest.raises(ValidationError):
         approval(checks={"margin_cap": True, "daily_loss": False})
     with pytest.raises(ValidationError):
@@ -182,6 +189,7 @@ def test_order_invariants() -> None:
         "quantity": "1",
         "limit_price": "100",
         "reduce_only": False,
+        "purpose": "ENTRY",
         "status": "PENDING",
         "created_at": T,
     }
@@ -192,6 +200,10 @@ def test_order_invariants() -> None:
         PaperOrder.model_validate({**base, "filled_qty": "2", "avg_fill_price": "100"})
     with pytest.raises(ValidationError):
         PaperOrder.model_validate({**base, "status": "FILLED"})
+    with pytest.raises(ValidationError, match="only reduces"):
+        PaperOrder.model_validate({**base, "purpose": "STOP"})
+    with pytest.raises(ValidationError, match="only reduces"):
+        PaperOrder.model_validate({**base, "reduce_only": True})
 
 
 # ------------------------------------------------------------ state machine
@@ -274,6 +286,9 @@ def test_account_equity_identity() -> None:
     assert a.equity == Decimal(1925)
     assert a.daily_pnl == Decimal(-75)
     assert "equity" in a.model_dump()
+    raw = a.model_dump(exclude={"equity", "daily_pnl"})
+    with pytest.raises(ValidationError, match="wallet must equal"):
+        AccountSnapshot.model_validate({**raw, "wallet_balance": Decimal(1960)})
 
 
 # --------------------------------------------------------------- committee

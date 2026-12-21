@@ -28,6 +28,7 @@ def valid_position_kwargs() -> dict[str, object]:
         "proposal_id": "prop-1",
         "strategy_id": "breakout",
         "strategy_version": "0.1.0",
+        "setup_id": "setup-1",
         "symbol": "BTCUSDT",
         "direction": "LONG",
         "state": "OPEN",

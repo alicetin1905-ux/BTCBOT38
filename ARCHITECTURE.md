@@ -140,10 +140,10 @@ timezone-aware timestamps that are normalised to UTC. Field-level detail is in
 |---|---|---|
 | Configuration | `config` (`load_config`) | Implemented. Validated at startup; app refuses to start if invalid |
 | Timestamps / UTC conversion | `core.time` now; `data` for exchange timestamps | Implemented (primitives) |
-| Position size | `risk` → `RiskApproval` | Contract implemented; engine Phase 9 |
-| Account equity | `account` → `AccountSnapshot.equity` | `equity` is a computed field, never stored separately |
+| Position size | `risk` → `RiskApproval`, and `RiskEngine.fit` at the fill | Implemented. No other package calculates a size |
+| Account equity | `account` → `AccountSnapshot.equity` | Implemented. Derived from the ledger and the last prices. The stored last valuation only starts the next day |
 | Indicators | `quant` | Phase 3 |
-| Position state | `state` + `ALLOWED_TRANSITIONS` | Transition table implemented and tested |
+| Position state | `state.machine` + `ALLOWED_TRANSITIONS` | Implemented. State and audit record are written together |
 | Strategy version | `tournament` registry → `StrategyVersion` | Implemented; append-only in the database |
 
 ## 7. Time rules
@@ -165,6 +165,8 @@ timezone-aware timestamps that are normalised to UTC. Field-level detail is in
   endpoints (`/v5/order/`, `/v5/position/`, `/v5/account/`, `/v5/asset/`), request-signing
   headers, `api_secret`, `ccxt`, `pybit`, or the private WebSocket stream.
 - There are no credential settings anywhere in config.
+- `account`, `risk`, `state` and `execution` import no network library and not `btcbot.data`; a test
+  checks the imports, and another runs a complete trade with sockets disabled (Phase 9).
 
 ## 9. Market data (Implemented in Phase 2)
 
@@ -322,7 +324,37 @@ closed bars, BTC influence, events, order book
   with another result is refused as not reproducible.
 - `strategies` and `tournament` cannot import account, risk, execution or state.
 
-## 10. Database design (market data tables implemented in Phase 2; rest planned)
+## 9f. Risk, account, state and paper execution (implemented in Phase 9)
+
+```
+signal ─► execution.propose ─► TradeProposal ─┐
+committee, events, BTC, regime, 1H bars ──────┤
+account, open and pending trades ─────────────┴► RiskEngine.judge ─► RiskApproval
+                                                    │ refused ► REJECTED, with every reason
+                                                    ▼ approved
+MarketStep (closed bar, or seconds of trades) ─► PaperEngine.step
+     funding ► entry (RiskEngine.fit: size again at the real price) ► stop before target
+     ► ledger, fills, orders, position, state ► equity ► daily lock      = one transaction
+```
+
+| Module | Role |
+|---|---|
+| `account/engine` | Accounting model, trading day, daily lock (RISK_SPECIFICATION.md §7, §10) |
+| `risk/sizing` | Exact arithmetic for size, costs and liquidation distance |
+| `risk/portfolio` | Exposure, open risk, correlation, stress |
+| `risk/engine` | All checks, the tier, the size, and the last check at the fill |
+| `state/machine` | What must be true for each transition |
+| `execution/engine` | Simulated orders and fills, restart |
+| `execution/proposals` | From a signal to prices on the tick grid |
+| `storage/paper_repo` | One transaction per change; refuses a process with old state |
+
+- The engine receives market data as `MarketStep` and cannot fetch any. History and live data use
+  the same code, so the backtester of Phase 10 can use this engine.
+- A database holds one account: `PAPER`, or `STUDY` for simulated history (D-087). It cannot change.
+- Whether a strategy is approved is read from the registry, not taken from the proposer.
+- Nothing connects live data, the committee and this engine yet (orchestrator).
+
+## 10. Database design (tables of Phases 2–9 implemented; rest planned)
 
 SQLite (WAL mode) through a thin repository layer with numbered SQL migrations. Decimal
 values are stored as TEXT so they round-trip exactly. Timestamps are stored as INTEGER
@@ -332,8 +364,8 @@ UTC epoch milliseconds.
 `schema_migrations`, `instruments`, `candles` (key also includes `source`, so sources never
 overwrite each other), `funding_rates`, `open_interest`, `long_short_ratio` (added) and
 `data_quality_events`; migration 0002 the four `event_*` tables; migration 0004 the four
-committee tables; migration 0005 the five strategy tables. Every other table below is
-still **design only**.
+committee tables; migration 0005 the five strategy tables; migration 0006 the paper trading
+tables. The tables of Phases 10 and 11 are still **design only**.
 
 | Table | Key | Purpose | Phase |
 |---|---|---|---|
@@ -352,11 +384,11 @@ still **design only**.
 | `committee_decisions` | decision_id | The full decision with assessments, debate and settings used | 7 (created) |
 | `strategy_versions`, `validation_runs`, `strategy_status` | version; run_id; seq | Fixed versions, their evidence and their status history. Append-only | 8 (created) |
 | `tournament_runs`, `tournament_trades` | run_id | Results and one journal per strategy | 8 (created) |
-| `trade_proposals`, `risk_approvals` | proposal_id | Proposals and Risk Engine output | 9 |
-| `state_transitions` | append-only | Audit trail for every state change | 9 |
-| `paper_orders`, `paper_positions`, `fills` | ids | Paper execution | 9 |
-| `account_ledger` | append-only | Every cash movement: PnL, fee, funding | 9 |
-| `daily_risk_state` | trading_day (Brussels) | Start-of-day equity, trades, lock. Survives restarts | 9 |
+| `trade_proposals`, `risk_approvals` | proposal_id | Proposals, and the Risk Engine's answer with the account and exposure at that moment | 9 (created) |
+| `trade_states`, `state_transitions` | entity_id; append-only | Current state, and the audit trail of every change | 9 (created) |
+| `paper_account`, `paper_orders`, `paper_positions`, `paper_fills`, `paper_marks` | ids | Paper execution; last price per coin | 9 (created) |
+| `account_ledger` | append-only | Every cash movement: PnL, fee, funding | 9 (created) |
+| `daily_risk_state` | trading_day (Brussels) | Start-of-day equity, trades, lock. Survives restarts; the database refuses a reset | 9 (created) |
 | `backtest_runs`, `backtest_trades` | run_id | Reproducible backtest output | 10 |
 | `research_proposals` | id | Challenger hypotheses (never applied automatically) | 11 |
 
@@ -373,8 +405,8 @@ Balances are derived from the ledger.
 | microstructure | Lost message, stale or delayed feed | Book cleared, resubscribe. State `DATA_UNAVAILABLE`/`LIQUIDITY_UNSTABLE` (enforced by contract) |
 | events | Source down, or no calendar for the coming period | Event risk *unknown* is treated as elevated, never as "no risk". Without a macro calendar new entries are blocked |
 | committee | AI timeout, refusal, invalid output, no key, budget spent | No complete set of answers → NO_TRADE (implemented). Risk controls are unaffected |
-| risk / account | Inconsistent state | Reject all new entries; raise watchdog alarm |
-| state | Restart | Reload persisted states. Daily counters keyed by Brussels day are not reset |
+| risk / account | Missing information; incomplete record; another process wrote | Refuse the trade; refuse to start; refuse the step and load again (implemented) |
+| state | Restart or crash | Everything is reloaded; a step is stored completely or not at all; the day is not reset (implemented) |
 | config | Invalid or contradictory | Process refuses to start (implemented) |
 
 ## 12. AI integration (implemented in Phase 7; no real model has answered yet)

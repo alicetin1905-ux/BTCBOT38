@@ -11,7 +11,7 @@ Liveness and mode information.
 ```json
 {
   "status": "ok",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "execution_mode": "paper",
   "paper_trading_only": true,
   "live_trading_available": false,
@@ -44,7 +44,16 @@ database is opened read-only. Without a database or a run: `status` and `latest_
   "latest_run": {"run_id": "…", "results": […], "limitations": […], …}
 }
 ```
-There is no endpoint to approve a strategy. `POST` to any of these paths returns `405`.
+### `GET /api/v1/account`
+The simulated account: `kind` (`PAPER` or `STUDY`), `account` (balance, equity, margin, PnL, fees,
+funding, trades today, lock) and `day`. Without an account: `null`. Values are at the last known prices;
+`as_of` says from when.
+
+### `GET /api/v1/positions`
+`open` (with last price, its time and unrealised PnL), `pending` entry orders and `closed` trades.
+Both answers carry `"execution_mode": "paper"`.
+
+There is no endpoint to approve a strategy, place an order or change a position. `POST` to any of these paths returns `405`.
 
 ## Command-line interface (Phase 2)
 Phase 2 adds **no HTTP endpoints**. Market data is operated through
@@ -56,7 +65,8 @@ Phase 3 adds **no HTTP endpoints** either. Analysis runs through
 either: `python -m btcbot.btc_influence` (`assess`, `scan`, `shocks`, `verify`). Nor does
 Phase 5: `python -m btcbot.microstructure` (`live`, `replay`), or Phase 7:
 `python -m btcbot.committee` (`check`, `snapshot`, `decide`, `spend`, `show`, `verify`). Phase 8:
-`python -m btcbot.tournament` (`strategies`, `signals`, `replay`, `leaderboard`, `journal`, `approve`).
+`python -m btcbot.tournament` (`strategies`, `signals`, `replay`, `leaderboard`, `journal`, `approve`). Phase 9:
+`python -m btcbot.execution` (`open`, `status`, `history`).
 
 ## External APIs consumed
 All market and event data is public and unauthenticated. The AI provider is the only service with
@@ -78,7 +88,6 @@ REST path outside the allow-list before sending a request.
 | `GET /api/v1/market/overview` | 2–4 | BTC price, regime, influence, breadth, funding |
 | `GET /api/v1/scanner` | 3–8 | Ranked candidates: LONG / SHORT / NO TRADE |
 | `GET /api/v1/committee/{decision_id}` | 12 | Agent assessments, debate, veto |
-| `GET /api/v1/positions`, `/api/v1/account` | 9 | Paper positions and account/risk state |
 | `GET /api/v1/system/health` | 2+/13 | Detailed watchdog state |
 | `GET /api/v1/reports/{daily|weekly|monthly}` | 12 | Reports in Brussels time |
 | `WS /api/v1/stream` | 12 | Real-time dashboard updates |

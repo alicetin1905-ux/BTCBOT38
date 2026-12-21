@@ -136,6 +136,27 @@ taker_fee_pct = 0.055
 maker_fee_pct = 0.020
 base_slippage_bps = 2.0
 
+# Extra limits next to [risk]. They only make a trade smaller or refuse it (D-086).
+# Unvalidated starting values (D-033).
+[portfolio]
+max_correlation = 0.70             # of 1H returns, counted in the direction of both trades
+correlation_hours = 168
+min_correlation_samples = 72
+stress_btc_move_pct = 10.0         # sudden BTC move in which no stop works
+elevated_loss_share = 0.33         # of the daily loss limit: from here at most 2.5% risk
+severe_loss_share = 0.66           # from here at most 1.25%
+
+# Assumptions of the simulated execution. Unvalidated.
+[paper]
+max_proposal_age_seconds = 60
+market_entry_timeout_seconds = 300 # no market data in this time: cancelled
+limit_entry_timeout_minutes = 15
+max_participation = 0.10           # of the traded volume of a step
+funding_reserve_pct = 0.03         # of the position; counts against the risk budget
+maintenance_margin_pct = 2.0       # ASSUMPTION, not Bybit's tiered table
+max_stop_to_liquidation = 0.80     # the stop may use this part of the distance
+max_instrument_age_days = 7
+
 [backtest]
 min_history_days = 365
 training_days = 90

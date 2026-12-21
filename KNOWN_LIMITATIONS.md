@@ -1,12 +1,12 @@
 # KNOWN LIMITATIONS
 
-Current as of Phase 8 (2026-12-21). Only implemented behaviour is described as working.
+Current as of Phase 9 (2026-12-21). Only implemented behaviour is described as working.
 
 ## Scope
 - Implemented: market data, analysis, regime, BTC influence, microstructure, events, the AI
-  committee (not yet tried with a real model), four strategies and their tournament. There is
-  **no** risk engine, account, paper execution, trade state, backtester, dashboard, reporting or
-  process that runs all of this by itself.
+  committee (not yet tried with a real model), four strategies and their tournament, Risk Engine,
+  simulated account and paper execution. There is **no** backtester, dashboard, reporting or process
+  that runs all of this by itself.
 - No strategy is approved, so the system answers NO TRADE. No profitability is claimed or implied.
 
 ## Data access
@@ -93,7 +93,7 @@ Current as of Phase 8 (2026-12-21). Only implemented behaviour is described as w
 - Entry confirmation was run on real order flow, but with **assumed** candle evidence: no
   current candle history is available here (REST is blocked). The full chain needs a longer
   live run.
-- Nothing consumes the results yet (strategies: Phase 8; Risk Engine: Phase 9).
+- The Risk Engine takes a measured slippage as input, but nothing supplies it yet (orchestrator).
 
 ## Events (Phase 6)
 - **No crypto news and no exchange announcements** (D-048). A hack, delisting or outage is seen
@@ -104,7 +104,7 @@ Current as of Phase 8 (2026-12-21). Only implemented behaviour is described as w
   month. Release times come from other official calendars, FOMC times from standing practice.
 - Unscheduled FOMC meetings are seen only when the Fed publishes them.
 - Nothing polls continuously yet: `poll` must run at least hourly, or entries are blocked.
-- Nothing obeys the restrictions yet (Risk Engine: Phase 9), and nothing supplies the market
+- The Risk Engine and paper execution obey the restrictions, but nothing supplies the market
   conditions or calls the release check yet (orchestrator). Until then a critical event would
   stay blocked.
 - Classification is keyword-based and **English only**. It misses unusual wording and does not
@@ -151,7 +151,7 @@ Current as of Phase 8 (2026-12-21). Only implemented behaviour is described as w
   than the configured price, so the list-price value is slightly too low.
 - No strategy is approved, so only research meetings are possible. Nothing
   calls the committee on a schedule yet (orchestrator).
-- The Risk Analyst cannot judge portfolio exposure; the Risk Engine will (Phase 9).
+- The Risk Analyst cannot judge portfolio exposure; the Risk Engine does.
 - All `[committee.ai]` limits except the monthly maximum are unvalidated starting values (D-033).
 
 ## Strategies and tournament (Phase 8)
@@ -176,16 +176,33 @@ Current as of Phase 8 (2026-12-21). Only implemented behaviour is described as w
   with committee decisions on strategy signals. Both are reported as not measurable.
 - Nothing evaluates the strategies on a schedule yet (orchestrator).
 
+## Risk and paper execution (Phase 9)
+- **No paper trade can happen yet.** No strategy is approved, contract specifications are unknown
+  (D-029), and nothing connects live data to the engine (orchestrator).
+- All tests and the check on real candles use **made-up contract specifications**. Real quantity steps
+  and minimum sizes can make a trade smaller, or impossible to close in three parts.
+- Fills are a simulation. Queue position, order book depth, delay and Bybit's own order rules are not
+  modelled. With 5M bars the order of prices within a bar is unknown; the worse order is assumed.
+- The liquidation price is an approximation with an assumed maintenance margin (RISK_SPECIFICATION.md §8).
+- The daily loss can end above 15%: after a gap, or because the lock is checked once per step. Stops are
+  then still followed; open positions are not closed by the lock.
+- A stop always fills completely, however thin the market. Slippage does not grow with the size.
+- Funding that is due without a known rate is counted, not charged.
+- Sector correlation is not implemented: no reliable free source. Correlation says nothing about a coin
+  with less than 72 hours of data; such a coin is refused next to another position.
+- Correlation 0.70, the tier causes, the 10% stress move and all `[paper]` values are unvalidated (D-033).
+- One account per database. Two processes on it are safe, but the later one is refused and must load again.
+
 ## Modelling assumptions (flagged)
 - Fee defaults (taker 0.055%, maker 0.020%) are assumptions to verify (D-011).
 - Pullback range 0.15–0.60% is an unvalidated initial setting (D-012).
-- Liquidation will be an approximation, not Bybit's exact tiered calculation
+- Liquidation is an approximation, not Bybit's exact tiered calculation
   (RISK_SPECIFICATION.md §8).
 - Committee scores and confidence are **not probabilities** until calibrated (Phase 11).
 
 - Instrument specifications (tick size, qty step, min/max qty, max leverage) are REST-only
-  and therefore unavailable. The Phase 9 Risk Engine needs them; how to source them is an
-  open decision (D-029). They will never be guessed.
+  and therefore unavailable. The Risk Engine refuses every trade without them; how to source them is
+  an open decision (D-029). They will never be guessed.
 
 ## Risk configuration interaction
 - With 20% max margin and 5x max leverage, position size is capped at 100% of equity.

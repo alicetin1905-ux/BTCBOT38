@@ -17,7 +17,7 @@ earlier claims.
 | 6 | News and event intelligence | **COMPLETE** | 2026-12-21. All 8 criteria pass, incl. live verification. Official sources only, by user choice (D-048): no exchange announcements and no crypto news |
 | 7 | AI trading committee | **TESTED** | 2026-12-21. All 8 criteria pass with scripted answers. Not COMPLETE: no real model has answered yet (the user runs the live check on their own computer) |
 | 8 | Strategy engine and tournament | **COMPLETE** | 2026-12-21. All 7 criteria pass. No strategy is validated or approved. Started at the user's request while the live check of Phase 7 is open |
-| 9 | Risk, portfolio, account, paper execution, state machine | NOT_STARTED | Contracts and transition table already exist |
+| 9 | Risk, portfolio, account, paper execution, state machine | **COMPLETE** | 2026-12-21. All 11 criteria pass in tests with made-up contract specifications. Without real ones (D-029) every proposal is refused |
 | 10 | Backtesting and statistical validation | NOT_STARTED | |
 | 11 | Trade memory, supervisor, challenger | NOT_STARTED | |
 | 12 | Dashboard, reporting, operations | NOT_STARTED | |
@@ -651,6 +651,63 @@ falling market, only SHORT, and unknown funding. The settings were not adjusted 
 
 ---
 
+## Phase 9 — Risk, portfolio, account and paper execution — COMPLETE
+
+### Analysis findings (step A, 2026-12-21)
+- `TradeProposal`, `RiskApproval`, `PaperOrder`, `PaperPosition`, `AccountSnapshot`,
+  `StateTransition` and the transition table exist. Nothing produces or stores them.
+- Instrument specifications are unknown (D-029). The Risk Engine must refuse without them, so the
+  phase can be built and tested with specifications that are clearly made up for tests.
+- No strategy is approved, so no real proposal can arise yet. Checks on real candles need study
+  signals, in a separate account that is marked as a study.
+- `tournament.fills` already defines pessimistic fills. The paper engine must agree with it.
+
+### Plan
+1. Contracts and configuration: market step, fill, ledger entry, day state, limits of the portfolio.
+2. `storage`: migration 0006; append-only ledger, fills and transitions; day state that cannot be
+   unlocked or reset; one transaction per step; refusal of a second process with old state.
+3. `account` (rank 10): one accounting model derived from the ledger; Brussels day; daily lock.
+4. `risk` (rank 11): tier that only goes down, sizing, portfolio limits, correlation, stress,
+   liquidation distance. The only place that calculates a size.
+5. `state` (rank 12): machine with a condition for every transition.
+6. `execution` (rank 13): market and limit entries, partial fills, targets, stops, breakeven,
+   funding, liquidation simulation, cancellation, restart.
+7. CLI, read-only API, tests, planted mistakes, comparison with `tournament.fills` on real candles,
+   documentation.
+
+### Acceptance criteria (§41)
+| # | Criterion | Result |
+|---:|---|---|
+| 1 | Position sizing | Pass: the table of RISK_SPECIFICATION.md §3, costs, rounding, contract rules, both directions; again at the fill |
+| 2 | Maximum margin | Pass: 20% per trade, two positions together, available margin after an open loss |
+| 3 | Maximum leverage | Pass: the lower of configuration and contract |
+| 4 | Daily loss lock | Pass: 299 of 2,000 does not lock and 300 does; open losses count; pending entries cancelled; positions stay managed; midnight in Brussels, winter and summer |
+| 5 | Concurrent position limit | Pass: pending entries count too |
+| 6 | Daily trade limit | Pass: counted at the fill, kept after a restart |
+| 7 | Partial exits | Pass: 40 / 30 / 30, stop moves, partly filled targets |
+| 8 | Fees and funding | Pass: every fill, both directions and signs, after partial exits, unknown rates counted |
+| 9 | Restart recovery | Pass: restart after every step gives the same database; a crash at 7 places leaves no trace |
+| 10 | Duplicate order prevention | Pass: in the engine and again in the database |
+| 11 | No real order placement | Pass: no network library or exchange client in the four packages; a complete trade with sockets disabled |
+
+### Verification
+- Two separate implementations agree: 250 random markets, and all 35 signals of Phase 8 on real
+  candles, give the same exits and the same result in R as `tournament.fills` (largest difference
+  0.000005 R, from rounding the quantity).
+- One study account over 60 days of real candles of BTC, ETH and SOL with all limits: 19 of the 35 signals
+  approved, 16 refused (12 for correlation alone, 3 because the coin was busy, 1 for the daily number and
+  correlation). With and without a restart after each bar: the same trades, orders and ledger.
+- In all 19 trades the 20% margin limit decided the size, as D-013 predicted. No loss was larger than planned.
+- 169 planted mistakes: all caught.
+- These trades say nothing about profit: made-up contract specifications, no funding rates, one falling
+  market, all SHORT, and strategies without validation.
+
+### Remaining after this phase
+- Real contract specifications (D-029): the `probe` on the owner's computer decides how.
+- The process that connects live data, committee and paper engine (orchestrator).
+
+---
+
 ## Roadmap for Phases 2–13
 
 Each phase follows the §46 workflow: analyse → plan → implement → test → verify →
@@ -671,9 +728,8 @@ each produces its contract from §5.
 round, debate round, scoring per config weights, veto, persistence. Deterministic tests
 use a recorded fake provider. Live AI calls only after a provider decision.
 
-**Phase 8 — Strategies A–D + tournament registry.** Implemented. **Phase 9 — Money**: account ledger,
-risk engine (sizing per RISK_SPECIFICATION.md), state machine, paper execution,
-persistence and restart recovery. **Phase 10 — Backtester** reusing Phase 9 code.
+**Phase 8 — Strategies A–D + tournament registry.** Implemented. **Phase 9 — Money.** Implemented.
+**Phase 10 — Backtester** reusing Phase 9 code.
 **Phase 11 — Memory, supervisor, challenger.** **Phase 12 — Dashboard and reports.**
 **Phase 13 — Certification.**
 
@@ -847,3 +903,14 @@ persistence and restart recovery. **Phase 10 — Backtester** reusing Phase 9 co
   of Phase 7 on the user's computer, and D-036.
 - **Exact next action:** decide D-029 with the user, then Phase 9 step A. When the user sends
   `data/live-check.json` and the output of `verify`, finish Phase 7 first.
+
+### Session 12 — 2026-12-21 (Phase 9)
+- **Current phase:** Phase 9 → COMPLETE. Phase 7 stays TESTED. Version 0.9.0.
+- **Completed:** Account Engine, Risk Engine, state machine, paper execution, migration 0006, CLI, two API
+  routes, tests, planted mistakes, checks on real candles, documentation.
+- **Remaining:** nothing in Phase 9. Paper trading itself waits for D-029, an approved strategy (Phase 10
+  gives the first evidence) and the orchestrator.
+- **Tests:** 1269 passed on Python 3.13 and 3.12; ruff and mypy clean.
+- **Blockers:** none for Phase 10. Open: D-029, the live check of Phase 7, D-036.
+- **Exact next action:** Phase 10 step A: backtester and validation stages on top of the paper engine.
+  When the owner sends the output of the live check or of `probe`, handle that first.

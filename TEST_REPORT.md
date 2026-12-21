@@ -1,5 +1,30 @@
 # TEST REPORT
 
+## Phase 9 — Risk, account and paper execution (0.9.0) — 2026-12-21
+
+| Check | Result |
+|---|---|
+| `pytest` on Python 3.13 and 3.12 | 1269 passed on each (232 new) |
+| ruff, ruff format, mypy --strict | clean |
+| 169 planted mistakes in risk, account, state, execution, storage | all caught. The first round missed 24, mostly in the last check before a fill; that led to 27 more tests |
+
+The results per acceptance criterion (§41) are in IMPLEMENTATION_PLAN.md, Phase 9. After every step in
+every test the stored state is compared with the memory, the ledger with the wallet, and the fills with the
+orders and positions.
+
+Outside the test suite, on 60 days of real Bybit candles with **made-up contract specifications**:
+- 35 signals, each in its own account: the same exits as the signal replay; largest difference 0.000005 R.
+- One account with all limits: 19 trades, 16 refusals. A restart after every bar with activity gives the
+  same database.
+
+Found and fixed:
+- An old BTC assessment was accepted; only event risk was checked for age.
+- A query style that Python 3.14 will refuse.
+- Two checks that could never matter were removed instead of kept untested.
+
+Not verified: real contract specifications, live market data as input, real funding rates, a decision of
+a real AI committee, and any profitability.
+
 ## Phase 8 — Strategies and tournament (0.8.0) — 2026-12-21
 
 | Check | Result |

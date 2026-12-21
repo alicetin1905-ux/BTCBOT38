@@ -1,5 +1,21 @@
 # CHANGELOG
 
+## [0.9.0] — 2026-12-21 — Phase 9: risk, portfolio, account and paper execution
+### Added
+- `risk`: position size, 20 recorded checks, tiers that only go down, correlation, open risk, stress
+  test and liquidation distance. The size is calculated again at the fill.
+- `account`: one accounting model from an append-only ledger, the Brussels trading day and the daily
+  loss lock.
+- `state`: a condition for every step of a trade, with an audit record.
+- `execution`: simulated market and limit entries, partial fills, three targets, stops, breakeven, fees,
+  slippage, funding, simulated liquidation, and recovery after a restart or crash.
+- `python -m btcbot.execution open|status|history`; `GET /api/v1/account` and `/api/v1/positions`.
+- Migration 0006 (eleven tables), contracts in `contracts/paper.py`, config `[portfolio]` and `[paper]`.
+### Changed
+- `TradeProposal` needs `setup_id`; `RiskApproval` carries its hard limits; `PaperOrder` has a purpose;
+  `AccountSnapshot` checks wallet = start + realised PnL − fees − funding.
+
+
 ## [0.8.0] — 2026-12-21 — Phase 8: strategies and tournament
 ### Added
 - `strategies`: common interface, one context per moment, and four strategies: breakout with

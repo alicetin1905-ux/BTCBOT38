@@ -184,14 +184,24 @@ Windows use the arrival time. "Median" is over the kept book history (300 s, sam
 |---|---|---|
 | StrategySignal | strategy id/version, snapshot_id, action, regime, setup_id, entry, stop, take_profits, invalidation, risk, without, evidence | NO_TRADE has no levels; LONG/SHORT need levels, invalidation, setup, regime, risk and a valid bracket. `without` names switched-off checks |
 | SignalRisk | stop distance (price, %, ATR), round-trip cost (bps, R), reward_to_risk, room_r | stop distance = distance between entry and stop. No size and no money |
-| TradeProposal | direction (LONG/SHORT), order_type, entry, stop, tp1–3, committee/BTC/event scores, microstructure_state, evidence | valid bracket; computed `risk_per_unit` (1R) and `stop_distance_pct` |
-| RiskApproval | approved, risk_tier, risk_pct_applied, quantity, notional, leverage, required_margin, risk_amount, est_fees, est_slippage, checks, rejection_reasons, config_fingerprint | approve ⇒ all checks pass, qty > 0, margin = notional/leverage, tier ≠ CRITICAL; reject ⇒ reasons given, qty 0 |
-| PaperOrder | execution_mode="paper", side, order_type, quantity, limit_price, reduce_only, status, filled_qty, avg_fill_price, fees | limit_price iff LIMIT; filled ≤ qty; FILLED ⇒ fully filled |
-| PaperPosition | execution_mode="paper", direction, state, entry, initial/current stop, tp1–3, initial/open qty, leverage, margin, realised_pnl, fees, funding | **stop never widened**; **open ≤ initial qty**; CLOSED ⇔ closed_at and qty 0 |
-| AccountSnapshot | execution_mode="paper", wallet_balance, unrealised_pnl, used/available margin, totals, start_of_day_equity, trading_day, trades_today, open_positions, daily_loss_locked | computed `equity` = wallet + unrealised; computed `daily_pnl` |
+| TradeProposal | setup_id, without, direction (LONG/SHORT), order_type, entry, stop, tp1–3, committee/BTC/event scores, microstructure_state, evidence | valid bracket; computed `risk_per_unit` (1R) and `stop_distance_pct` |
+| RiskApproval | approved, risk_tier, risk_pct_applied, quantity, notional, leverage, required_margin, risk_amount, risk_budget, max_margin, max_notional, limited_by, waived, est_fees, est_slippage, checks, rejection_reasons, config_fingerprint | approve ⇒ all checks pass, qty > 0, nothing above its own limits, margin = notional/leverage, tier ≠ CRITICAL; reject ⇒ reasons given, qty 0 |
+| PaperOrder | execution_mode="paper", side, order_type, quantity, limit_price, reduce_only, purpose, status, expires_at, reason, filled_qty, avg_fill_price, fees | limit_price iff LIMIT; reduce_only iff not an entry; filled ≤ qty; FILLED ⇒ fully filled |
+| PaperPosition | execution_mode="paper", direction, state, entry, initial/current stop, tp1–3, initial/open qty, leverage, margin, realised_pnl, fees, funding, slippage, risk_at_entry, missing_funding, data_gaps | **stop never widened**; **open ≤ initial qty**; CLOSED ⇔ closed_at and qty 0 |
+| AccountSnapshot | execution_mode="paper", wallet_balance, unrealised_pnl, used/available margin, totals, start_of_day_equity, trading_day, trades_today, open_positions, daily_loss_locked | wallet = start + realised − fees − funding; computed `equity` = wallet + unrealised; computed `daily_pnl` |
 | StateTransition | entity_id, from_state, to_state, at, reason, actor | must be in `ALLOWED_TRANSITIONS` |
 
-### Trade state machine (implemented as a table)
+### Paper execution (`contracts/paper.py`, Phase 9)
+| Contract | Key fields | Invariants |
+|---|---|---|
+| MarketStep | symbol, start, end, open, high, low, close, volume, slippage_bps | ends after it starts; high and low bound the rest. A closed bar or a few seconds of trades |
+| Fill | order, position, purpose, reference_price, price, quantity, fee, maker, slippage | — |
+| LedgerEntry | entry_id (unique), trading_day, kind (START, PNL, FEE, FUNDING), amount | a fee is never received; every movement after the start belongs to a position |
+| DailyRiskState | trading_day (Brussels), start_of_day_equity, trades, locked_at, lock_reason | the database refuses to unlock, lower or delete it |
+| PortfolioRisk | long, short and net notional, used margin, open risk, loss budget left, largest share, stress up and down, correlations | unknown beta gives no stress figure |
+| AccountKind | PAPER, STUDY | fixed per database |
+
+### Trade state machine (table in `contracts/trading.py`, conditions in `state/machine.py`)
 ```
 SCANNING → SETUP_DETECTED → ANALYZING → [AWAITING_PULLBACK →] AWAITING_CONFIRMATION
         → RISK_APPROVAL → ENTRY_PENDING → OPEN → PARTIAL_TP1 → PARTIAL_TP2 → CLOSED
@@ -270,6 +280,21 @@ epoch milliseconds. The full design for later phases is in ARCHITECTURE.md §10.
 | `strategy_status` | seq (autoincrement) | strategy_id, version, status, at_ms, by_whom, reason. The newest row counts |
 | `tournament_runs` | run_id | created_at_ms, payload (TournamentRun JSON) |
 | `tournament_trades` | run_id, strategy_id, seq | payload (SignalTrade JSON) |
+
+**Created (migration 0006, Phase 9):** triggers refuse to change or remove proposals, approvals,
+transitions, fills and ledger entries.
+| Table | Primary key | Columns |
+|---|---|---|
+| `paper_account` | id (always 1) | kind, created_at_ms, version (rises with every change), last_equity, last_at_ms |
+| `trade_proposals` | proposal_id | strategy_id, setup_id, symbol, created_at_ms, payload (TradeProposal JSON) |
+| `risk_approvals` | proposal_id | approved, decided_at_ms, payload: RiskApproval plus tier reasons, account, exposure and instrument |
+| `trade_states` | entity_id | state, symbol, strategy_id, setup_id, entered, changed_ms. Unique: one entry per setup, one live trade per coin |
+| `state_transitions` | seq (autoincrement) | entity_id, from_state, to_state, at_ms, actor, reason |
+| `paper_orders`, `paper_positions` | order_id; position_id | status or state, payload (JSON) |
+| `paper_fills` | seq; unique fill_id | position_id, at_ms, payload (Fill JSON) |
+| `account_ledger` | seq; unique entry_id | at_ms, trading_day, kind, amount, position_id |
+| `daily_risk_state` | trading_day | start_of_day_equity, trades, locked_at_ms, lock_reason |
+| `paper_marks` | symbol | price, at_ms: the last known price, to value positions after a restart |
 
 Order books, public trades and liquidations are not stored in the database. They are recorded
 on request to gzip files (below, D-045).

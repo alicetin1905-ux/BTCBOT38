@@ -288,6 +288,38 @@ class CostConfig(Contract):
     base_slippage_bps: Decimal = Field(ge=0)
 
 
+class PortfolioConfig(Contract):
+    """Extra limits next to [risk]. They can only make a trade smaller or refuse it."""
+
+    max_correlation: Decimal = Field(gt=0, lt=1)
+    correlation_hours: int = Field(ge=48)
+    min_correlation_samples: int = Field(ge=30)
+    stress_btc_move_pct: Decimal = Field(gt=0, lt=100)
+    elevated_loss_share: Decimal = Field(gt=0, lt=1)
+    severe_loss_share: Decimal = Field(gt=0, lt=1)
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        if self.elevated_loss_share >= self.severe_loss_share:
+            raise ValueError("elevated_loss_share must be below severe_loss_share")
+        if self.min_correlation_samples > self.correlation_hours:
+            raise ValueError("min_correlation_samples does not fit in correlation_hours")
+        return self
+
+
+class PaperConfig(Contract):
+    """Assumptions of the simulated execution."""
+
+    max_proposal_age_seconds: int = Field(gt=0)
+    market_entry_timeout_seconds: int = Field(gt=0)
+    limit_entry_timeout_minutes: int = Field(gt=0)
+    max_participation: Decimal = Field(gt=0, le=1)
+    funding_reserve_pct: Decimal = Field(ge=0, lt=1)
+    maintenance_margin_pct: Decimal = Field(gt=0, lt=100)
+    max_stop_to_liquidation: Decimal = Field(gt=0, lt=1)
+    max_instrument_age_days: int = Field(gt=0)
+
+
 class BacktestConfig(Contract):
     min_history_days: int = Field(ge=365)
     training_days: int = Field(gt=0)
@@ -618,6 +650,8 @@ class AppConfig(Contract):
     timeframes: TimeframeConfig
     events: EventConfig
     costs: CostConfig
+    portfolio: PortfolioConfig
+    paper: PaperConfig
     backtest: BacktestConfig
     data: DataConfig
     quant: QuantConfig
@@ -627,3 +661,9 @@ class AppConfig(Contract):
     strategies: StrategiesConfig
     tournament: TournamentConfig
     reporting: ReportingConfig
+
+    @model_validator(mode="after")
+    def _liquidation(self) -> Self:
+        if self.paper.maintenance_margin_pct * self.risk.max_leverage >= 100:
+            raise ValueError("the maintenance margin leaves no room at the maximum leverage")
+        return self

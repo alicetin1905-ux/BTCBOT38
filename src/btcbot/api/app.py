@@ -1,12 +1,13 @@
 """FastAPI application factory.
 
-Read-only: health, configuration and the strategy tournament. Dashboard data
+Read-only: health, configuration, the strategy tournament and the simulated account. Dashboard data
 endpoints are added by later phases; none are stubbed with fake values.
 """
 
 from __future__ import annotations
 
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -16,9 +17,20 @@ import btcbot
 from btcbot.config import LoadedConfig, load_config
 from btcbot.config.models import AppConfig
 from btcbot.core.time import utc_now
+from btcbot.execution import report
 from btcbot.storage.strategy_repo import StrategyRepository
 from btcbot.strategies.catalog import STRATEGIES
 from btcbot.tournament.governance import Registry
+
+
+def _read_only(db: Path) -> sqlite3.Connection:
+    """Without a database file: an empty one in memory, so every answer is "nothing yet"."""
+    if db.is_file():
+        conn = sqlite3.connect(f"{db.resolve().as_uri()}?mode=ro", uri=True)
+    else:
+        conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    return conn
 
 
 def _tournament(cfg: AppConfig, db: Path) -> dict[str, Any]:
@@ -41,8 +53,7 @@ def _tournament(cfg: AppConfig, db: Path) -> dict[str, Any]:
     }
     if not db.is_file():
         return out
-    conn = sqlite3.connect(f"{db.resolve().as_uri()}?mode=ro", uri=True)
-    conn.row_factory = sqlite3.Row
+    conn = _read_only(db)
     try:
         repo = StrategyRepository(conn)
         registry = Registry(repo)
@@ -65,6 +76,7 @@ def _tournament(cfg: AppConfig, db: Path) -> dict[str, Any]:
 def create_app(loaded: LoadedConfig | None = None, db: Path | None = None) -> FastAPI:
     # Fail fast: an invalid configuration prevents the app from starting.
     cfg = loaded or load_config()
+    path = db or Path(cfg.config.data.db_path)
     app = FastAPI(
         title="BTCBOT38 Trading Intelligence API",
         version=btcbot.__version__,
@@ -99,6 +111,16 @@ def create_app(loaded: LoadedConfig | None = None, db: Path | None = None) -> Fa
 
     @app.get("/api/v1/tournament")
     def tournament() -> dict[str, Any]:
-        return _tournament(cfg.config, db or Path(cfg.config.data.db_path))
+        return _tournament(cfg.config, path)
+
+    @app.get("/api/v1/account")
+    def account() -> dict[str, Any]:
+        with closing(_read_only(path)) as conn:
+            return report.account(conn, cfg.config)
+
+    @app.get("/api/v1/positions")
+    def positions() -> dict[str, Any]:
+        with closing(_read_only(path)) as conn:
+            return report.positions(conn)
 
     return app
