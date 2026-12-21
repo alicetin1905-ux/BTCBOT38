@@ -11,9 +11,10 @@ and reports transparently.
 
 ## Current status
 **Phase 1 of 13 is complete** (architecture, typed contracts, central config, minimal API,
-guard tests). **Phase 2 (market data) is implemented and verified live except for the REST
-paths**, which are geo-blocked in the development environment and still need a live check on
-a host where Bybit REST works. No analysis, strategy or trading functionality exists yet.
+guard tests). **Phase 2 of 13 (market data) is complete**: the system runs on Bybit's
+public WebSocket and trade archives. REST code exists but is not used, because Bybit REST is
+geo-blocked from the development environment. No analysis, strategy or trading functionality
+exists yet.
 See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for authoritative progress.
 
 ## Quick start

@@ -1,6 +1,7 @@
 # CHANGELOG
 
 ## [0.2.0] — 2026-12-21 — Phase 2: market data engine
+Operating mode: archive + public WS (D-028); REST paths tested, not live-verified.
 ### Added
 - `storage`: SQLite (WAL) connection, forward-only migration runner, migration 0001
   (candles, instruments, funding, open interest, long/short ratio, data-quality events),

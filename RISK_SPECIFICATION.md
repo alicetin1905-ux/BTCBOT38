@@ -62,7 +62,8 @@ In short: **effective risk % ≈ min(5%, stop distance %)** under the current co
 Intraday breakout stops are typically 0.5–2%, so typical risk per trade will be about
 0.5–2% of equity, not 5%.
 
-This is reported, **not changed**. The Risk Engine will respect both limits, as the spec
+This is reported, **not changed**. The user confirmed on 2026-12-21 that this behaviour is
+intended (DECISION_LOG D-013). The Risk Engine will respect both limits, as the spec
 requires ("the actual permitted position must satisfy risk budget AND maximum margin").
 `GET /api/v1/config` exposes the threshold as `derived.min_stop_pct_for_full_risk`.
 

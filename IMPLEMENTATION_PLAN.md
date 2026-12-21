@@ -10,7 +10,7 @@ earlier claims.
 | # | Phase | Status | Notes |
 |---:|---|---|---|
 | 1 | Repository audit and system architecture | **COMPLETE** | 2026-12-21. See below |
-| 2 | Market data engine | **VERIFIED except REST paths (BLOCKED here)**; not COMPLETE | All 7 criteria pass by their stated method. REST code needs a live run on a REST-capable host (see Phase 2 status) |
+| 2 | Market data engine | **COMPLETE** | 2026-12-21. All 7 criteria pass. User accepted archive + WS operation without live REST (D-028) |
 | 3 | Quant analysis and market structure | NOT_STARTED | |
 | 4 | BTC market influence engine | NOT_STARTED | Needs a BTC dominance source decision |
 | 5 | Microstructure and liquidity intelligence | NOT_STARTED | |
@@ -144,10 +144,11 @@ REST-only deliverables, implemented and **TESTED against Bybit's official exampl
 verification BLOCKED here**: instrument discovery and metadata change detection, REST kline
 backfill, funding / OI / long-short history, REST gap recovery, server-time skew in `probe`.
 
-**Phase 2 is therefore not COMPLETE.** It becomes COMPLETE after the REST commands
-(`probe`, `discover`, `backfill-rest`) run successfully on a host where Bybit REST is
-reachable, or if the user decides the system will run archive + WS only (then the
-REST-only deliverables are documented as unavailable).
+**Decision (2026-12-21, D-028):** the user accepted archive + WS operation. Phase 2 is
+therefore **COMPLETE**. The REST-only deliverables above stay in the code, tested against
+documented formats. They are **unavailable** in operation unless the system runs where
+Bybit REST is reachable, and must be verified live there before being relied on. Instrument
+specifications, needed by the Phase 9 Risk Engine, are an open dependency (D-029).
 
 Verification found and fixed eight defects before commit (TEST_REPORT.md "Defects found"),
 the most important being the archive candle convention (D-019).
@@ -186,14 +187,15 @@ persistence and restart recovery. **Phase 10 — Backtester** reusing Phase 9 co
 
 | Risk / dependency | Impact | Mitigation / decision needed |
 |---|---|---|
-| Bybit REST geo-blocked from this cloud env | Phase 2 cannot be COMPLETE here: instrument metadata, funding/OI history and REST recovery are not live-verified | Run `probe`/`discover`/`backfill-rest` on a host where REST works, or accept archive + WS only. **Decision needed from user** |
+| Bybit REST geo-blocked from this cloud env | Instrument metadata, funding/OI/long-short history and REST gap recovery unavailable | **Decided (D-028):** run on archive + WS. Re-check with `probe` on any new host |
+| Instrument specifications (qty step, tick size, limits) are REST-only | The Phase 9 Risk Engine cannot size orders without them | **Decision needed before Phase 9 (D-029)**; never guessed |
 | Archive bandwidth | ≈ 30 GB and ≈ 1.5 h per BTCUSDT year | Backfill on the deployment host; size the history before Phase 10 |
 | Funding/OI history REST-only | Backtests may lack funding costs | Mark as a data limitation; never estimate |
 | Historical order books only from 2023-01-18 and are large | Microstructure backtests limited | Ablation compares with/without; report coverage |
 | BTC dominance source | Phase 4 | Choose a reliable public source (decision later) |
 | News sources and terms of use | Phase 6 | Official calendars/RSS; respect terms |
 | AI provider and cost | Phase 7 | Decision + credential needed before Phase 7 |
-| Margin cap vs risk % interaction | Actual risk is usually well below 5% | Documented in RISK_SPECIFICATION.md §3; no change made |
+| Margin cap vs risk % interaction | Actual risk is usually well below 5% | Documented in RISK_SPECIFICATION.md §3; **user confirmed intended** (D-013) |
 
 ## Session log
 
@@ -225,3 +227,14 @@ persistence and restart recovery. **Phase 10 — Backtester** reusing Phase 9 co
   archive bars for the same hours (they should match exactly per D-019) and record the
   results in TEST_REPORT.md. Then mark Phase 2 COMPLETE and start Phase 3 step A. If the
   user accepts archive + WS only, record that decision and start Phase 3 step A.
+
+### Session 2 (continued) — user decisions
+- **User decisions (2026-12-21):** (1) accept archive + WS operation without live REST
+  verification (D-028); (2) the margin-cap effect is intended (D-013).
+- **Current phase:** Phase 2 → **COMPLETE**. Phase 3 → NOT_STARTED.
+- **Open dependency:** instrument specifications for Phase 9 (D-029).
+- **Exact next action:** when the user says to start Phase 3, do step A (analyse). Re-read
+  the docs, re-verify the repository (215 tests), then write the "Phase 3 — plan" section
+  of this file: indicators and warm-up periods, swing confirmation, BOS/CHoCH, liquidity
+  zones, regime classifier, the truncation lookahead test, files, interfaces and acceptance
+  criteria. Inputs are stored candles (`MarketRepository.get_candles`) from archive and WS.

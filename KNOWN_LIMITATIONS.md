@@ -19,8 +19,9 @@ Current as of Phase 2 (2026-12-21). Only implemented behaviour is described as w
   unavailable and will not be estimated.
 - Historical order books exist only from 2023-01-18 (BTCUSDT archive). Earlier periods
   have no microstructure data.
-- Because REST is blocked here, these Phase 2 functions are **implemented and tested against
-  Bybit's documented formats but not verified live**: instrument discovery and metadata
+- **Operating decision (D-028): the system runs on archive + public WS data.** These REST
+  functions are **implemented and tested against Bybit's documented formats but not
+  verified live**, and are unavailable in operation unless REST is reachable: instrument discovery and metadata
   change detection, REST klines, funding / open-interest / long-short history, and REST gap
   recovery.
 - Archive candles match Bybit's klines exactly on the days and symbols checked (D-019). Not
@@ -51,10 +52,15 @@ Current as of Phase 2 (2026-12-21). Only implemented behaviour is described as w
   (RISK_SPECIFICATION.md §8).
 - Committee scores and confidence are **not probabilities** until calibrated (Phase 11).
 
+- Instrument specifications (tick size, qty step, min/max qty, max leverage) are REST-only
+  and therefore unavailable. The Phase 9 Risk Engine needs them; how to source them is an
+  open decision (D-029). They will never be guessed.
+
 ## Risk configuration interaction
 - With 20% max margin and 5x max leverage, position size is capped at 100% of equity.
   Actual risk per trade equals the stop distance % whenever the stop is tighter than 5%.
   Typical risk will therefore be well below the 5% ceiling (RISK_SPECIFICATION.md §3).
+  The user confirmed this is intended (D-013).
 
 ## Operational
 - API has no authentication. It binds to 127.0.0.1 by default. Do not expose it publicly.
