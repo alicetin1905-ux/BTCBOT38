@@ -23,6 +23,18 @@ earlier claims.
 | 12 | Dashboard, reporting, operations | NOT_STARTED | |
 | 13 | Integration and certification | NOT_STARTED | |
 
+## Saved for later: actions on the owner's computer
+
+Postponed by the owner on 2026-12-21. Both run in the same folder, possible from 2026-12-22.
+
+| # | Action | Needed for | What to share |
+|---:|---|---|---|
+| 1 | The first live check of the committee: OPERATIONS.md, "First live check" | Phase 7 → COMPLETE | `data/live-check.json` and the output of `verify` |
+| 2 | `uv run python -m btcbot.data probe`: is Bybit's public REST reachable there? Reads public data only, no account or key | Instrument specifications (D-029), so that Phase 9 can size orders | The output |
+
+If Bybit refuses there too, that is respected and D-029 needs another decision. Until the
+specifications are known they are not guessed.
+
 Phase order deviation (documented): the **Trade Supervisor** is placed in Phase 11 as the
 spec says. Until Phase 11 exists, the pipeline runs without a supervisor step, so the Risk
 Engine is the last gate. That is safe because the supervisor can only *reduce* risk.
