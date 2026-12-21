@@ -15,8 +15,9 @@ Secondary labels:
 * TREND_EXHAUSTION: a still-valid exhaustion event detected within the last
   ``exhaustion_window`` bars.
 
-Not yet available: BTC influence (Phase 4) and EVENT_DRIVEN (Phase 6, the
-event engine). Insufficient warm-up gives no regime at all (fail-closed).
+Not an input: BTC influence (Phase 4). EVENT_DRIVEN is added by the event
+engine (``events.risk.with_event_label``), which this layer may not import.
+Insufficient warm-up gives no regime at all (fail-closed).
 """
 
 from __future__ import annotations

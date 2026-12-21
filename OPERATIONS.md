@@ -127,3 +127,20 @@ Notes:
   rule (D-041).
 - `best_price_vs_ticker_stream` normally shows some `differs`: the two streams are not
   stamped alike.
+
+## Event CLI (Phase 6)
+`python -m btcbot.events --db PATH <command>`. Public sources only; prints JSON.
+
+| Command | What it does |
+|---|---|
+| `poll` | Reads every enabled source that is due, once. Exit code 1 if one failed |
+| `sources` | Health of the enabled sources |
+| `agenda [--from YYYY-MM-DD] [--days 7]` | Scheduled events per Brussels calendar day |
+| `assess [--symbol BTCUSDT] [--at ISO-8601]` | Event risk, restriction, next block and unknowns |
+
+Notes:
+- `enabled_sources` is empty until the sources are chosen (D-048). `assess` then reports the risk
+  as unknown and `entries_allowed: false`.
+- A source that refuses (401 / 403 / 451) is left alone for a day; 429 waits as long as asked.
+  Both survive a restart. Do not work around a refusal.
+- An unreadable entry makes a whole calendar count as failed, on purpose.

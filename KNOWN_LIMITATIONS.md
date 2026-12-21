@@ -46,7 +46,8 @@ Current as of Phase 2 (2026-12-21). Only implemented behaviour is described as w
 ## Analysis (Phase 3)
 - All `[quant]` / `[regime]` parameters are unvalidated starting values (D-033). Nothing in
   Phase 3 says whether any structure has predictive value. That is tested in Phases 8–10.
-- The regime has no BTC-influence input (Phase 4) and no EVENT_DRIVEN label (Phase 6).
+- The regime has no BTC-influence input (Phase 4). EVENT_DRIVEN is added by the
+  event engine (Phase 6), not by the classifier.
 - After a data gap, warm-up restarts. With the defaults, EMA 200 needs 200 bars and the
   regime 113 bars before values reappear (D-031).
 - Batch only: each call re-analyses the whole series (60 days of 5M ≈ 2.5 s). An
@@ -93,6 +94,26 @@ Current as of Phase 2 (2026-12-21). Only implemented behaviour is described as w
   current candle history is available here (REST is blocked). The full chain needs a longer
   live run.
 - Nothing consumes the results yet (strategies: Phase 8; Risk Engine: Phase 9).
+
+## Events (Phase 6, engine only)
+- **No source is connected** (D-048). Every assessment therefore says "unknown" and blocks new
+  entries. That is deliberate.
+- Nothing obeys the restrictions yet (Risk Engine: Phase 9), and nothing supplies the market
+  conditions or calls the release check yet (orchestrator). Until then a critical event would
+  stay blocked.
+- Classification is keyword-based and **English only**. It misses unusual wording and does not
+  understand irony or context.
+- Two outlets that use the same hidden source without saying so count as two origins.
+- Titles that describe one event in very different words become two stories. That can miss a
+  confirmation, but it cannot create one.
+- A calendar entry that silently disappears keeps blocking; only an explicit cancellation or
+  a new time changes it.
+- Free sources for token unlocks were not found.
+- Bybit's own announcements are geo-blocked here. A Bybit outage is seen through the
+  market data connection (Phase 2), not through news.
+- Strategy performance around events cannot be measured before strategies exist; every
+  reaction lists it as unavailable.
+- All `[events]` values except the 30 / 15-minute windows are unvalidated (D-033).
 
 ## Modelling assumptions (flagged)
 - Fee defaults (taker 0.055%, maker 0.020%) are assumptions to verify (D-011).

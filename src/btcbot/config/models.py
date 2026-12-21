@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import Field, field_validator, model_validator
 
 from btcbot.contracts.common import Contract, PositiveDecimal, Symbol, Timeframe
+from btcbot.contracts.events import MacroKind
 
 
 class ExecutionConfig(Contract):
@@ -168,8 +169,56 @@ class TimeframeConfig(Contract):
 
 
 class EventConfig(Contract):
+    enabled_sources: tuple[str, ...]
+    major_macro: tuple[MacroKind, ...] = Field(min_length=1)
     pre_event_block_minutes: int = Field(ge=0)
     post_event_block_minutes: int = Field(ge=0)
+    approach_minutes: Annotated[int, Field(ge=1, le=7 * 1440)]
+    aftermath_minutes: Annotated[int, Field(ge=1, le=7 * 1440)]
+    block_when_calendar_unknown: bool
+    unknown_risk_score: Annotated[Decimal, Field(gt=0, le=100)]
+    news_relevance_hours: Annotated[int, Field(ge=1, le=30 * 24)]
+    story_window_hours: Annotated[int, Field(ge=1, le=30 * 24)]
+    story_similarity: Decimal = Field(gt=0, le=1)
+    repeat_similarity: Decimal = Field(gt=0, le=1)
+    min_independent_origins: Annotated[int, Field(ge=2, le=10)]
+    impact_low: Annotated[Decimal, Field(ge=0, le=100)]
+    impact_medium: Annotated[Decimal, Field(ge=0, le=100)]
+    impact_high: Annotated[Decimal, Field(ge=0, le=100)]
+    impact_critical: Annotated[Decimal, Field(ge=0, le=100)]
+    factor_unverified: Decimal = Field(gt=0, le=1)
+    factor_speculation: Decimal = Field(gt=0, le=1)
+    factor_btc_event_on_altcoin: Decimal = Field(gt=0, le=1)
+    social_score_cap: Annotated[Decimal, Field(ge=0, le=100)]
+    caution_at: Annotated[Decimal, Field(gt=0, le=100)]
+    critical_min_hold_minutes: Annotated[int, Field(ge=0, le=7 * 1440)]
+    stable_window_minutes: Annotated[int, Field(ge=1, le=1440)]
+    stable_max_sample_gap_seconds: Annotated[int, Field(ge=1, le=3600)]
+    stable_max_volatility_ratio: Decimal = Field(ge=1, le=100)
+    stable_max_spread_ratio: Decimal = Field(ge=1, le=100)
+    stable_min_depth_ratio: Decimal = Field(gt=0, le=1)
+    reaction_bars: Annotated[int, Field(ge=2, le=2000)]
+    reaction_baseline_bars: Annotated[int, Field(ge=10, le=10_000)]
+    reaction_min_samples: Annotated[int, Field(ge=2, le=1000)]
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        impacts = (self.impact_low, self.impact_medium, self.impact_high, self.impact_critical)
+        if any(a >= b for a, b in itertools.pairwise(impacts)):
+            raise ValueError("impact scores must rise from low to critical")
+        if self.factor_speculation > self.factor_unverified:
+            raise ValueError("speculation cannot weigh more than an unverified report")
+        if self.repeat_similarity < self.story_similarity:
+            raise ValueError("repeat_similarity must be at least story_similarity")
+        if self.approach_minutes < self.pre_event_block_minutes:
+            raise ValueError("approach_minutes must cover the block before an event")
+        if self.aftermath_minutes < self.post_event_block_minutes:
+            raise ValueError("aftermath_minutes must cover the block after an event")
+        if self.stable_max_sample_gap_seconds > self.stable_window_minutes * 60:
+            raise ValueError("the stability window must hold more than one sample")
+        if len(set(self.enabled_sources)) != len(self.enabled_sources):
+            raise ValueError("duplicate event source")
+        return self
 
 
 class CostConfig(Contract):

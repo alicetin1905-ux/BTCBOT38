@@ -49,6 +49,17 @@ API_ERROR, ACCESS_BLOCKED (HTTP 403), MAINTENANCE, METADATA_CHANGED, CLOCK_SKEW.
 |---|---|---|
 | NewsEvent | event_id, dedup_key, original_report_id, source_name/url/tier, category, published_at, event_at, retrieved_at, affected_assets, verification_status, corroborating_event_ids, reliability, expected_impact | **No direction field.** Social-media tier cannot be CONFIRMED without corroboration. A repeat cannot corroborate its own original |
 
+| EventReport | source_id, item_id, revision, owner, source_tier, source_url, title, summary, attributed_to, category, macro_kind, published_at, retrieved_at, event_at, event_end_at, cancelled, affected_assets, affected_venues, speculative, expected_impact, incident_state | One publication as retrieved. published_at at most 5 min after retrieved_at. event_end_at needs event_at. Scheduled macro needs a time and a kind |
+| NewsEvent (added) | macro_kind, event_end_at, incident_state, affected_venues, report_keys, independent_origins | The story as known at one moment |
+| SourceFetch / SourceHealth | at, ok, items, rejected, coverage_until, retry_at / state (OK, STALE, FAILING, NEVER_FETCHED) | Health is derived from the fetch log |
+| MarketConditions | volatility_ratio, spread_ratio, depth_ratio | Relative to normal (1.0). None = not measured, never "calm" |
+| EventRiskAssessment | symbol, as_of, score 0–100, restriction, data_restricted, execution_restricted, contributions, next_block_at, unavailable, reasons; `entries_allowed` | Never weaker than a contribution. Unknown inputs are never NONE. A venue outage is always NO_TRADE |
+| EventRelease | event_id, released_at, reason | — |
+| EventReaction | event_at, known_at, return_pct, max_move_pct, volatility_ratio, expected_volatility_ratio, expected_from_samples, spread_ratio, depth_ratio, unavailable | known_at after event_at. The past return is a measurement, not a forecast |
+
+`affected_assets` holds universe symbols, or `MARKET` for the whole market. Percentages in
+`EventReaction` are in percent; ratios are after / before.
+
 Source tiers: 1 government · 2 central bank/regulator · 3 official exchange ·
 4 official project · 5 established financial news · 6 crypto news · 9 social media.
 
@@ -197,6 +208,14 @@ epoch milliseconds. The full design for later phases is in ARCHITECTURE.md §10.
 | `open_interest` | symbol, interval, ts_ms | open_interest, source, ingest_ts_ms |
 | `long_short_ratio` | symbol, period, ts_ms | buy_ratio, sell_ratio, source, ingest_ts_ms |
 | `data_quality_events` | id (autoincrement) | kind, severity, detected_at_ms (indexed), symbol, timeframe, stream, window_start_ms, window_end_ms, details |
+
+**Created (migration 0002, Phase 6):**
+| Table | Primary key | Columns |
+|---|---|---|
+| `event_reports` | source_id, item_id, revision | retrieved_at_ms (indexed), content_hash, payload (EventReport JSON). An edit adds a revision; a changed publication time alone does not |
+| `event_fetches` | id (autoincrement) | source_id, at_ms, ok, items, rejected, coverage_until_ms, retry_at_ms, detail |
+| `event_releases` | event_id, released_at_ms | reason |
+| `event_reactions` | event_id, symbol | known_at_ms, payload (EventReaction JSON) |
 
 Order books, public trades and liquidations are not stored in the database. They are recorded
 on request to gzip files (below, D-045).

@@ -12,7 +12,7 @@ performance claim of any kind is made.
 | Own recordings | `btcbot.microstructure live --record` | from when recording starts | Replayed through the live code. Unrecorded moments are `DATA_UNAVAILABLE`; a backtest must report how many of its decisions had no microstructure data |
 | Funding history | REST only | unavailable from the cloud dev env | If missing, the run is labelled "funding not modelled"; never estimated |
 | Open interest | REST only | as above | as above |
-| News/events | Phase 6 store | from when collection starts, plus official calendars | No historical news is invented |
+| News/events | Phase 6 store | from when collection starts, plus official calendars | No historical news is invented. Assessments use `retrieved_at`, so a calendar loaded today was not "known" last year; Phase 10 must decide how to treat official schedules that were published in advance. Periods without event data are reported as such |
 
 Minimum 365 days, 2–3 years preferred (`backtest.min_history_days` ≥ 365 is enforced in
 config).

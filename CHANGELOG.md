@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## [Unreleased] — Phase 6a: event engine (no source connected)
+### Added
+- `events`: normalisation, asset and venue mapping, rule-based classification, story
+  deduplication with independent origins, Event Risk Score and restrictions, release of
+  critical events, market reactions, RSS / Atom / iCalendar readers, polite polling service.
+- `python -m btcbot.events poll|sources|agenda|assess`.
+- `storage.event_repo` and migration 0002 (four `event_*` tables).
+- Contracts `EventReport`, `EventRiskAssessment`, `EventReaction`, `EventRelease`,
+  `SourceFetch`, `SourceHealth`, `MarketConditions`; config `[events]` extended.
+- `core.time.from_local`: wall-clock to UTC, rejecting impossible times.
+- 134 tests (566 total).
+### Changed
+- `NewsEvent` rejects a publication time after retrieval, and has more fields.
+- The planned table `news_events` is replaced by `event_reports` (D-049).
+
 ## [0.5.0] — 2026-12-21 — Phase 5: microstructure and liquidity intelligence
 ### Added
 - `microstructure.book`: local order book from snapshot + deltas with integrity checks.

@@ -62,3 +62,21 @@ def local_day_bounds(value: datetime, tz_name: str) -> tuple[datetime, datetime]
     start_local = datetime.combine(day, time(0, 0), tzinfo=tz)
     end_local = datetime.combine(day + timedelta(days=1), time(0, 0), tzinfo=tz)
     return start_local.astimezone(UTC), end_local.astimezone(UTC)
+
+
+class InvalidLocalTimeError(ValueError):
+    """A wall-clock time that does not exist, or occurs twice, in its timezone."""
+
+
+def from_local(day: date, at: time, tz_name: str) -> datetime:
+    """UTC instant of wall-clock ``at`` on ``day`` in ``tz_name``.
+
+    Times skipped or repeated by a DST change are rejected instead of guessed.
+    """
+    if at.tzinfo is not None:
+        raise ValueError("wall-clock time must be naive; the zone is given separately")
+    tz = ZoneInfo(tz_name)
+    first = datetime.combine(day, at, tzinfo=tz)
+    if first.utcoffset() != first.replace(fold=1).utcoffset():
+        raise InvalidLocalTimeError(f"{day} {at} is skipped or repeated in {tz_name}")
+    return first.astimezone(UTC)

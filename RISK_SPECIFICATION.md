@@ -132,3 +132,22 @@ their tiered maintenance-margin tables and mark-price mechanics. Phase 9 will do
 formula used. The Risk Engine will reject any trade whose stop is not safely inside the
 approximate liquidation price. At 5x isolated (20% initial margin), liquidation is roughly
 a 19–20% adverse move, far beyond any structural stop this system will place.
+
+## 9. Event restrictions (engine implemented in Phase 6; enforced by the Risk Engine in Phase 9)
+
+| Situation | Restriction |
+|---|---|
+| Major scheduled macro event | New entries blocked from 30 min before until 15 min after (configurable). A date without a time blocks the publisher's whole day |
+| Critical unscheduled event, confirmed | NO_TRADE until conditions are stable |
+| Critical unscheduled event, reported but not verified | New entries blocked until conditions are stable |
+| Rumour or social media only | CAUTION at most |
+| Outage of the execution venue (Bybit), confirmed | NO_TRADE; data and execution restricted, until resolved and stable |
+| No calendar covers the coming period | New entries blocked (`block_when_calendar_unknown`) |
+| A source is down or stale | CAUTION, score at least 50 |
+
+*Stable* = at least 60 minutes since the newest evidence, and volatility, spread and depth all
+measured normal for 15 minutes without a gap. Missing measurements are not stable.
+
+BLOCK_NEW_ENTRIES also means that a pending entry may not fill. NO_TRADE also cancels
+pending entries. Open positions keep their stops and stay managed. An event can never
+raise a limit, widen a stop, or choose a direction.

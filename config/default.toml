@@ -65,8 +65,40 @@ momentum = "15"
 entry = "5"
 
 [events]
+# No source is enabled until the user has chosen them (DECISION_LOG D-048).
+enabled_sources = []
+# Block windows around major scheduled macro events (master prompt section 16).
 pre_event_block_minutes = 30
 post_event_block_minutes = 15
+# Everything below is an unvalidated starting value (D-033).
+major_macro = ["CPI", "PPI", "EMPLOYMENT", "GDP", "PCE", "FOMC_DECISION", "FOMC_PRESS_CONFERENCE"]
+approach_minutes = 240           # score rises over this period before an event
+aftermath_minutes = 120          # and falls back to zero after it
+block_when_calendar_unknown = true
+unknown_risk_score = 50
+news_relevance_hours = 24
+story_window_hours = 48
+story_similarity = 0.5           # shared title words / all title words
+repeat_similarity = 0.85         # wording this close is a copy, not a second origin
+min_independent_origins = 2
+impact_low = 15
+impact_medium = 35
+impact_high = 70
+impact_critical = 95
+factor_unverified = 0.7
+factor_speculation = 0.4
+factor_btc_event_on_altcoin = 0.8
+social_score_cap = 40
+caution_at = 40
+critical_min_hold_minutes = 60
+stable_window_minutes = 15
+stable_max_sample_gap_seconds = 300
+stable_max_volatility_ratio = 1.5
+stable_max_spread_ratio = 1.5
+stable_min_depth_ratio = 0.6
+reaction_bars = 12               # 5M bars after the event
+reaction_baseline_bars = 288     # 5M bars before the event
+reaction_min_samples = 5
 
 [costs]
 # ASSUMPTION: Bybit non-VIP derivatives fees; verify against the live fee schedule.

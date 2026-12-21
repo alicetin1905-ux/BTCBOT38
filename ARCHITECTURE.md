@@ -92,7 +92,7 @@ rank. `tests/test_architecture.py` enforces this and also checks that:
 | 6 | `regime` | Market regime classifier; analysis CLI | 3 | **Implemented** (BTC and event inputs in Phases 4/6) |
 | 7 | `btc_influence` | BTC structure, shocks, correlation, influence score | 4 | **Implemented** (dominance not used, D-036) |
 | 7 | `microstructure` | Order book, trade flow, CVD, walls, slippage | 5 | **Implemented** |
-| 7 | `events` | News/calendar ingestion, dedup, event risk score | 6 | Planned |
+| 7 | `events` | News/calendar ingestion, dedup, verification, event risk score, reactions | 6 | **Engine implemented; no source connected** (D-048) |
 | 8 | `strategies` | Strategy interface and strategies A–D | 8 | Planned |
 | 8 | `committee` | Five-agent committee, debate, scoring | 7 | Planned |
 | 9 | `supervisor` | Trade Supervisor review | 11 | Planned |
@@ -128,7 +128,7 @@ timezone-aware timestamps that are normalised to UTC. Field-level detail is in
 | Module | Contracts | Invariants enforced at construction |
 |---|---|---|
 | `market` | Candle, Ticker, Instrument, OrderBookSnapshot, OrderBookUpdate, PublicTrade, FundingRate, OpenInterest | OHLC consistency; candle grid alignment; book sorted and not crossed; source must be a real Bybit source (there is no "synthetic" source) |
-| `events` | NewsEvent | No direction field; social media cannot be CONFIRMED without corroboration; a repeat cannot corroborate its own original |
+| `events` | EventReport, NewsEvent, SourceFetch, SourceHealth, EventRiskAssessment, EventRelease, EventReaction, MarketConditions | No direction field anywhere; social media cannot be CONFIRMED without corroboration; a repeat cannot corroborate its own original; publication not after retrieval; unknown risk is never NONE; a venue outage is always NO_TRADE |
 | `analysis` | MarketRegime, SwingPoint, MarketStructure, LiquidityLevel, MicrostructureAssessment, BTCInfluenceAssessment | No swing or structure event confirmed after `as_of`; zones carry a detection rule and an invalidation; an unsynchronised book cannot report pressure; BTC opposition forces extra confirmation |
 | `committee` | AgentAssessment, DebateEntry, CommitteeDecision | Only the Risk agent can veto; a veto forces NO_TRADE; all agents share one snapshot; weights sum to 1 |
 | `trading` | StrategySignal, TradeProposal, RiskApproval, PaperOrder, PaperPosition, AccountSnapshot, StateTransition | Bracket ordering; approval only if every check passes and margin = notional/leverage; **stop can never be widened**; **no adding to a position**; `execution_mode` is always `"paper"`; only legal state transitions |
@@ -272,6 +272,24 @@ Bybit WS ─▶ data.live (parse, order guard) ──MarketObserver──▶ mic
   the package can build one from candles.
 - It is context only. It cannot import `risk`, `account`, `state` or `execution`.
 
+
+## 9d. News and events (engine implemented in Phase 6; no source connected yet)
+
+```
+source adapter ─▶ service (hosts, limits, back-off) ─▶ normalise ─▶ event_reports (append-only)
+                          └▶ event_fetches (health)                      │ known at t
+ EventRiskAssessment ◀── risk ◀── stories: dedup, origins, verification ◀┘
+   score 0–100, restriction, next block, unknowns     reaction ─▶ event_reactions
+```
+
+- Everything after `event_reports` is a function of what was retrieved by `t`.
+- Restrictions: NONE < CAUTION < BLOCK_NEW_ENTRIES < NO_TRADE. The consumers (Phases 8–9)
+  must obey them; open positions stay managed in every state.
+- The regime label EVENT_DRIVEN is added by `events.risk.with_event_label`, because `regime`
+  (rank 6) may not import `events` (rank 7).
+- `events` and `microstructure` share a rank. Spread, depth and volatility reach the
+  stability check through the `MarketConditions` contract; the orchestrator will supply it.
+
 ## 10. Database design (market data tables implemented in Phase 2; rest planned)
 
 SQLite (WAL mode) through a thin repository layer with numbered SQL migrations. Decimal
@@ -281,7 +299,8 @@ UTC epoch milliseconds.
 **Created in Phase 2** (migration 0001; column detail in DATA_DICTIONARY.md):
 `schema_migrations`, `instruments`, `candles` (key also includes `source`, so sources never
 overwrite each other), `funding_rates`, `open_interest`, `long_short_ratio` (added) and
-`data_quality_events`. Every other table below is still **design only**.
+`data_quality_events`; migration 0002 the four `event_*` tables. Every other table below is
+still **design only**.
 
 | Table | Key | Purpose | Phase |
 |---|---|---|---|
@@ -291,7 +310,10 @@ overwrite each other), `funding_rates`, `open_interest`, `long_short_ratio` (add
 | `funding_rates` | symbol, funding_time | Funding history | 2 |
 | `open_interest` | symbol, ts, interval | OI history | 2 |
 | `data_quality_events` | id | Gaps, duplicates, stale feeds, disconnects | 2 |
-| `news_events` | event_id; UNIQUE dedup_key | Events and verification state | 6 |
+| `event_reports` | source_id, item_id, revision | Publications as retrieved, append-only. Stories, verification and risk are derived from them, not stored (D-049) | 6 (created) |
+| `event_fetches` | id | Every read attempt: evidence for source health | 6 (created) |
+| `event_releases` | event_id, released_at | When a critical event stopped blocking | 6 (created) |
+| `event_reactions` | event_id, symbol | Measured market reaction; never overwritten | 6 (created) |
 | `decision_snapshots` | snapshot_id (content hash) | Immutable inputs available at decision time | 7 |
 | `agent_assessments`, `committee_decisions` | ids | Full committee record, including raw AI output | 7 |
 | `strategy_versions` | strategy_id, version | Registry and governance stages | 8 |
@@ -314,7 +336,7 @@ Balances are derived from the ledger.
 |---|---|---|
 | data | WS disconnect, gap, stale feed, REST 403/429 | Mark data stale → watchdog blocks entries; keep managing open positions; recover |
 | microstructure | Lost message, stale or delayed feed | Book cleared, resubscribe. State `DATA_UNAVAILABLE`/`LIQUIDITY_UNSTABLE` (enforced by contract) |
-| events | Source down | Event risk *unknown* is treated as elevated, never as "no risk" |
+| events | Source down, or no calendar for the coming period | Event risk *unknown* is treated as elevated, never as "no risk". Without a macro calendar new entries are blocked |
 | committee | AI timeout or invalid output | No assessment → no trade. Risk controls are unaffected |
 | risk / account | Inconsistent state | Reject all new entries; raise watchdog alarm |
 | state | Restart | Reload persisted states. Daily counters keyed by Brussels day are not reset |

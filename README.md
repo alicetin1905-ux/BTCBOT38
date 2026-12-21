@@ -19,7 +19,9 @@ all point-in-time and verified free of lookahead. **Phase 4 of 13 (BTC market in
 complete**: BTC bias, shocks, correlation and an influence score, as context only. **Phase 5
 of 13 (microstructure and liquidity) is complete**: a synchronised local order book, trade
 flow and CVD, walls, execution quality, breakout / pullback confirmation, and recording with
-replay. No strategy or trading functionality exists yet.
+replay. **Phase 6 of 13 (news and events) is in progress**: the engine works (deduplication,
+verification, risk score, block windows), but no news or calendar source is connected yet.
+No strategy or trading functionality exists yet.
 See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for authoritative progress.
 
 ## Quick start
@@ -33,6 +35,7 @@ uv run python -m btcbot.data live --seconds 60          # live WS ingest with st
 uv run python -m btcbot.regime --db data/btcbot.sqlite analyse --timeframe 240  # structure + regime
 uv run python -m btcbot.btc_influence --db data/btcbot.sqlite assess --symbol ETHUSDT  # BTC context
 uv run python -m btcbot.microstructure live --seconds 90  # order book, trade flow, liquidity (live)
+uv run python -m btcbot.events --db data/btcbot.sqlite assess  # event risk and block windows
 ```
 
 ## Documentation

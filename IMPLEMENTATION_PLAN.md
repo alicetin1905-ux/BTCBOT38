@@ -14,7 +14,7 @@ earlier claims.
 | 3 | Quant analysis and market structure | **COMPLETE** | 2026-12-21. All 8 criteria pass, incl. lookahead truncation on 60 days of real BTCUSDT |
 | 4 | BTC market influence engine | **COMPLETE** | 2026-12-21. All 7 criteria pass. BTC dominance not integrated: no reliable free source with history (D-036, open) |
 | 5 | Microstructure and liquidity intelligence | **COMPLETE** | 2026-12-21. All 8 criteria pass, incl. live verification. Nothing consumes it before Phase 8 |
-| 6 | News and event intelligence | NOT_STARTED | Needs source/licensing decisions |
+| 6 | News and event intelligence | IN_PROGRESS | Source-independent engine first; the user chooses the sources (D-048, open) |
 | 7 | AI trading committee | NOT_STARTED | Needs AI provider decision + credential |
 | 8 | Strategy engine and tournament | NOT_STARTED | |
 | 9 | Risk, portfolio, account, paper execution, state machine | NOT_STARTED | Contracts and transition table already exist |
@@ -446,6 +446,78 @@ Decisions D-041 to D-047. The rules below were updated where verification change
 | Use by strategies and Risk Engine | They do not exist yet (Phases 8, 9). `confirm()` is ready for them |
 | Bybit's downloadable recorded books | Needed only for backtests (Phase 10, D-045) |
 
+## Phase 6 — News and event intelligence — IN_PROGRESS
+
+Phase 6 is split: **6a** the source-independent engine, **6b** the adapters for the sources
+the user chooses. Nothing in 6a names, enables or contacts a source.
+
+### Analysis findings (step A, 2026-12-21)
+Measured from this environment with a generic client name. "Terms" is what the site itself says.
+
+| Source | Reachable | Terms / limits | Usable? |
+|---|---|---|---|
+| OMB schedule of principal federal economic indicators 2027 (PDF) | yes | US government work, not copyrighted | **Yes**: every 2027 date for CPI, PPI, Employment Situation, GDP, personal income. Dates only, no times for these |
+| BEA calendar (ICS) | yes | US government | Yes: GDP and PCE with UTC times to Dec 2027 |
+| Federal Reserve: FOMC calendar, press RSS | yes | US government | Yes |
+| New York Fed economic calendar page | yes | Terms not fully read | Cross-check of release times only, if chosen |
+| SEC, CFTC press RSS | yes | US government | Yes |
+| ECB, Bank of England, Bank of Japan RSS | yes | Terms to be read per site before enabling | Probably |
+| US Treasury press page, Fiscal Data API | yes | US government | Yes |
+| Ethereum blog, Bitcoin Core feeds; Solana and Coinbase status; OKX announcements | yes | Terms to be read per site before enabling | Probably |
+| BLS (CPI, PPI, jobs) and US DOL | **403** | — | No. Not circumvented; the OMB schedule carries the dates |
+| Bybit announcements | **403 geo-block** | — | Not from here. `bybit.statuspage.io` is **not** Bybit's (Coinbase test components): rejected |
+| Cointelegraph, The Block, Decrypt | yes | Terms **forbid** automated collection or AI use without consent | No |
+| DefiLlama | yes | Terms forbid automated access except the official API; token unlocks are paid (402) | Token unlocks: no free source found |
+| CoinDesk, CNBC, CryptoPanic, GDELT | 429 / 403 / 403 / no answer | — | No |
+| FRED API | needs a free key | — | Not needed: OMB has the dates |
+
+### Design (6a)
+`storage/event_repo` ← `events/{normalise,feeds,classify,assets,dedup,risk,reaction,service}`.
+- **Reports are immutable facts; everything else is derived at a time `t`.** An edited item
+  is a new revision. Stories, verification and risk at `t` use only what was retrieved by `t`.
+- **Independence is counted per origin, not per publication.**
+- The output has a score and restrictions, and no direction.
+
+### Rules (parameters in config `[events]`; initial values unvalidated)
+| Rule | Definition |
+|---|---|
+| Timestamp check | Naive times are rejected; a publication more than 5 min after retrieval is rejected and reported, never repaired |
+| Source-local times | Converted with the source's zone; times that do not exist or occur twice at a DST change are rejected |
+| Same story | Same canonical URL, or similar titles about compatible assets and venues within the window. Titles that contradict each other (approve / reject, halt / resume, not) never match. A report never moves to another story later |
+| Origin | The attributed source if there is one, else the publisher. Near-identical wording = repeat |
+| Verification | CONFIRMED: an official source speaking for itself, or ≥ 2 independent news origins. Social media never counts as an origin. Hedged wording = SPECULATION |
+| Major scheduled macro | New entries blocked from 30 min before until 15 min after |
+| Critical unscheduled | Confirmed → NO TRADE until stable; reported only → entries blocked; social media alone → caution |
+| Stable | A minimum hold has passed **and** volatility, spread and depth were all measured normal for the whole stability window. Unmeasured is not stable |
+| Exchange outage | Execution venue: data and execution restricted + NO TRADE, until resolved and stable. Another exchange: score only |
+| Unknown | No calendar covering `t` → entries blocked. News source down or stale → caution with a floor score |
+| Score | The highest contribution (impact × verification × relevance × time), so many small stories never add up to a crisis |
+
+### Acceptance criteria (§38)
+1. Timestamp consistency. 2. Duplicate events. 3. Verification states. 4. Brussels calendar
+rules. 5. Stale news. 6. Source failures. 7. Unverified social media. 8. News cannot directly
+trigger trades. Plus: suitable sources integrated (6b), and no future information in any
+result (truncation test).
+
+### Status per acceptance criterion (2026-12-21; evidence in TEST_REPORT.md)
+| Criterion | 6a: engine | 6b: chosen sources |
+|---|---|---|
+| Suitable sources integrated | — | **Open: waits for the user's choice (D-048)** |
+| 1. Timestamp consistency | TESTED | open |
+| 2. Duplicate events | TESTED | open |
+| 3. Verification states | TESTED | open |
+| 4. Brussels calendar rules | TESTED (DST weeks, 25-hour day) | open |
+| 5. Stale news | TESTED | open |
+| 6. Source failures | TESTED (simulated failures) | open |
+| 7. Unverified social media | TESTED | open |
+| 8. News cannot trigger trades | TESTED (contracts, code scan, symmetry) | open |
+| No future information | TESTED (truncation); reactions also on real candles | open |
+
+Phase 6 stays IN_PROGRESS: "integrate suitable sources" is a task of §38 and is not done.
+
+---
+
+
 ## Roadmap for Phases 2–13
 
 Each phase follows the §46 workflow: analyse → plan → implement → test → verify →
@@ -482,7 +554,7 @@ persistence and restart recovery. **Phase 10 — Backtester** reusing Phase 9 co
 | Funding/OI history REST-only | Backtests may lack funding costs | Mark as a data limitation; never estimate |
 | Historical order books only from 2023-01-18 and are large | Microstructure backtests limited | Ablation compares with/without; report coverage |
 | BTC dominance source | Phase 4 | Choose a reliable public source (decision later) |
-| News sources and terms of use | Phase 6 | Official calendars/RSS; respect terms |
+| News sources and terms of use | Phase 6b waits for it. Until then new entries are blocked by design | **User decision needed (D-048)**. Overview in the Phase 6 section |
 | AI provider and cost | Phase 7 | Decision + credential needed before Phase 7 |
 | Margin cap vs risk % interaction | Actual risk is usually well below 5% | Documented in RISK_SPECIFICATION.md §3; **user confirmed intended** (D-013) |
 
@@ -571,3 +643,16 @@ persistence and restart recovery. **Phase 10 — Backtester** reusing Phase 9 co
   intelligence): read the event sections and §38, re-verify the repository (432 tests), list
   the candidate sources with their licence, cost and reachability from here, put the source
   choice to the user, and write the "Phase 6 — plan" section.
+
+### Session 6 — 2026-12-21 (Phase 6a)
+- **Current phase:** Phase 6 → IN_PROGRESS. 6a (engine) TESTED; 6b (sources) not started.
+- **Completed:** source research with terms; plan; contracts, config, migration 0002;
+  `events` package (normalise, assets, classify, dedup, risk, reaction, feeds, service, CLI).
+- **Tests:** 566 passed (Py 3.13 and 3.12); ruff, format, mypy --strict clean.
+- **Blockers:** D-048, the choice of sources. No source is named, enabled or contacted by code.
+  Open besides that: D-036, D-008 (Phase 7), D-029 (Phase 9).
+- **Exact next action:** when the user has chosen, record the choice in D-048, read the terms
+  still marked "to be read", write one adapter per source in `events/registry.py` with
+  recorded real responses as fixtures, enable them in `[events] enabled_sources`, verify
+  live (calendar against a second official source, forced failure, restart), then finish
+  the Phase 6 status, bump to 0.6.0 and report.

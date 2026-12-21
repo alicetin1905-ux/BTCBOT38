@@ -15,7 +15,16 @@ from btcbot.contracts.analysis import (
     SwingPoint,
 )
 from btcbot.contracts.committee import AgentAssessment, CommitteeDecision
-from btcbot.contracts.events import NewsEvent
+from btcbot.contracts.events import (
+    EventReaction,
+    EventRelease,
+    EventReport,
+    EventRiskAssessment,
+    MarketConditions,
+    NewsEvent,
+    SourceFetch,
+    SourceHealth,
+)
 from btcbot.contracts.market import (
     Candle,
     DataQualityEvent,
@@ -49,6 +58,10 @@ __all__ = [
     "CommitteeDecision",
     "DataQualityEvent",
     "EntryConfirmation",
+    "EventReaction",
+    "EventRelease",
+    "EventReport",
+    "EventRiskAssessment",
     "ExecutionQuality",
     "FundingRate",
     "Instrument",
@@ -57,6 +70,7 @@ __all__ = [
     "LiquidityWall",
     "LiveStress",
     "LongShortRatio",
+    "MarketConditions",
     "MarketRegime",
     "MarketStructure",
     "MicrostructureAssessment",
@@ -68,6 +82,8 @@ __all__ = [
     "PaperPosition",
     "PublicTrade",
     "RiskApproval",
+    "SourceFetch",
+    "SourceHealth",
     "StateTransition",
     "StrategySignal",
     "StrategyVersion",

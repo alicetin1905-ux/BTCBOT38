@@ -1,5 +1,42 @@
 # TEST REPORT
 
+## Phase 6a — Event engine (no source connected) — 2026-12-21
+
+### Automated checks
+| Check | Result |
+|---|---|
+| Tests, Py 3.13.18 and 3.12.3 | **566 passed**, 0 failed |
+| ruff check / format | clean (108 files) |
+| mypy --strict | clean (96 files) |
+
+### New tests (134, `test_events.py`)
+Timestamps; duplicates, revisions and contradicting titles; origins and verification; block
+windows to the minute; Brussels times in the weeks when US and EU clocks differ, and the
+25-hour day; stale and republished news; source health, refusal, rate limit, back-off,
+restart, redirects; social media; critical events and release; venue outage; no direction
+(contracts, code scan, good and bad news give the same result); truncation; reactions;
+RSS, Atom and iCalendar; configuration and CLI. All reports in these tests are synthetic.
+
+### Checks on real data (outside the test suite)
+| Check | Result |
+|---|---|
+| Real files from the source research: 9 RSS feeds, 957 items; BEA calendar, 170 entries | all read, 0 rejected, 0 unreadable |
+| Market reaction around 5 real release times (FOMC 2×, jobs, CPI, PPI) on BTC and ETH, stored 5M candles | equal to a separate recomputation (1e-9), and unchanged when later candles are removed |
+| 24 planted mistakes in the code | 22 caught. One led to a new test. The other changes nothing: a second check covers it |
+| Speed | 8,000 reports, one assessment round: 2.1 s (12.1 s before indexing by time) |
+
+### Defects found and fixed before commit
+1. **False critical alarms.** Harmless posts on real project blogs were CRITICAL because the
+   summary said "exploit". That would have stopped all trading (D-055).
+2. Grouping reports took quadratic time.
+
+### Not verified
+- **No live source.** Polling, failures and recovery were tested with simulated responses only.
+- Reaction times are official release times; no adapter supplied them.
+- Whether the similarity thresholds group real news well: no real news set was collected.
+- Whether the score or the windows improve results.
+
+
 ## Phase 5 — Microstructure and liquidity intelligence — 2026-12-21
 
 ### Automated checks
