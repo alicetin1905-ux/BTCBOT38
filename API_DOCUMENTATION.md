@@ -11,7 +11,7 @@ Liveness and mode information.
 ```json
 {
   "status": "ok",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "execution_mode": "paper",
   "paper_trading_only": true,
   "live_trading_available": false,
@@ -32,6 +32,21 @@ strings so they round-trip exactly.
 }
 ```
 `POST` to either path returns `405`.
+
+## Command-line interface (Phase 2)
+Phase 2 adds **no HTTP endpoints**. Market data is operated through
+`python -m btcbot.data` (`probe`, `discover`, `backfill-archive`, `backfill-rest`, `live`,
+`quality`); see OPERATIONS.md for arguments and output.
+
+## External APIs consumed (public, unauthenticated only)
+| Host | Paths | Used for |
+|---|---|---|
+| `api.bybit.com` / `api.bytick.com` | `/v5/market/{time, instruments-info, kline, tickers, funding/history, open-interest, account-ratio, orderbook}` (allow-list in `data/rest_client.py`) | Instruments, historical klines, funding, OI, long/short ratio |
+| `stream.bybit.com` | `/v5/public/linear` only (private paths rejected) | Live tickers, klines, order book, trades |
+| `public.bybit.com` | `/trading/{SYMBOL}/{SYMBOL}{YYYY-MM-DD}.csv.gz` | Historical trades → candles |
+
+Config validation restricts these URLs to these hosts and schemes. The client refuses any
+REST path outside the allow-list before sending a request.
 
 ## Planned (not implemented — do not rely on these)
 | Endpoint | Phase | Purpose |

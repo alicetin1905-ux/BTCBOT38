@@ -19,13 +19,29 @@ Source of truth: `src/btcbot/contracts/`. All contracts are frozen and reject un
 | *MarketRecord* (base) | symbol, source, source_ts, ingest_ts | — |
 | Candle | timeframe, open_time, open/high/low/close, volume (base), turnover (USDT), confirmed | high ≥ max(o,c); low ≤ min(o,c); open_time on the timeframe grid (UTC); `close_time` = open_time + duration |
 | Ticker | last/mark/index price, bid1/ask1 price+size, 24h stats, funding_rate, next_funding_time, open_interest | bid1 < ask1 when both present |
-| Instrument | tick_size, qty_step, min/max_order_qty, min_notional, max_leverage, funding_interval_minutes, status, retrieved_at | min ≤ max qty; `is_trading` iff status = "Trading" |
+| Instrument | tick_size, qty_step, min/max_order_qty, min_notional (optional: Bybit does not document `minNotionalValue`), max_leverage, funding_interval_minutes, status, retrieved_at | min ≤ max qty; `is_trading` iff status = "Trading" |
 | OrderBookLevel | price, size | size 0 = delete (updates only) |
 | OrderBookSnapshot | depth, update_id (u), sequence (seq), bids, asks | bids strictly desc; asks strictly asc; no zero sizes; not crossed or locked |
 | OrderBookUpdate | update_id, sequence, bids, asks | — |
 | PublicTrade | trade_id, price, size, taker_side, is_block_trade | — |
 | FundingRate | funding_rate (signed), funding_time | — |
 | OpenInterest | open_interest, interval | — |
+| LongShortRatio | period (5min…1d), buy_ratio, sell_ratio | each in [0, 1]; buy + sell ≈ 1 (±0.01) |
+| DataQualityEvent | kind, severity, detected_at, details, symbol?, timeframe?, stream?, window_start?, window_end? | window_end ≥ window_start |
+
+`QualityIssueKind`: GAP, DUPLICATE, REVISION_CONFLICT (same key, different values; the
+original is kept), OUT_OF_ORDER, MISALIGNED, STALE, INVALID_RECORD, DISCONNECT, RECONNECT,
+API_ERROR, ACCESS_BLOCKED (HTTP 403), MAINTENANCE, METADATA_CHANGED, CLOCK_SKEW.
+`QualitySeverity`: INFO, WARNING, CRITICAL.
+
+### Candle provenance rules (Phase 2)
+- Only **confirmed** bars are stored. A REST bar counts as confirmed when
+  `open_time + duration ≤ server time`; a WS bar when Bybit sets `confirm=true`.
+  Forming bars are kept in memory only.
+- `source` records where a bar came from. Stored rows are never overwritten. Reads choose
+  per bar in the order `bybit.rest` → `bybit.ws` → `bybit.archive`.
+- `bybit.archive` bars are aggregated from Bybit's public trade files; see the archive
+  convention in DECISION_LOG.md (D-019).
 
 ## Events (`contracts/events.py`)
 | Contract | Key fields | Invariants |
@@ -80,4 +96,20 @@ OPEN / PARTIAL_TP1 → CLOSED is allowed (stop-out or TP3/manual close).
 | BacktestResult | run/strategy/config/data/code ids, segment, period, balances, gross/net PnL, fees, funding, slippage, trade counts, drawdown, ratios, intrabar_assumption, data_limitations | net = gross − fees − funding − slippage; ending = starting + net |
 
 ## Database tables
-Designed in ARCHITECTURE.md §10. **Not yet created** (Phase 2+).
+SQLite in WAL mode (`storage/db.py`). Migrations live in `storage/migrations/NNNN_*.sql`, are
+applied atomically and recorded in `schema_migrations`. A database containing an unknown
+(newer) migration is refused. Decimals are TEXT for exact round-trip; times are INTEGER UTC
+epoch milliseconds. The full design for later phases is in ARCHITECTURE.md §10.
+
+**Created (migration 0001, Phase 2):**
+| Table | Primary key | Columns |
+|---|---|---|
+| `schema_migrations` | version | name, applied_at_ms |
+| `candles` | symbol, timeframe, source, open_time_ms | open, high, low, close, volume, turnover, source_ts_ms, ingest_ts_ms |
+| `instruments` | symbol, retrieved_at_ms | payload (Instrument JSON); one row per discovery run, so metadata history is kept |
+| `funding_rates` | symbol, funding_time_ms | funding_rate, source, source_ts_ms, ingest_ts_ms |
+| `open_interest` | symbol, interval, ts_ms | open_interest, source, ingest_ts_ms |
+| `long_short_ratio` | symbol, period, ts_ms | buy_ratio, sell_ratio, source, ingest_ts_ms |
+| `data_quality_events` | id (autoincrement) | kind, severity, detected_at_ms (indexed), symbol, timeframe, stream, window_start_ms, window_end_ms, details |
+
+Order books and public trades are **not** stored in Phase 2 (Phase 5).

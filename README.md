@@ -10,8 +10,10 @@ committee, sizes positions with an independent Risk Engine, executes simulated t
 and reports transparently.
 
 ## Current status
-**Phase 1 of 13 is complete** (architecture, typed contracts, central config, minimal
-API, guard tests). No market data, strategy or trading functionality exists yet.
+**Phase 1 of 13 is complete** (architecture, typed contracts, central config, minimal API,
+guard tests). **Phase 2 (market data) is implemented and verified live except for the REST
+paths**, which are geo-blocked in the development environment and still need a live check on
+a host where Bybit REST works. No analysis, strategy or trading functionality exists yet.
 See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for authoritative progress.
 
 ## Quick start
@@ -19,6 +21,9 @@ See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for authoritative progress.
 uv sync
 uv run pytest -q
 uv run python -m btcbot.api      # GET http://127.0.0.1:8000/health
+uv run python -m btcbot.data probe                      # REST / WS / archive reachability
+uv run python -m btcbot.data backfill-archive --days 3  # BTCUSDT candles from public archives
+uv run python -m btcbot.data live --seconds 60          # live WS ingest with staleness checks
 ```
 
 ## Documentation

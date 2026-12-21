@@ -11,8 +11,10 @@ from btcbot.contracts.committee import AgentAssessment, CommitteeDecision
 from btcbot.contracts.events import NewsEvent
 from btcbot.contracts.market import (
     Candle,
+    DataQualityEvent,
     FundingRate,
     Instrument,
+    LongShortRatio,
     OpenInterest,
     OrderBookSnapshot,
     OrderBookUpdate,
@@ -37,9 +39,11 @@ __all__ = [
     "BacktestResult",
     "Candle",
     "CommitteeDecision",
+    "DataQualityEvent",
     "FundingRate",
     "Instrument",
     "LiquidityLevel",
+    "LongShortRatio",
     "MarketRegime",
     "MarketStructure",
     "MicrostructureAssessment",

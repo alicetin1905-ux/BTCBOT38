@@ -96,3 +96,38 @@ def test_env_var_selects_file(
     alt.write_text(default_toml.replace('config_version = "1.0.0"', 'config_version = "1.0.1"'))
     monkeypatch.setenv("BTCBOT_CONFIG", str(alt))
     assert load_config().config.config_version == "1.0.1"
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "why"),
+    [
+        (
+            'ws_public_url = "wss://stream.bybit.com/v5/public/linear"',
+            'ws_public_url = "wss://stream.bybit.com/v5/private"',
+            "public linear",
+        ),
+        (
+            'rest_base_url = "https://api.bybit.com"',
+            'rest_base_url = "http://api.bybit.com"',
+            "rest_base_url",
+        ),
+        (
+            'rest_base_url = "https://api.bybit.com"',
+            'rest_base_url = "https://evil.example.com"',
+            "rest_base_url",
+        ),
+        (
+            'archive_base_url = "https://public.bybit.com"',
+            'archive_base_url = "https://example.org"',
+            "archive_base_url",
+        ),
+        ("ws_ping_interval_seconds = 20.0", "ws_ping_interval_seconds = 45.0", "ping interval"),
+        ("rest_max_requests_per_second = 5.0", "rest_max_requests_per_second = 500.0", "rest_max"),
+    ],
+)
+def test_data_endpoints_restricted_to_bybit_public(
+    default_toml: str, old: str, new: str, why: str
+) -> None:
+    assert old in default_toml
+    with pytest.raises(ConfigError, match=why):
+        parse_config(default_toml.replace(old, new, 1))

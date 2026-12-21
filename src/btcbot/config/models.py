@@ -8,6 +8,7 @@ from __future__ import annotations
 import itertools
 from decimal import Decimal
 from typing import Literal, Self
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field, field_validator, model_validator
@@ -185,6 +186,42 @@ class BacktestConfig(Contract):
     intrabar_assumption: Literal["STOP_FIRST"]
 
 
+_PUBLIC_HOSTS = {
+    "rest_base_url": ("https", {"api.bybit.com", "api.bytick.com"}),
+    "ws_public_url": ("wss", {"stream.bybit.com"}),
+    "archive_base_url": ("https", {"public.bybit.com"}),
+}
+
+
+class DataConfig(Contract):
+    rest_base_url: str
+    ws_public_url: str
+    archive_base_url: str
+    db_path: str = Field(min_length=1)
+    rest_max_requests_per_second: Decimal = Field(gt=0, le=50)
+    rest_timeout_seconds: Decimal = Field(gt=0, le=120)
+    rest_max_retries: int = Field(ge=0, le=10)
+    ws_ping_interval_seconds: Decimal = Field(gt=0, le=60)
+    ws_receive_timeout_seconds: Decimal = Field(gt=0, le=300)
+    ws_max_backoff_seconds: Decimal = Field(ge=1, le=600)
+    ticker_stale_after_seconds: Decimal = Field(gt=0)
+    kline_stale_after_seconds: Decimal = Field(gt=0)
+    orderbook_stale_after_seconds: Decimal = Field(gt=0)
+    trade_stale_after_seconds: Decimal = Field(gt=0)
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        for name, (scheme, hosts) in _PUBLIC_HOSTS.items():
+            url = urlsplit(getattr(self, name))
+            if url.scheme != scheme or url.hostname not in hosts:
+                raise ValueError(f"{name} must be {scheme}:// on one of {sorted(hosts)}")
+        if urlsplit(self.ws_public_url).path != "/v5/public/linear":
+            raise ValueError("ws_public_url must be the public linear stream /v5/public/linear")
+        if self.ws_ping_interval_seconds >= self.ws_receive_timeout_seconds:
+            raise ValueError("ws ping interval must be shorter than the receive timeout")
+        return self
+
+
 class ReportingConfig(Contract):
     timezone: str
 
@@ -211,4 +248,5 @@ class AppConfig(Contract):
     events: EventConfig
     costs: CostConfig
     backtest: BacktestConfig
+    data: DataConfig
     reporting: ReportingConfig

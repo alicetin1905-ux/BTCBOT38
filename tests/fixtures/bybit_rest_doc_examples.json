@@ -1,0 +1,176 @@
+{
+ "_provenance": "Response examples copied verbatim from the official Bybit v5 API docs (github.com/bybit-exchange/docs, docs/v5/market/*.mdx, fetched 2026-12-21). Format fixtures only - not market data used for any analysis. geo_block_403_body is the real body observed from api.bybit.com on 2026-12-21.",
+ "instruments_linear": {
+  "retCode": 0,
+  "retMsg": "OK",
+  "result": {
+   "category": "linear",
+   "list": [
+    {
+     "symbol": "BTCUSDT",
+     "contractType": "LinearPerpetual",
+     "status": "Trading",
+     "baseCoin": "BTC",
+     "quoteCoin": "USDT",
+     "launchTime": "1585526400000",
+     "deliveryTime": "0",
+     "deliveryFeeRate": "",
+     "priceScale": "2",
+     "leverageFilter": {
+      "minLeverage": "1",
+      "maxLeverage": "100.00",
+      "leverageStep": "0.01"
+     },
+     "priceFilter": {
+      "minPrice": "0.10",
+      "maxPrice": "199999.80",
+      "tickSize": "0.10"
+     },
+     "lotSizeFilter": {
+      "maxOrderQty": "100.000",
+      "maxMktOrderQty": "100.000",
+      "minOrderQty": "0.001",
+      "qtyStep": "0.001",
+      "postOnlyMaxOrderQty": "1000.000"
+     },
+     "unifiedMarginTrade": true,
+     "fundingInterval": 480,
+     "settleCoin": "USDT",
+     "copyTrading": "both",
+     "upperFundingRate": "0.00375",
+     "lowerFundingRate": "-0.00375"
+    }
+   ],
+   "nextPageCursor": ""
+  },
+  "retExtInfo": {},
+  "time": 1707186451514
+ },
+ "kline": {
+  "retCode": 0,
+  "retMsg": "OK",
+  "result": {
+   "symbol": "BTCUSD",
+   "category": "inverse",
+   "list": [
+    [
+     "1670608800000",
+     "17071",
+     "17073",
+     "17027",
+     "17055.5",
+     "268611",
+     "15.74462667"
+    ],
+    [
+     "1670605200000",
+     "17071.5",
+     "17071.5",
+     "17061",
+     "17071",
+     "4177",
+     "0.24469757"
+    ],
+    [
+     "1670601600000",
+     "17086.5",
+     "17088",
+     "16978",
+     "17071.5",
+     "6356",
+     "0.37288112"
+    ]
+   ]
+  },
+  "retExtInfo": {},
+  "time": 1672025956592
+ },
+ "funding_history": {
+  "retCode": 0,
+  "retMsg": "OK",
+  "result": {
+   "category": "linear",
+   "list": [
+    {
+     "symbol": "ETHPERP",
+     "fundingRate": "0.0001",
+     "fundingRateTimestamp": "1672041600000"
+    }
+   ]
+  },
+  "retExtInfo": {},
+  "time": 1672051897447
+ },
+ "open_interest": {
+  "retCode": 0,
+  "retMsg": "OK",
+  "result": {
+   "symbol": "BTCUSD",
+   "category": "inverse",
+   "list": [
+    {
+     "openInterest": "461134384.00000000",
+     "timestamp": "1669571400000"
+    },
+    {
+     "openInterest": "461134292.00000000",
+     "timestamp": "1669571100000"
+    }
+   ],
+   "nextPageCursor": ""
+  },
+  "retExtInfo": {},
+  "time": 1672053548579
+ },
+ "long_short_ratio": {
+  "retCode": 0,
+  "retMsg": "OK",
+  "result": {
+   "list": [
+    {
+     "symbol": "BTCUSDT",
+     "buyRatio": "0.5777",
+     "sellRatio": "0.4223",
+     "timestamp": "1695772800000"
+    }
+   ]
+  },
+  "retExtInfo": {},
+  "time": 1695785131028
+ },
+ "orderbook": {
+  "retCode": 0,
+  "retMsg": "OK",
+  "result": {
+   "s": "BTCUSDT",
+   "b": [
+    [
+     "62710.2",
+     "5.52"
+    ]
+   ],
+   "a": [
+    [
+     "62710.3",
+     "0.01"
+    ]
+   ],
+   "ts": 1709199771584,
+   "u": 243781,
+   "seq": 3887177875
+  },
+  "retExtInfo": {},
+  "time": 1709199771643
+ },
+ "time": {
+  "retCode": 0,
+  "retMsg": "OK",
+  "result": {
+   "timeSecond": "1688639403",
+   "timeNano": "1688639403423213947"
+  },
+  "retExtInfo": {},
+  "time": 1688639403423
+ },
+ "geo_block_403_body": "{\n    error:The Amazon CloudFront distribution is configured to block access from your country\n}"
+}

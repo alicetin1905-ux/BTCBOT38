@@ -86,8 +86,8 @@ rank. `tests/test_architecture.py` enforces this and also checks that:
 | 0 | `core` | Time primitives (UTC, Brussels day bounds) | 1 | **Implemented** |
 | 1 | `contracts` | All typed data contracts and the state transition table | 1 | **Implemented** |
 | 2 | `config` | Central Configuration Manager: load, validate, fingerprint | 1 | **Implemented** |
-| 3 | `storage` | SQLite persistence, migrations, integrity checks | 2 | Planned |
-| 4 | `data` | Bybit REST/WS/archive clients, normalisation, validation | 2 | Planned |
+| 3 | `storage` | SQLite persistence, migrations, integrity checks | 2 | **Implemented (market data tables)** |
+| 4 | `data` | Bybit REST/WS/archive clients, normalisation, validation | 2 | **Implemented** (REST live-unverified, see §9) |
 | 5 | `quant` | Indicators, swings, BOS/CHoCH, SMC, breakout/pullback math | 3 | Planned |
 | 6 | `regime` | Market regime classifier | 3 | Planned |
 | 7 | `btc_influence` | BTC structure, shocks, correlation, influence score | 4 | Planned |
@@ -166,31 +166,67 @@ timezone-aware timestamps that are normalised to UTC. Field-level detail is in
   headers, `api_secret`, `ccxt`, `pybit`, or the private WebSocket stream.
 - There are no credential settings anywhere in config.
 
-## 9. Market data strategy (design for Phase 2)
+## 9. Market data (Implemented in Phase 2)
 
-Measured from this cloud environment on 2026-12-21:
+Sources, measured from the cloud development environment on 2026-12-21:
 
-| Source | Reachable here | Use |
-|---|---|---|
-| `wss://stream.bybit.com/v5/public/linear` | **Yes**: live tickers and klines received | Real-time tickers, klines, order book, trades |
-| `https://api.bybit.com` (and api.bytick.com) | **No**: HTTP 403, CloudFront geo-block | Instruments, historical klines, funding history, OI, recovery |
-| `https://public.bybit.com/trading/` | **Yes**: daily trade files from 2020-03-25 | Historical trades → aggregate to OHLCV |
-| `https://quote-saver.bycsi.com/orderbook/linear/` | **Yes**: from 2023-01-18 | Recorded historical order books |
+| Source | Reachable here | Used for | Module |
+|---|---|---|---|
+| `wss://stream.bybit.com/v5/public/linear` | **Yes** | Live tickers, klines, order book, trades | `data.ws_client`, `data.live` |
+| `https://api.bybit.com` (and api.bytick.com) | **No**: HTTP 403, CloudFront geo-block | Instruments, historical klines, funding, OI, long/short, gap recovery | `data.rest_client` |
+| `https://public.bybit.com/trading/` | **Yes**: daily trade files from 2020-03-25 | Historical candles (aggregated from trades) | `data.archive` |
+| `https://quote-saver.bycsi.com/orderbook/linear/` | **Yes**: from 2023-01-18 | Historical order books | Not used yet (Phase 5) |
 
-Design consequences:
-- The data layer takes a `DataSource` interface, so REST, WS and archive adapters are
-  interchangeable. Candles built from archived trades are tagged `bybit.archive`, so they
-  are never mistaken for REST klines.
-- Whether REST is reachable depends on **where the system runs**. It must be re-checked
-  on the user's deployment host. See `KNOWN_LIMITATIONS.md`.
-- Funding-rate and open-interest **history** are only available via REST. Wherever REST
-  is blocked, those inputs are marked unavailable. They are never estimated.
+Whether REST is reachable depends on **where the system runs**. Check it on the deployment
+host with `python -m btcbot.data probe`.
 
-## 10. Database design (Planned for Phase 2+; design only)
+### Data flow
+```mermaid
+flowchart LR
+  WS[Bybit public WS] --> WSC[ws_client: ping, timeout, reconnect, resubscribe]
+  WSC --> LIVE[live: route by topic]
+  REST[Bybit REST] --> RC[rest_client: allow-list, rate limit, retries, 403 classification]
+  ARC[public.bybit.com trades] --> AR[archive: stream gzip → 5M bars, Bybit convention]
+  LIVE --> P[bybit_parse: payload → contract]
+  RC --> P
+  P --> G[order guard + freshness monitor]
+  G --> ING[ingest: confirmed bars only, series checks]
+  AR --> RS[resample: complete windows only] --> ING
+  ING --> REPO[(storage: candles, quality events, ...)]
+  G -->|entries_allowed| GATE[fail-closed entry gate]
+```
+
+Rules the data layer enforces:
+- **One normalisation point.** Every payload becomes a contract in `data.bybit_parse`. A
+  malformed message becomes an `INVALID_RECORD` event and is dropped, never repaired.
+- **Confirmed bars only** are persisted (D-017). Forming bars stay in memory.
+- **No overwrite** (D-018). Duplicates are counted; differing revisions are rejected and
+  logged as `REVISION_CONFLICT`.
+- **No invented data.** Gaps are detected and logged as `GAP`, never filled with synthetic
+  bars. Archive flat bars for windows without trades are not invented: they are Bybit's own
+  kline convention, verified exactly (D-019). Bars whose open cannot be known are skipped.
+- **Fail-closed freshness** (D-023). Per stream kind there is a limit (`[data]` config:
+  ticker 30 s, kline 90 s, order book 10 s, trades 120 s). A stream never received counts as
+  stale. `LiveMarketData.entries_allowed()` is false while any subscribed stream is stale.
+- **Reconnect resets snapshot state.** Ticker deltas and order-book snapshots only make sense
+  relative to the snapshot on the same connection, so they are cleared on reconnect.
+- **Public endpoints only.** Config validation restricts the URLs to Bybit public hosts.
+  The REST client refuses any path outside its `/v5/market/` allow-list, and the WS client
+  refuses `/private` URLs.
+
+Funding-rate and open-interest **history** are only available via REST. Wherever REST is
+blocked, those inputs are unavailable. They are never estimated.
+
+## 10. Database design (market data tables implemented in Phase 2; rest planned)
 
 SQLite (WAL mode) through a thin repository layer with numbered SQL migrations. Decimal
 values are stored as TEXT so they round-trip exactly. Timestamps are stored as INTEGER
 UTC epoch milliseconds.
+
+**Created in Phase 2** (migration 0001; column detail in DATA_DICTIONARY.md):
+`schema_migrations`, `instruments`, `candles` (key also includes `source`, so sources never
+overwrite each other), `funding_rates`, `open_interest`, `long_short_ratio` (added) and
+`data_quality_events`. Every other table below is still **design only**.
 
 | Table | Key | Purpose | Phase |
 |---|---|---|---|

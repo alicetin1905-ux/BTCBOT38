@@ -10,7 +10,7 @@ earlier claims.
 | # | Phase | Status | Notes |
 |---:|---|---|---|
 | 1 | Repository audit and system architecture | **COMPLETE** | 2026-12-21. See below |
-| 2 | Market data engine | NOT_STARTED | Bybit REST geo-blocked from the cloud dev env (see Risks) |
+| 2 | Market data engine | **VERIFIED except REST paths (BLOCKED here)**; not COMPLETE | All 7 criteria pass by their stated method. REST code needs a live run on a REST-capable host (see Phase 2 status) |
 | 3 | Quant analysis and market structure | NOT_STARTED | |
 | 4 | BTC market influence engine | NOT_STARTED | Needs a BTC dominance source decision |
 | 5 | Microstructure and liquidity intelligence | NOT_STARTED | |
@@ -80,18 +80,88 @@ Components created in Phase 1:
 
 ---
 
+## Phase 2 — Market data engine
+
+### Analysis findings (step A, 2026-12-21)
+- Existing code: contracts and config only. No data code exists.
+- Bybit v5 response formats were verified against the official docs source
+  (`github.com/bybit-exchange/docs`, `docs/v5/...mdx`). Notable points:
+  - kline lists are newest-first, and the last bar may be unconfirmed;
+  - `minNotionalValue` is undocumented, so `Instrument.min_notional` becomes optional;
+  - **HTTP 403 means geo-block or IP ban**, so it is never retried;
+  - IP limit: 600 requests per 5 s;
+  - order-book `u=1` means the service restarted, so the local book must be reset.
+- Archive: daily trade files are 14–90 MB compressed (BTCUSDT ≈ 30 GB/year), so they are
+  streamed and aggregated, never stored raw. The MT4 kline archive ends 2024-11; it is used
+  only to **cross-check** our trade aggregation.
+
+### Files
+| Create | Purpose |
+|---|---|
+| `storage/db.py`, `storage/migrations/0001_market_data.sql` | SQLite (WAL) connection and migration runner |
+| `storage/market_repo.py` | Store candles (confirmed only; duplicates detected; conflicting revisions recorded and never overwritten), instruments, funding, OI, long/short ratio, data-quality events |
+| `data/bybit_parse.py` | Bybit REST/WS/archive payloads → contracts (single normalisation point) |
+| `data/rest_client.py` | Async public REST client: rate limiter, bounded retries with backoff, retCode handling, 403 classification |
+| `data/ws_client.py` | Public WS: subscribe in batches, ping every 20 s, receive timeout → reconnect with backoff, resubscribe |
+| `data/archive.py` | Stream public.bybit.com trade dumps → 5M candles → higher timeframes |
+| `data/quality.py` | Series checks (gap, duplicate, out-of-order, misaligned), stream-order guard, freshness monitor |
+| `data/ticker_state.py` | Merge ticker snapshot and delta messages |
+| `data/ingest.py` | Validate, store and record quality events; REST/archive backfill; gap recovery; instrument discovery |
+| `data/live.py`, `data/__main__.py` | Live service and CLI (`probe`, `discover`, `backfill-archive`, `backfill-rest`, `live`, `quality`) |
+| `scripts/verify_archive_vs_mt4.py` | Cross-check of the production archive path against Bybit's MT4 kline export (added during verification) |
+| Modify | `contracts/market.py` (DataQualityEvent, LongShortRatio, optional min_notional), `config` (`[data]` section) |
+
+Out of scope (Phase 5): local order-book maintenance, sequence-gap recovery and depth
+metrics. Phase 2 only parses and validates order-book and trade messages.
+
+### Acceptance criteria
+| Criterion | How it is verified |
+|---|---|
+| Live market updates work | Live WS run for real symbols: tickers, klines, order book, trades parsed into contracts |
+| Historical candles retrievable | Archive backfill of real days into SQLite; cross-checked against MT4 exchange candles; REST kline path tested on documented formats |
+| WebSocket recovery works | Forced disconnect in a live run → reconnect + resubscribe; unit tests with fake socket |
+| Duplicate data prevented | Re-ingest the same data → 0 new rows; unique keys; conflicting revisions not overwritten |
+| Candle alignment correct | Contract grid check + aggregation tests + MT4 cross-check |
+| Stale data detected | Freshness monitor unit tests + live run with an artificially short threshold |
+| Timestamp handling validated | ms→UTC parsing tests; unconfirmed bars excluded; archive day boundaries in UTC |
+
+Note: live REST verification is **BLOCKED in this environment** (geo-block). REST code is
+tested against the documented formats and must be run live on a host where REST works
+before the REST criteria count as VERIFIED.
+
+### Status per acceptance criterion (2026-12-21; evidence in TEST_REPORT.md)
+| Criterion | Status | Evidence |
+|---|---|---|
+| Live market updates work | **VERIFIED** | 150 s live run, 3 symbols, 4 stream kinds: 29,411 messages, 0 parse errors, 0 out-of-order; confirmed bars stored at the 5M boundary |
+| Historical candles retrievable | **VERIFIED (archive)**; REST path TESTED only | 9-day backfill: all 6 timeframes complete, 0 gaps; archive path = Bybit klines exactly (65/65 live bars; 72/72 MT4 hours, 3 symbols). REST klines: documented-format tests; live run BLOCKED |
+| WebSocket recovery works | **VERIFIED** | forced disconnect → reconnect + resubscribe; 6 forced disconnects in 100 s → 6 reconnects, 0 errors; frozen connection → stale detected → reconnect ≈ 6 s after the receive timeout |
+| Duplicate data prevented | **VERIFIED** | re-run: 0 inserted / 828 duplicates; differing revisions → 223 conflicts, originals kept |
+| Candle alignment correct | **VERIFIED** | contract grid check; complete-window resampling; daily = 5M-derived; MT4 hours match with documented UTC+3 offset |
+| Stale data detected | **VERIFIED** | live frozen-connection run: entries blocked at 30.1 s (10 s book limit), CRITICAL STALE events, recovery at 56.6 s |
+| Timestamp handling validated | **VERIFIED** | ms→UTC tests; confirmation by server time; archive UTC day bounds; ms parsing without float |
+
+REST-only deliverables, implemented and **TESTED against Bybit's official examples, live
+verification BLOCKED here**: instrument discovery and metadata change detection, REST kline
+backfill, funding / OI / long-short history, REST gap recovery, server-time skew in `probe`.
+
+**Phase 2 is therefore not COMPLETE.** It becomes COMPLETE after the REST commands
+(`probe`, `discover`, `backfill-rest`) run successfully on a host where Bybit REST is
+reachable, or if the user decides the system will run archive + WS only (then the
+REST-only deliverables are documented as unavailable).
+
+Verification found and fixed eight defects before commit (TEST_REPORT.md "Defects found"),
+the most important being the archive candle convention (D-019).
+
+Deviation from the original roadmap: the 365-day BTCUSDT backfill was replaced by a 9-day
+continuous backfill plus exact cross-checks (D-027). The "minimal watchdog freshness signal"
+is `LiveMarketData.entries_allowed()`; there is no `watchdog` package yet.
+
 ## Roadmap for Phases 2–13
 
 Each phase follows the §46 workflow: analyse → plan → implement → test → verify →
 document → checkpoint → report.
 
-**Phase 2 — Market data engine.** `storage` (SQLite, migrations), `data` (async REST
-client with rate-limit/backoff; WS client with heartbeat, reconnect and resubscribe;
-archive adapter that aggregates trade dumps into candles; normaliser to contracts; gap,
-duplicate, out-of-order and staleness detection), minimal `watchdog` freshness signal.
-Verification: live WS ingest; archive backfill of 365 days of 5M candles for BTCUSDT;
-REST paths tested against recorded fixtures here and checked live on a host where REST is
-reachable.
+**Phase 2 — Market data engine.** Implemented; see the Phase 2 section above.
 
 **Phase 3 — Quant.** Pure functions over pandas/numpy with documented warm-up periods.
 Swings confirmed by N right-hand bars, with `confirmed_at` set. BOS/CHoCH, equal
@@ -116,7 +186,8 @@ persistence and restart recovery. **Phase 10 — Backtester** reusing Phase 9 co
 
 | Risk / dependency | Impact | Mitigation / decision needed |
 |---|---|---|
-| Bybit REST geo-blocked from this cloud env | Phase 2 instrument metadata, funding/OI history and REST recovery cannot be live-verified here | Run on a host where REST works (user to confirm), or accept archive-only history. **Decision needed from user** |
+| Bybit REST geo-blocked from this cloud env | Phase 2 cannot be COMPLETE here: instrument metadata, funding/OI history and REST recovery are not live-verified | Run `probe`/`discover`/`backfill-rest` on a host where REST works, or accept archive + WS only. **Decision needed from user** |
+| Archive bandwidth | ≈ 30 GB and ≈ 1.5 h per BTCUSDT year | Backfill on the deployment host; size the history before Phase 10 |
 | Funding/OI history REST-only | Backtests may lack funding costs | Mark as a data limitation; never estimate |
 | Historical order books only from 2023-01-18 and are large | Microstructure backtests limited | Ablation compares with/without; report coverage |
 | BTC dominance source | Phase 4 | Choose a reliable public source (decision later) |
@@ -137,3 +208,20 @@ persistence and restart recovery. **Phase 10 — Backtester** reusing Phase 9 co
 - **Exact next action:** get the user's answer on the REST/host question and approval of
   this architecture, then start Phase 2 step A (analyse) by writing the Phase 2 plan
   section of this file: files, interfaces, tests, acceptance criteria.
+
+### Session 2 — 2026-12-21
+- **Current phase:** Phase 2 → VERIFIED except the REST paths (BLOCKED here). Not COMPLETE.
+- **Completed:** storage layer and migration 0001; Bybit parsers; REST client; WS client;
+  archive candles and resampling; quality checks; ingest and live services; CLI; MT4
+  cross-check script; live verification; all documents updated.
+- **Tests:** 215 passed (Py 3.13 and 3.12); ruff, format, mypy --strict clean. Live: WS run
+  with forced reconnect, frozen-connection staleness run, 9-day archive backfill,
+  idempotency, revision protection, two independent exact cross-checks against Bybit klines.
+- **Blockers:** REST live verification (geo-block). User decisions pending: deployment host /
+  REST access; awareness of the margin-cap effect (D-013).
+- **Exact next action:** get the user's decision on REST. If a REST-capable host is
+  available, run `uv run python -m btcbot.data probe`, then `discover`, then
+  `backfill-rest --symbol BTCUSDT --timeframe 60 --days 3`. Compare the REST bars with the
+  archive bars for the same hours (they should match exactly per D-019) and record the
+  results in TEST_REPORT.md. Then mark Phase 2 COMPLETE and start Phase 3 step A. If the
+  user accepts archive + WS only, record that decision and start Phase 3 step A.

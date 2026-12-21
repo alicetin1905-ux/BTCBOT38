@@ -81,5 +81,23 @@ validation_days = 30
 out_of_sample_days = 30
 intrabar_assumption = "STOP_FIRST"
 
+[data]
+# Public market data only. Hosts are validated against an allow-list of Bybit
+# public endpoints; private/trading endpoints cannot be configured.
+rest_base_url = "https://api.bybit.com"
+ws_public_url = "wss://stream.bybit.com/v5/public/linear"
+archive_base_url = "https://public.bybit.com"
+db_path = "data/btcbot.sqlite"
+rest_max_requests_per_second = 5.0   # Bybit IP limit is 600 per 5 s; stay far below
+rest_timeout_seconds = 10.0
+rest_max_retries = 3
+ws_ping_interval_seconds = 20.0
+ws_receive_timeout_seconds = 30.0    # no message for this long => reconnect
+ws_max_backoff_seconds = 60.0
+ticker_stale_after_seconds = 30.0
+kline_stale_after_seconds = 90.0
+orderbook_stale_after_seconds = 10.0
+trade_stale_after_seconds = 120.0
+
 [reporting]
 timezone = "Europe/Brussels"
