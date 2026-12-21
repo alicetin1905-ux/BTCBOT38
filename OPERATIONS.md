@@ -167,12 +167,23 @@ environment of the process. Never put it in a file of this repository, a log or 
 it there is no committee and no trade; everything else works.
 
 **First live check** (one meeting on a stored real situation; at most about 0.31 USD including
-all retries, probably a few cents):
+all retries, probably a few cents). On a Mac, in Terminal, with git installed:
 ```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh     # only if uv is not installed; then reopen Terminal
+git clone -b claude/gifted-keller-4e9xfx https://github.com/alicetin1905-ux/BTCBOT38.git
+cd BTCBOT38
+uv sync
+
+# Type or paste the key at the empty prompt and press Enter. It is not shown, not saved
+# to a file or the shell history, and gone when the window closes.
+read -rs BTCBOT_ANTHROPIC_API_KEY && export BTCBOT_ANTHROPIC_API_KEY
+
 uv run python -m btcbot.committee --db data/btcbot.sqlite decide --research \
-  --file tests/fixtures/committee/ethusdt_2026-12-21T0000Z.json
+  --file tests/fixtures/committee/ethusdt_2026-12-21T0000Z.json > data/live-check.json
 uv run python -m btcbot.committee --db data/btcbot.sqlite verify
 ```
+The meeting shows nothing while it runs and stops by itself after five minutes at most. The
+result in `data/live-check.json` does not contain the key.
 Look at `usage`: `status`, `problems`, tokens and `charged_usd`.
 
 **The budget** is 20 USD per UTC calendar month (`monthly_budget_usd`); a higher value is refused.

@@ -624,7 +624,7 @@ persistence and restart recovery. **Phase 10 — Backtester** reusing Phase 9 co
 | No permitted source for exchange announcements and crypto news | A hack or outage is noticed late, or only through market data | Accepted with choice A (D-048). |
 | OMB schedule must be transcribed every year | Without the 2028 schedule entries are blocked from late December 2027 | Yearly task, OPERATIONS.md |
 | AI provider and cost | AI cost can exceed any result on 2,000 USDT | **Decided (D-008):** Claude Haiku 5.5, at most 20 USD a month, enforced in code. Real cost still to be measured |
-| No API key yet | The live check of Phase 7 is open | The user decides where the key is kept (OPERATIONS.md) |
+| No API key yet | The live check of Phase 7 is open | **Decided by the user:** the key stays on their own computer, and they run the check there (OPERATIONS.md) |
 | Margin cap vs risk % interaction | Actual risk is usually well below 5% | Documented in RISK_SPECIFICATION.md §3; **user confirmed intended** (D-013) |
 
 ## Session log
@@ -752,8 +752,8 @@ persistence and restart recovery. **Phase 10 — Backtester** reusing Phase 9 co
 - **Remaining:** the live check with a real model, and measuring tokens, cost and duration.
 - **Tests:** 779 passed on Python 3.13 and 3.12; ruff and mypy clean.
 - **Blockers:** an API key. The secure credential field of the development environment does not
-  accept keys for this provider, so the user chooses where the key is kept. Open besides that:
-  D-036, D-029 (Phase 9).
-- **Exact next action:** when `BTCBOT_ANTHROPIC_API_KEY` is set, run the first live check from
-  OPERATIONS.md, compare cost with the estimate, correct prompts or formats if needed, record the
+  accept keys for this provider. The user chose to keep the key on their own computer and to run
+  the check there, on 2026-12-22 at the earliest. Open besides that: D-036, D-029 (Phase 9).
+- **Exact next action:** the user runs the first live check from OPERATIONS.md and shares
+  `data/live-check.json` and the output of `verify`. Then compare cost with the estimate, correct prompts or formats if needed, record the
   results and set Phase 7 to COMPLETE. Then Phase 8 step A.
