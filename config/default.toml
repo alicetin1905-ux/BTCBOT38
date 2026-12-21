@@ -1,0 +1,85 @@
+# BTCBOT38 central configuration — PAPER TRADING ONLY.
+# Every change to a [risk] value must be documented in DECISION_LOG.md and
+# explicitly approved by the user. The application refuses to start if this
+# file is invalid or internally contradictory.
+
+config_version = "1.0.0"
+
+[execution]
+mode = "paper"                       # the only accepted value
+exchange = "bybit"
+market = "linear_usdt_perpetual"
+margin_mode = "isolated"
+
+[account]
+starting_balance = 2000.0            # USDT
+currency = "USDT"
+
+[risk]
+risk_per_trade_pct = 5.0             # ceiling, % of current equity
+max_margin_per_trade_pct = 20.0      # % of current equity
+max_leverage = 5.0
+max_new_trades_per_day = 3           # per Europe/Brussels calendar day
+max_simultaneous_positions = 2
+max_daily_loss_pct = 15.0            # % of start-of-day equity
+
+[risk.tiers]                         # adaptive layer may only move DOWN this ladder
+normal_pct = 5.0
+elevated_pct = 2.5
+severe_pct = 1.25
+critical_pct = 0.0                   # critical => NO TRADE
+
+[take_profit]
+r_multiples = [1.5, 2.5, 3.5]
+close_fractions = [0.40, 0.30, 0.30]
+breakeven_after_tp1 = true           # include estimated fees where feasible
+stop_to_tp1_after_tp2 = true
+
+[pullback]
+reference_pct = 0.30
+min_pct = 0.15
+max_pct = 0.60
+volatility_aware = true
+
+[committee]
+reject_below = 75.0
+high_quality_at = 85.0
+
+[committee.weights]
+trend = 0.25
+liquidity_smc = 0.25
+momentum_volume = 0.20
+head_trader = 0.15
+risk_execution = 0.15
+
+[universe]
+symbols = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "DOGEUSDT",
+           "BNBUSDT", "HYPEUSDT", "SUIUSDT", "LINKUSDT", "LTCUSDT"]
+discovery_enabled = true
+
+[timeframes]
+regime = "240"
+trend = "60"
+setup = "30"
+momentum = "15"
+entry = "5"
+
+[events]
+pre_event_block_minutes = 30
+post_event_block_minutes = 15
+
+[costs]
+# ASSUMPTION: Bybit non-VIP derivatives fees; verify against the live fee schedule.
+taker_fee_pct = 0.055
+maker_fee_pct = 0.020
+base_slippage_bps = 2.0
+
+[backtest]
+min_history_days = 365
+training_days = 90
+validation_days = 30
+out_of_sample_days = 30
+intrabar_assumption = "STOP_FIRST"
+
+[reporting]
+timezone = "Europe/Brussels"

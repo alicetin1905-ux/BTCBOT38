@@ -1,0 +1,243 @@
+# ARCHITECTURE
+
+> Status legend used throughout: **Implemented** = code exists and is tested in this repository.
+> **Planned** = designed here, not yet built. Nothing marked Planned works yet.
+
+## 1. Context and starting point
+
+The repository was empty when Phase 1 began (2026-12-21): no commits, no branches, no code.
+There was no existing functionality to preserve, so this is a greenfield architecture.
+See `IMPLEMENTATION_PLAN.md` §Phase 1 audit for the evidence.
+
+The system is a **paper-trading-only** crypto trading intelligence platform for Bybit USDT
+perpetuals. It must never place a real order. The paper-only rule is enforced in code
+(§8), not just stated in docs.
+
+## 2. Design principles
+
+1. **Quant and AI are separate.** Deterministic code computes indicators, structure,
+   sizing and risk. AI interprets and challenges evidence. AI never computes a size, a
+   balance or a limit.
+2. **The Risk Engine is the only thing that can approve a trade.** The state machine has
+   no path to `ENTRY_PENDING` that skips `RISK_APPROVAL`. A test checks this.
+3. **One source of truth per critical value** (§6).
+4. **Point-in-time correctness.** Every analytical object carries the time it became
+   *known*. Containers reject objects known after their `as_of`. This is how lookahead is
+   prevented.
+5. **Contracts at every boundary.** Modules exchange frozen, validated Pydantic models.
+   Invalid data fails at the boundary, not deep inside a calculation.
+6. **Fail closed.** Missing, stale or unsynchronised data → NO TRADE, never a guess.
+
+## 3. System pipeline
+
+```mermaid
+flowchart LR
+    subgraph Ingest["Data layer"]
+        WS[Bybit public WebSocket] --> DE[Market Data Engine]
+        REST[Bybit public REST] --> DE
+        ARC[Bybit public archives] --> DE
+        NEWS[News / calendar sources] --> EV[Event Intelligence]
+        DE --> DB[(Storage)]
+    end
+    subgraph Analysis["Deterministic analysis"]
+        DE --> Q[Quant Engine<br/>indicators, structure, SMC]
+        Q --> RG[Regime Classifier]
+        Q --> BTC[BTC Influence]
+        DE --> MS[Microstructure]
+        RG & BTC & MS & EV --> SNAP[Decision Snapshot<br/>immutable, timestamped]
+    end
+    subgraph Decide["Decision layer"]
+        SNAP --> ST[Strategy Engine<br/>A/B/C/D]
+        ST -->|candidate| CM[AI Committee<br/>5 agents]
+        CM --> SUP[Trade Supervisor]
+    end
+    subgraph Money["Risk and execution"]
+        SUP --> RE[Risk Engine<br/>sole sizing authority]
+        ACC[Account Engine] --> RE
+        RE -->|RiskApproval| SM[Trade State Machine]
+        SM --> PX[Paper Execution]
+        PX --> ACC
+    end
+    subgraph Learn["Records and learning"]
+        SM --> MEM[Trade Memory]
+        PX --> MEM
+        MEM --> REP[Reports]
+        MEM --> CH[Strategy Challenger<br/>proposals only]
+    end
+    WD[Watchdog] -.blocks entries.-> RE
+    API[FastAPI] --> DASH[React dashboard]
+```
+
+AI cost control: strategies and quantitative filters run first. The committee is called
+only for candidates that pass them, never on every tick.
+
+## 4. Module dependency map
+
+Packages sit in ranked layers. A package may import only packages of a **strictly lower**
+rank. `tests/test_architecture.py` enforces this and also checks that:
+
+- every package is registered in the map,
+- there are no import cycles,
+- AI-facing packages (`committee`, `supervisor`, `challenger`, `strategies`) never import
+  `account`, `risk`, `execution` or `state`.
+
+| Rank | Package | Responsibility | Phase | Status |
+|---:|---|---|---|---|
+| 0 | `core` | Time primitives (UTC, Brussels day bounds) | 1 | **Implemented** |
+| 1 | `contracts` | All typed data contracts and the state transition table | 1 | **Implemented** |
+| 2 | `config` | Central Configuration Manager: load, validate, fingerprint | 1 | **Implemented** |
+| 3 | `storage` | SQLite persistence, migrations, integrity checks | 2 | Planned |
+| 4 | `data` | Bybit REST/WS/archive clients, normalisation, validation | 2 | Planned |
+| 5 | `quant` | Indicators, swings, BOS/CHoCH, SMC, breakout/pullback math | 3 | Planned |
+| 6 | `regime` | Market regime classifier | 3 | Planned |
+| 7 | `btc_influence` | BTC structure, shocks, correlation, influence score | 4 | Planned |
+| 7 | `microstructure` | Order book, trade flow, CVD, walls, slippage | 5 | Planned |
+| 7 | `events` | News/calendar ingestion, dedup, event risk score | 6 | Planned |
+| 8 | `strategies` | Strategy interface and strategies A–D | 8 | Planned |
+| 8 | `committee` | Five-agent committee, debate, scoring | 7 | Planned |
+| 9 | `supervisor` | Trade Supervisor review | 11 | Planned |
+| 10 | `account` | Account Engine: balance, equity, margin, PnL | 9 | Planned |
+| 11 | `risk` | Risk Engine: sizing, limits, daily lock, portfolio exposure | 9 | Planned |
+| 12 | `state` | Trade state machine with persistence and audit | 9 | Planned |
+| 13 | `execution` | Paper execution: fills, fees, slippage, funding, TPs | 9 | Planned |
+| 14 | `memory` | Trade memory, snapshots, similar setups, counterfactuals | 11 | Planned |
+| 14 | `backtest` | Event-driven backtester, walk-forward, Monte Carlo | 10 | Planned |
+| 15 | `tournament` | Strategy leaderboard, ablation, promotion governance | 8/10 | Planned |
+| 15 | `challenger` | Strategy Challenger (writes proposals, never strategies) | 11 | Planned |
+| 16 | `reporting` | Daily/weekly/monthly reports (Brussels time) | 12 | Planned |
+| 16 | `watchdog` | Health monitoring, entry blocking | 2+/13 | Planned |
+| 17 | `orchestrator` | Live loop wiring modules together | 9+ | Planned |
+| 18 | `api` | FastAPI HTTP layer | 1 (min.) / 12 | **Implemented (health + config only)** |
+
+The frontend (`frontend/`, React + TypeScript) consumes only `api` and is planned for
+Phase 12.
+
+Where the ranks put a module in order matters for two pairs:
+- `risk` (11) imports `account` (10). Equity comes from the Account Engine; sizing comes
+  from the Risk Engine.
+- `backtest` (14) imports `risk` and `execution`, so backtests use the **same** risk and
+  execution code as paper trading. There is no separate copy that could drift.
+
+## 5. Contracts (implemented)
+
+All contracts are in `src/btcbot/contracts/`. They are frozen (immutable), reject unknown
+fields, reject float inputs for money (Decimal or exact strings only), and require
+timezone-aware timestamps that are normalised to UTC. Field-level detail is in
+`DATA_DICTIONARY.md`.
+
+| Module | Contracts | Invariants enforced at construction |
+|---|---|---|
+| `market` | Candle, Ticker, Instrument, OrderBookSnapshot, OrderBookUpdate, PublicTrade, FundingRate, OpenInterest | OHLC consistency; candle grid alignment; book sorted and not crossed; source must be a real Bybit source (there is no "synthetic" source) |
+| `events` | NewsEvent | No direction field; social media cannot be CONFIRMED without corroboration; a repeat cannot corroborate its own original |
+| `analysis` | MarketRegime, SwingPoint, MarketStructure, LiquidityLevel, MicrostructureAssessment, BTCInfluenceAssessment | No swing or structure event confirmed after `as_of`; zones carry a detection rule and an invalidation; an unsynchronised book cannot report pressure; BTC opposition forces extra confirmation |
+| `committee` | AgentAssessment, DebateEntry, CommitteeDecision | Only the Risk agent can veto; a veto forces NO_TRADE; all agents share one snapshot; weights sum to 1 |
+| `trading` | StrategySignal, TradeProposal, RiskApproval, PaperOrder, PaperPosition, AccountSnapshot, StateTransition | Bracket ordering; approval only if every check passes and margin = notional/leverage; **stop can never be widened**; **no adding to a position**; `execution_mode` is always `"paper"`; only legal state transitions |
+| `research` | StrategyVersion, StageResult, BacktestResult | APPROVED requires all 8 validation stages passed plus a named human approver; net = gross − fees − funding − slippage |
+
+## 6. Single sources of truth
+
+| Value | Owner | Enforcement |
+|---|---|---|
+| Configuration | `config` (`load_config`) | Implemented. Validated at startup; app refuses to start if invalid |
+| Timestamps / UTC conversion | `core.time` now; `data` for exchange timestamps | Implemented (primitives) |
+| Position size | `risk` → `RiskApproval` | Contract implemented; engine Phase 9 |
+| Account equity | `account` → `AccountSnapshot.equity` | `equity` is a computed field, never stored separately |
+| Indicators | `quant` | Phase 3 |
+| Position state | `state` + `ALLOWED_TRANSITIONS` | Transition table implemented and tested |
+| Strategy version | `tournament` registry → `StrategyVersion` | Contract implemented |
+
+## 7. Time rules
+
+- Everything is stored in UTC. Naive datetimes are rejected. Raw epoch ints are rejected
+  by contracts; adapters must convert explicitly with `core.time.from_epoch_ms` (Bybit
+  sends milliseconds).
+- Calendar rules (3 trades/day, daily loss lock, reports) use `reporting.timezone`
+  (Europe/Brussels). `local_day_bounds` handles DST days of 23 and 25 hours (tested).
+- Every market record keeps `source_ts` (from the exchange) and `ingest_ts` (when we
+  received it).
+
+## 8. Paper-only enforcement (implemented)
+
+- `execution.mode` in config accepts only the literal `"paper"`.
+- `PaperOrder`, `PaperPosition` and `AccountSnapshot` pin `execution_mode` to `"paper"`.
+- `btcbot.PAPER_TRADING_ONLY = True` has no setter or switch.
+- `tests/test_paper_only.py` fails the build if source or config contains Bybit private
+  endpoints (`/v5/order/`, `/v5/position/`, `/v5/account/`, `/v5/asset/`), request-signing
+  headers, `api_secret`, `ccxt`, `pybit`, or the private WebSocket stream.
+- There are no credential settings anywhere in config.
+
+## 9. Market data strategy (design for Phase 2)
+
+Measured from this cloud environment on 2026-12-21:
+
+| Source | Reachable here | Use |
+|---|---|---|
+| `wss://stream.bybit.com/v5/public/linear` | **Yes**: live tickers and klines received | Real-time tickers, klines, order book, trades |
+| `https://api.bybit.com` (and api.bytick.com) | **No**: HTTP 403, CloudFront geo-block | Instruments, historical klines, funding history, OI, recovery |
+| `https://public.bybit.com/trading/` | **Yes**: daily trade files from 2020-03-25 | Historical trades → aggregate to OHLCV |
+| `https://quote-saver.bycsi.com/orderbook/linear/` | **Yes**: from 2023-01-18 | Recorded historical order books |
+
+Design consequences:
+- The data layer takes a `DataSource` interface, so REST, WS and archive adapters are
+  interchangeable. Candles built from archived trades are tagged `bybit.archive`, so they
+  are never mistaken for REST klines.
+- Whether REST is reachable depends on **where the system runs**. It must be re-checked
+  on the user's deployment host. See `KNOWN_LIMITATIONS.md`.
+- Funding-rate and open-interest **history** are only available via REST. Wherever REST
+  is blocked, those inputs are marked unavailable. They are never estimated.
+
+## 10. Database design (Planned for Phase 2+; design only)
+
+SQLite (WAL mode) through a thin repository layer with numbered SQL migrations. Decimal
+values are stored as TEXT so they round-trip exactly. Timestamps are stored as INTEGER
+UTC epoch milliseconds.
+
+| Table | Key | Purpose | Phase |
+|---|---|---|---|
+| `schema_migrations` | version | Applied migrations | 2 |
+| `instruments` | symbol, retrieved_at | Contract specifications over time | 2 |
+| `candles` | symbol, timeframe, open_time, source | OHLCV; UNIQUE key stops duplicates | 2 |
+| `funding_rates` | symbol, funding_time | Funding history | 2 |
+| `open_interest` | symbol, ts, interval | OI history | 2 |
+| `public_trades` | symbol, trade_id | Recorded trades (live recording only) | 5 |
+| `orderbook_snapshots` | symbol, ts | Recorded books (only books we actually recorded) | 5 |
+| `data_quality_events` | id | Gaps, duplicates, stale feeds, disconnects | 2 |
+| `news_events` | event_id; UNIQUE dedup_key | Events and verification state | 6 |
+| `decision_snapshots` | snapshot_id (content hash) | Immutable inputs available at decision time | 7 |
+| `agent_assessments`, `committee_decisions` | ids | Full committee record, including raw AI output | 7 |
+| `strategy_versions` | strategy_id, version | Registry and governance stages | 8 |
+| `trade_proposals`, `risk_approvals` | proposal_id | Proposals and Risk Engine output | 9 |
+| `state_transitions` | append-only | Audit trail for every state change | 9 |
+| `paper_orders`, `paper_positions`, `fills` | ids | Paper execution | 9 |
+| `account_ledger` | append-only | Every cash movement: PnL, fee, funding | 9 |
+| `daily_risk_state` | trading_day (Brussels) | Start-of-day equity, trades, lock. Survives restarts | 9 |
+| `backtest_runs`, `backtest_trades` | run_id | Reproducible backtest output | 10 |
+| `research_proposals` | id | Challenger hypotheses (never applied automatically) | 11 |
+
+Append-only tables (`state_transitions`, `account_ledger`) are never updated in place.
+Balances are derived from the ledger.
+
+## 11. Module failure modes (summary)
+
+| Module | Failure | Required behaviour |
+|---|---|---|
+| data | WS disconnect, gap, stale feed, REST 403/429 | Mark data stale → watchdog blocks entries; keep managing open positions; recover |
+| microstructure | Sequence gap or unsynchronised book | State `DATA_UNAVAILABLE`/`LIQUIDITY_UNSTABLE` (enforced by contract) |
+| events | Source down | Event risk *unknown* is treated as elevated, never as "no risk" |
+| committee | AI timeout or invalid output | No assessment → no trade. Risk controls are unaffected |
+| risk / account | Inconsistent state | Reject all new entries; raise watchdog alarm |
+| state | Restart | Reload persisted states. Daily counters keyed by Brussels day are not reset |
+| config | Invalid or contradictory | Process refuses to start (implemented) |
+
+## 12. AI integration (Planned for Phase 7)
+
+The committee will call an LLM through a provider interface. Each agent gets the same
+structured, timestamped snapshot (features, not raw ticks). Outputs are parsed into
+`AgentAssessment`. Anything that fails validation counts as a missing response. Prompt
+version, model id and raw response are stored. The provider, model and credentials are
+open decisions (see `DECISION_LOG.md` D-008). No AI credentials are needed before Phase 7.
+
+## 13. Deployment (Planned)
+
+Docker image running `python -m btcbot.api` with a persistent volume for SQLite,
+structured JSON logs and `/health` for container health checks. Phase 12.
