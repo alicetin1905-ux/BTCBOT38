@@ -353,3 +353,17 @@ common 0.25. Neighbours: Bitcoin 1.5 and 3 ATR, stop 1.25 and 2.25, and the shar
    70% of the neighbours, and positive without the five best trades. The last rule is new: the Chandelier Exit failed on it.
 2. Then once on 2022-03-15 to 2026-06-24, all stages. That is the eighth look at that period; the interval for eight
    looks (99.4%) is reported next to the verdict.
+
+### Step 1: `follow` in the real engine (2020-06 to 2021-12)
+| Setting | Trades | Average R | LONG / SHORT | Largest drawdown |
+|---|---:|---:|---|---:|
+| Main | 72 | +0.39 (PF 1.87; **without the best five +0.25**) | +0.60 / −0.15 | 17% |
+| Bitcoin 1.5, 3 ATR | 119, 27 | +0.22, +0.32 | | 34%, 13% |
+| Stop 1.25, 2.25 ATR | 79, 66 | +0.20, +0.33 | | 21%, 23% |
+| Stop buffer 0.15, 0.4 | 72, 70 | +0.36, +0.37 | | 20%, 19% |
+| Confirmation 0.4, 0.6 | 75, 60 | +0.37, +0.57 | | 22%, 17% |
+
+Both halves are positive (+0.33, +0.46), and so are all eight neighbours. **It goes on** to the complete validation. Known before that run:
+- LONG only earns, in a period of mostly rising prices.
+- 56 of the 72 trades were in LINK, LTC, ADA and BNB. The validation has ETH, SOL and XRP to trade, as fixed for every idea, so there may be
+  fewer than 100 trades. The four other coins after 2021 stay unseen.
