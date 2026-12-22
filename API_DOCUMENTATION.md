@@ -11,13 +11,14 @@ Liveness and mode information.
 ```json
 {
   "status": "ok",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "execution_mode": "paper",
   "paper_trading_only": true,
   "live_trading_available": false,
   "config_version": "1.0.0",
   "config_fingerprint": "<sha256 of canonical validated config>",
-  "server_time_utc": "2026-12-21T14:00:39.860382+00:00"
+  "server_time_utc": "2026-12-21T14:00:39.860382+00:00",
+  "database_present": true
 }
 ```
 
@@ -53,6 +54,52 @@ funding, trades today, lock) and `day`. Without an account: `null`. Values are a
 `open` (with last price, its time and unrealised PnL), `pending` entry orders and `closed` trades.
 Both answers carry `"execution_mode": "paper"`.
 
+### `GET /api/v1/dashboard`
+The configured coins, the reporting timezone and the current version of every section.
+
+### `GET /api/v1/dashboard/{section}?symbol=BTCUSDT`
+One part of the dashboard. `symbol` matters for `structure`, `liquidity`, `orderflow` and `btc`.
+
+| Section | Content |
+|---|---|
+| `market` | Price, 24 h change, funding, open interest and spread per coin; BTC regime, influence and breadth |
+| `scanner` | Every coin: decision, signal, levels, cost, BTC influence, order book, event risk and all reasons |
+| `committee` | The last 50 decisions, and the newest in full: agents, debate, disagreements, veto |
+| `strategies` | Status, validation stages and study results per version, and results on paper, apart |
+| `trading` | Open positions, waiting orders, closed trades and their figures |
+| `risk` | Balance, equity, margin, open risk, limits, lock, exposure and the equity curve |
+| `structure`, `liquidity`, `orderflow`, `btc` | The analysis of one coin |
+| `events` | Event risk per coin, calendar, publications and the health of the sources |
+| `memory`, `supervisor` | Remembered decisions, lessons, experiments; reviews |
+| `system` | The 17 health checks, what blocks new entries, changes and data problems |
+| `reports` | The stored reports |
+
+Every answer has the same envelope:
+```json
+{"section": "risk", "version": "…", "status": "OK", "generated_at": "…", "as_of": "…",
+ "missing": ["what is not known, in words"], "paper_trading_only": true, "data": {…}}
+```
+`status`: `OK`, `PARTIAL` (see `missing`), `STALE` (last known values, too old to act on), `EMPTY` (nothing yet)
+or `ERROR` (HTTP 500; the other sections go on). Something unknown is `null`, never 0. An unknown section or a coin
+outside the universe gives `404`.
+
+### `WS /api/v1/stream`
+Says which sections changed: `{"type": "versions", "at": "…", "versions": {"risk": "…"}}`. The first message has all
+of them, later ones only what changed, and an empty one every 10 seconds shows that the connection lives. There is no
+data in it: a client fetches the section again and replaces it, so nothing can appear twice. What a client sends is
+ignored. A page of another site is refused.
+
+### Details
+| Endpoint | Content |
+|---|---|
+| `GET /api/v1/committee/{decision_id}` | One decision in full |
+| `GET /api/v1/positions/{position_id}` | One position with its orders, fills, states and ledger entries |
+| `GET /api/v1/reports/{report_id}` | A stored report as JSON |
+| `GET /api/v1/reports/{report_id}/page` | The same as one HTML page |
+
+The dashboard itself is served on `/`. Requests with another host name in the address than 127.0.0.1, localhost or
+`BTCBOT_ALLOWED_HOSTS` get `400`.
+
 There is no endpoint to approve a strategy, place an order or change a position. `POST` to any of these paths returns `405`.
 
 ## Command-line interface (Phase 2)
@@ -67,7 +114,9 @@ Phase 5: `python -m btcbot.microstructure` (`live`, `replay`), or Phase 7:
 `python -m btcbot.committee` (`check`, `snapshot`, `decide`, `spend`, `show`, `verify`). Phase 8:
 `python -m btcbot.tournament` (`strategies`, `signals`, `replay`, `leaderboard`, `journal`, `approve`). Phase 9:
 `python -m btcbot.execution` (`open`, `status`, `history`). Phase 11: `python -m btcbot.memory` (`collect`, `study`,
-`report`, `similar`, `show`) and `python -m btcbot.challenger` (`ideas`, `propose`, `test`, `final`, `list`).
+`report`, `similar`, `show`) and `python -m btcbot.challenger` (`ideas`, `propose`, `test`, `final`, `list`). Phase 12:
+`python -m btcbot.orchestrator`, `python -m btcbot.watchdog`, `python -m btcbot.reporting` (`due`, `make`, `list`, `export`) and
+`python -m btcbot.storage backup`.
 
 ## External APIs consumed
 All market and event data is public and unauthenticated. The AI provider is the only service with
@@ -82,13 +131,3 @@ a key. That key cannot trade, and nothing about the user or the account is sent.
 
 Config validation restricts these URLs to these hosts and schemes. The client refuses any
 REST path outside the allow-list before sending a request.
-
-## Planned (not implemented — do not rely on these)
-| Endpoint | Phase | Purpose |
-|---|---|---|
-| `GET /api/v1/market/overview` | 2–4 | BTC price, regime, influence, breadth, funding |
-| `GET /api/v1/scanner` | 3–8 | Ranked candidates: LONG / SHORT / NO TRADE |
-| `GET /api/v1/committee/{decision_id}` | 12 | Agent assessments, debate, veto |
-| `GET /api/v1/system/health` | 2+/13 | Detailed watchdog state |
-| `GET /api/v1/reports/{daily|weekly|monthly}` | 12 | Reports in Brussels time |
-| `WS /api/v1/stream` | 12 | Real-time dashboard updates |

@@ -222,7 +222,11 @@ def test_reading_days_at_the_same_time_changes_nothing(monkeypatch: pytest.Monke
 
         return asyncio.run(go())
 
-    monkeypatch.setattr(ingest, "ProcessPoolExecutor", ThreadPoolExecutor)
+    monkeypatch.setattr(
+        ingest,
+        "ProcessPoolExecutor",
+        lambda max_workers, mp_context: ThreadPoolExecutor(max_workers),
+    )
     monkeypatch.setattr(ingest, "fetch_trades_alone", alone)
     one, three = load(1), load(3)
     assert one == three

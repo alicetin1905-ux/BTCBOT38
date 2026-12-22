@@ -14,19 +14,73 @@ uv sync                      # creates .venv from uv.lock (includes dev tools)
 uv run pytest -q
 uv run ruff check . && uv run ruff format --check .
 uv run mypy
+cd frontend && npm ci && npm test && npm run build     # only after a change in frontend/ (Node 22)
+```
+`npm run build` writes the dashboard into `src/btcbot/api/static`; commit it with the sources. A test fails when the
+two do not belong together. `frontend/e2e/check.mjs` compares every number on every screen with the API in a real
+browser; how to start it is in the file.
+
+## Run the system
+Load the history once. The archive has a day from the next one on, so start with 65 days until yesterday:
+```bash
+for s in BTCUSDT ETHUSDT SOLUSDT; do    # every coin of [universe] in config/default.toml
+  uv run python -m btcbot.data backfill-archive --symbol $s --days 65 --jobs 3
+done
+```
+Then two programs, each in its own terminal:
+```bash
+uv run python -m btcbot.orchestrator            # follows the market; Ctrl-C to stop
+uv run python -m btcbot.api                     # the dashboard: http://127.0.0.1:8000
+```
+Both can be stopped and started at any moment; nothing stored is lost. Run one orchestrator per database.
+
+### With Docker
+```bash
+docker compose up -d --build
+docker compose run --rm market python -m btcbot.data backfill-archive --symbol BTCUSDT --days 65   # per coin
+docker compose ps                               # both must say "healthy"
+docker compose logs -f market
+docker compose down                             # the data stay in the volume; "down -v" deletes them
 ```
 
-## Run the API
+### Is it healthy?
 ```bash
-uv run python -m btcbot.api                     # http://127.0.0.1:8000
-curl -s localhost:8000/health
+uv run python -m btcbot.watchdog                # exit code 0: new positions would be allowed
+uv run python -m btcbot.watchdog --integrity    # also reads the whole database file
 ```
-Environment variables:
+The page "System" shows the same. New entries are blocked while a required check fails or cannot be done; open
+positions are always kept. The block ends by itself when the data are good again.
+
+| Message | What to do |
+|---|---|
+| the market process has been silent | Start `btcbot.orchestrator`; look at its log |
+| missing 5M bars | Wait for the repair (every hour; without REST the next day), or run `backfill-archive` |
+| calendar not up to date | Read the log of "news and calendars"; the OMB schedule needs yearly work (below) |
+| exchange time differs | Set the clock of the computer |
+| ledger and position differ | Stop, keep a copy of the database, and find the cause before anything else |
+
+### Backup
+```bash
+uv run python -m btcbot.storage backup backups/btcbot-2026-12-22.sqlite
+docker compose exec market python -m btcbot.storage backup /app/data/backup/2026-12-22.sqlite
+docker compose cp market:/app/data/backup/2026-12-22.sqlite .
+```
+Safe while everything runs. The copy is checked and never overwrites a file. To restore: stop both programs, put the
+copy at `data/btcbot.sqlite`, and remove `btcbot.sqlite-wal` and `btcbot.sqlite-shm` next to it.
+
+### Reports
+A finished day, week or month gets one final report, made by the orchestrator as soon as its candles are complete, and
+after 12 hours at the latest. `python -m btcbot.reporting due|list|make|export`; `make daily` shows the day so far.
+
+### Settings
 | Variable | Default | Purpose |
 |---|---|---|
 | `BTCBOT_CONFIG` | `config/default.toml` | Which config file to load (selects a file; it cannot override values) |
-| `BTCBOT_HOST` | `127.0.0.1` | Bind address |
-| `BTCBOT_PORT` | `8000` | Port |
+| `BTCBOT_HOST` | `127.0.0.1` | Bind address of the dashboard. **There is no login**: leave it |
+| `BTCBOT_PORT` | `8000` | Port, also of `compose.yaml` |
+| `BTCBOT_DB` | `data.db_path` | Database of the dashboard |
+| `BTCBOT_ALLOWED_HOSTS` | none | Other names for this computer in the address bar, comma separated |
+| `BTCBOT_LOG_LEVEL` | `INFO` | Logs are JSON lines on stderr; secrets are hidden |
 | `BTCBOT_ANTHROPIC_API_KEY` | none | Only for `provider = "anthropic"`. The default uses the login of Claude Code (Phase 7) |
 
 If the configuration is invalid or contradictory, the process exits at startup with a

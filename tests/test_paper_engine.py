@@ -998,7 +998,7 @@ def test_a_complete_paper_trade() -> None:
 def test_cli_and_api(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     db = tmp_path / "x.sqlite"
     assert main(["--db", str(db), "status"]) == 1
-    web = TestClient(create_app(db=db))
+    web = TestClient(create_app(db=db), base_url="http://127.0.0.1")
     empty = web.get("/api/v1/account").json()
     assert (empty["execution_mode"], empty["account"]) == ("paper", None)
     assert web.get("/api/v1/positions").json()["open"] == []
@@ -1012,7 +1012,7 @@ def test_cli_and_api(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None
     opened(k)
     k.bar(100, 101, 100, 101)
     k.submit(proposal(symbol=SOL, proposal_id="p2", created_at=k.now))
-    web = TestClient(create_app(db=path))
+    web = TestClient(create_app(db=path), base_url="http://127.0.0.1")
     a = web.get("/api/v1/account").json()["account"]
     assert (D(a["equity"]), D(a["used_margin"])) == (2020, 804)  # 400, and 20% of 2,020
     body = web.get("/api/v1/positions").json()

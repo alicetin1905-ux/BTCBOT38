@@ -38,13 +38,19 @@ rejected, two have too few trades. Figures: [TEST_REPORT.md](TEST_REPORT.md).
 **Phase 11 of 13 (memory, supervisor and controlled learning) is complete**: every decision is kept with what
 was known at that moment, an independent supervisor can stop a trade or lower its risk, and a challenger tests
 new ideas as new versions. It never changes a strategy, a setting or a limit by itself.
+**Phase 12 of 13 (dashboard, reports and operations) is complete**: a process that follows the market and judges
+every coin after each 5 minutes, a dashboard with live updates, 17 health checks that block new entries when
+something is wrong, daily, weekly and monthly reports in Brussels time, and Docker. **It shows and records; it
+does not trade yet.** Connecting committee, supervisor, Risk Engine and paper engine in one loop is Phase 13.
 See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for authoritative progress.
 
 ## Quick start
 ```bash
 uv sync
 uv run pytest -q
-uv run python -m btcbot.api      # GET http://127.0.0.1:8000/health
+uv run python -m btcbot.orchestrator    # follow the market (leave it running)
+uv run python -m btcbot.api             # the dashboard: http://127.0.0.1:8000
+docker compose up -d --build            # or both of them in Docker, see OPERATIONS.md
 uv run python -m btcbot.data probe                      # REST / WS / archive reachability
 uv run python -m btcbot.data backfill-archive --days 3  # BTCUSDT candles from public archives
 uv run python -m btcbot.data live --seconds 60          # live WS ingest with staleness checks
@@ -59,6 +65,8 @@ uv run python -m btcbot.tournament --db data/btcbot.sqlite replay    # all strat
 uv run python -m btcbot.backtest --help                              # simulation over years, with validation
 uv run python -m btcbot.memory --help                                # decisions, alternatives, similar setups
 uv run python -m btcbot.challenger --help                            # weaknesses, proposals, experiments
+uv run python -m btcbot.watchdog                                     # health: may new positions be opened?
+uv run python -m btcbot.reporting --help                             # daily, weekly and monthly reports
 ```
 
 ## Documentation
@@ -68,7 +76,7 @@ uv run python -m btcbot.challenger --help                            # weaknesse
 | [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) | Phase status, audit, roadmap, session log |
 | [RISK_SPECIFICATION.md](RISK_SPECIFICATION.md) | Limits, sizing formulas, daily lock |
 | [DATA_DICTIONARY.md](DATA_DICTIONARY.md) | Every contract and its invariants |
-| [API_DOCUMENTATION.md](API_DOCUMENTATION.md) | Implemented and planned endpoints |
+| [API_DOCUMENTATION.md](API_DOCUMENTATION.md) | Endpoints of the dashboard |
 | [BACKTEST_SPECIFICATION.md](BACKTEST_SPECIFICATION.md) | Data, simulation, validation and limits for passing |
 | [TEST_REPORT.md](TEST_REPORT.md) | Test results |
 | [DECISION_LOG.md](DECISION_LOG.md) | Technical decisions and open questions |

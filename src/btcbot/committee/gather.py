@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Sequence
 from dataclasses import replace
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from btcbot.btc_influence.engine import BTC, ETH, REQUIRED, BtcInfluenceEngine, Key
 from btcbot.committee.snapshot import SnapshotInputs, build_snapshot
@@ -32,16 +32,18 @@ def gather_inputs(
 ) -> tuple[SnapshotInputs, dict[Key, Analysis]]:
     """What is known about ``symbol`` at ``t``, and all analyses used, BTC included.
 
-    Candles after ``t`` are not read. Strategies and committee both start from this."""
+    Candles after ``t`` are not read, and as far back as the backtest does. Strategies and
+    committee both start from this."""
     repo, tfs = MarketRepository(conn), cfg.timeframes
     own = (tfs.regime, tfs.trend, tfs.setup, tfs.momentum, tfs.entry)
     want: list[Key] = [(symbol, tf) for tf in own]
     want += [(BTC, tf) for tf in REQUIRED]
     want += [(s, Timeframe.H1) for s in (symbol, ETH)]
+    first = t - timedelta(days=cfg.backtest.context_days)
     found: dict[Key, Analysis] = {}
     for sym, tf in dict.fromkeys(want):
         # A bar that is still open at ``t`` is ignored by the analysis itself.
-        candles = repo.get_candles(sym, tf, end=t)
+        candles = repo.get_candles(sym, tf, first, t)
         if candles:
             found[(sym, tf)] = analyse(Bars.from_candles(candles), cfg.quant)
 

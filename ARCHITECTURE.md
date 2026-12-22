@@ -104,13 +104,13 @@ rank. `tests/test_architecture.py` enforces this and also checks that:
 | 15 | `backtest` | Historical simulation, validation, final test, report | 10 | **Implemented** |
 | 16 | `memory` | Trade memory, similar setups, counterfactuals, calibration | 11 | **Implemented** |
 | 17 | `challenger` | Strategy Challenger (writes proposals and experiments, never strategies) | 11 | **Implemented** |
-| 18 | `reporting` | Daily/weekly/monthly reports (Brussels time) | 12 | Planned |
-| 18 | `watchdog` | Health monitoring, entry blocking | 2+/13 | Planned |
-| 19 | `orchestrator` | Live loop wiring modules together | 9+ | Planned |
-| 20 | `api` | FastAPI HTTP layer | 1 (min.) / 12 | **Implemented (health, config, tournament)** |
+| 18 | `reporting` | Values of the dashboard; daily, weekly and monthly reports (Brussels time) | 12 | **Implemented** |
+| 18 | `watchdog` | Health checks; says whether new entries are allowed | 12 | **Implemented** |
+| 19 | `orchestrator` | Follows the market and judges every coin. The trading loop is Phase 13 | 12/13 | **Implemented (market part)** |
+| 20 | `api` | FastAPI HTTP layer | 1 (min.) / 12 | **Implemented** (read-only) |
 
-The frontend (`frontend/`, React + TypeScript) consumes only `api` and is planned for
-Phase 12.
+The frontend (`frontend/`, React + TypeScript) consumes only `api`. Its built files are in
+`src/btcbot/api/static` (D-121).
 
 Where the ranks put a module in order matters for these:
 - `risk` (11) imports `account` (10). Equity comes from the Account Engine; sizing comes
@@ -418,7 +418,33 @@ proposal ─► experiment: stored as an attempt ─► complete validation as a
 The model call of the supervisor uses the budget, limits and ledger of the committee
 (`committee/requests.py`).
 
-## 10. Database design (tables of Phases 2–11 implemented)
+## 9i. Market process, health, dashboard and reports (implemented in Phase 12)
+
+```
+Bybit public streams ─► market process (the only writer) ─► SQLite ─► API (read-only) ─► browser
+                          │ every 2 s: last state, heartbeat           │ versions per section
+                          │ every minute: one measurement per coin     └─ WebSocket: "risk changed"
+                          │ after each 5M close: a judgement of every coin, in separate processes
+                          ├ news and calendars, repair of candles, contract specifications
+                          ├ every minute: 17 health checks, changes are stored
+                          └ after a period ended: its report, once
+```
+
+| Module | Role |
+|---|---|
+| `orchestrator/desk` | The parts above. Each one goes on when another fails. It makes no proposal and opens no position |
+| `tournament/scan` | One coin at one moment, with the same context and strategies as the committee's snapshot |
+| `watchdog/checks` | One small check each. What cannot be checked is UNKNOWN and blocks like a failure |
+| `reporting/figures`, `views` | One calculation for the dashboard and the reports, so they cannot differ |
+| `reporting/periods` | Days, ISO weeks and months in Brussels, also of 23 and 25 hours |
+| `reporting/build`, `make`, `render` | The sections of §25, each with its basis: paper account, observed, simulation or hypothetical |
+| `api/sections`, `stream` | One answer per section with a version; only the version travels over the WebSocket |
+| `core/logs` | JSON lines; keys, tokens and passwords are hidden |
+
+The browser replaces a whole section when its version changed. It never adds a message to a list, so a repeated,
+late or lost message cannot show a trade twice.
+
+## 10. Database design (tables of Phases 2–12 implemented)
 
 SQLite (WAL mode) through a thin repository layer with numbered SQL migrations. Decimal
 values are stored as TEXT so they round-trip exactly. Timestamps are stored as INTEGER
@@ -429,7 +455,7 @@ UTC epoch milliseconds.
 overwrite each other), `funding_rates`, `open_interest`, `long_short_ratio` (added) and
 `data_quality_events`; migration 0002 the four `event_*` tables; migration 0004 the four
 committee tables; migration 0005 the five strategy tables; migration 0006 the paper trading
-tables; migration 0007 the five backtest tables; migration 0008 the six tables of Phase 11.
+tables; migration 0007 the five backtest tables; migration 0008 the six tables of Phase 11; migration 0009 the five of Phase 12.
 
 | Table | Key | Purpose | Phase |
 |---|---|---|---|
@@ -458,6 +484,10 @@ tables; migration 0007 the five backtest tables; migration 0008 the six tables o
 | `decision_records`, `decision_outcomes` | content hash; record, alternative | Every decision with what was known then, and what followed. Append-only | 11 (created) |
 | `supervisor_reviews` | proposal_id | One review per proposal. Append-only | 11 (created) |
 | `change_proposals`, `experiments`, `experiment_results` | ids | Hypotheses, every attempt to test one, and the outcome. Append-only; never applied automatically | 11 (created) |
+| `latest_views` | component, symbol | Last state and heartbeats, for display and health only. Overwritten | 12 (created) |
+| `market_samples`, `coin_scans` | symbol, moment | One measurement a minute; one judgement per 5M close | 12 (created) |
+| `health_changes` | seq | Every change of a health check. Append-only | 12 (created) |
+| `period_reports` | content hash | Reports; one final report per period. Append-only | 12 (created) |
 
 Order books and public trades go to recording files instead of tables (D-045).
 
@@ -475,6 +505,8 @@ Balances are derived from the ledger.
 | supervisor | Unknown input, no or late answer, no fact behind an approval | NO_TRADE (implemented). Without a review the Risk Engine refuses |
 | risk / account | Missing information; incomplete record; another process wrote | Refuse the trade; refuse to start; refuse the step and load again (implemented) |
 | state | Restart or crash | Everything is reloaded; a step is stored completely or not at all; the day is not reset (implemented) |
+| market process | Stopped or silent for 15 s | The watchdog blocks new entries; the dashboard shows the last values as out of date (implemented) |
+| api | A section fails | That section says why; the others go on (implemented) |
 | config | Invalid or contradictory | Process refuses to start (implemented) |
 
 ## 12. AI integration (implemented in Phase 7; no real model has answered yet)
@@ -510,7 +542,9 @@ gather → build_snapshot → filters ──blocked─────────�
 - Another provider needs one class with `complete()`, a price list and a value in the
   configuration.
 
-## 13. Deployment (Planned)
+## 13. Deployment (implemented in Phase 12)
 
-Docker image running `python -m btcbot.api` with a persistent volume for SQLite,
-structured JSON logs and `/health` for container health checks. Phase 12.
+`compose.yaml` runs two containers from one image: `market` (the only writer) and `dashboard` (read-only). They
+share one volume with the SQLite database. Both run without root rights, on a read-only file system, with a health
+check, a restart policy and JSON logs of limited size. The port is open on 127.0.0.1 only. Without Docker the same two
+commands run directly. See OPERATIONS.md.

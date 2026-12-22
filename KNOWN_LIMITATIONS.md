@@ -1,12 +1,13 @@
 # KNOWN LIMITATIONS
 
-Current as of Phase 9 (2026-12-21). Only implemented behaviour is described as working.
+Current as of Phase 12 (2026-12-22). Only implemented behaviour is described as working.
 
 ## Scope
 - Implemented: market data, analysis, regime, BTC influence, microstructure, events, the AI
   committee (not yet tried with a real model), four strategies and their tournament, Risk Engine,
-  simulated account, paper execution and backtester. There is **no** dashboard, periodic reporting or
-  process that runs all of this by itself.
+  simulated account, paper execution, backtester, memory, supervisor, challenger, dashboard, reports and
+  health checks. There is **no** process yet that takes a signal through committee, supervisor and Risk
+  Engine to a paper trade by itself (Phase 13). The market process shows and records.
 - No strategy is approved, so the system answers NO TRADE. No profitability is claimed or implied.
 
 ## Data access
@@ -246,9 +247,23 @@ Current as of Phase 9 (2026-12-21). Only implemented behaviour is described as w
   Typical risk will therefore be well below the 5% ceiling (RISK_SPECIFICATION.md §3).
   The user confirmed this is intended (D-013).
 
+## Dashboard and reports
+- The watchdog says whether new entries are allowed. Nothing opens entries by itself yet, so the block has only
+  been tested as an answer, not in a running trading loop (Phase 13).
+- `latest_views` holds the last state only and is overwritten. No decision is reconstructed from it.
+- A live judgement uses the last 60 days of candles, as the backtest does. Older levels are not seen (D-126).
+- Without REST the 24-hour price change, long-term candles and repair depend on the public archive, which has a
+  day only after it ended. Until then the watchdog reports missing candles and blocks new entries.
+- Judging ten coins took 33 seconds after a 5M close on the development machine, and 49 while tests were running.
+- A coin without any candle is not repaired automatically: its history is loaded once by hand.
+- Drawdown and equity are measured at the end of each day, not within the day.
+- Sharpe and Sortino need 30 recorded days. Regimes per trade are only known for remembered trades.
+- A final report is not made again when missing data arrive later than 12 hours after its period.
+- Pages were checked in Chromium only.
+
 ## Operational
-- API has no authentication. It binds to 127.0.0.1 by default. Do not expose it publicly.
-- No Docker image or deployment configuration yet (Phase 12).
-- Server clock drift relative to exchange time is **not monitored**, except that a book whose
-  timestamp is more than 5 s away from its arrival is refused (Phase 5). `probe` reports the
-  skew only where REST works; `CLOCK_SKEW` events exist but nothing raises them yet.
+- The dashboard has no login. It binds to 127.0.0.1 and refuses other host names. Do not expose it.
+- The Docker image was built and run on Linux x86-64 only. The committee's Claude login is not in the image; the
+  containers do not need it, since nothing in them asks a model.
+- The process keeps no backups by itself; OPERATIONS.md has the command.
+- Values in `[desk]` and `[watchdog]` are unvalidated starting values (D-033).

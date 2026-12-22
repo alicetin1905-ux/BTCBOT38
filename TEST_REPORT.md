@@ -1,5 +1,45 @@
 # TEST REPORT
 
+## Phase 12 — Dashboard, reports and operations (0.12.0) — 2026-12-22
+
+| Check | Result |
+|---|---|
+| `pytest` on Python 3.13 and 3.12 | 1711 passed on each (145 new) |
+| Frontend tests (vitest), tsc | 15 passed, clean |
+| ruff, ruff format, mypy --strict | clean |
+| 79 planted mistakes in market process, watchdog, reports and API | all caught. The first round missed 15, which led to new tests |
+| Browser check: ten screens, light, dark and 390 px wide | Every number shown is in an answer of the API; no error, nothing too wide, nothing loaded from elsewhere |
+
+### Live runs on Bybit's public streams
+| Run | Messages | Disconnects | Parse errors | Result |
+|---|---:|---:|---:|---|
+| 12 minutes, ten coins | 131,357 | 0 | 0 | 30 bars stored; ten coins judged after both closes, no failure |
+| 200 seconds, after changes | 36,763 | 0 | 0 | Health failed at the start and recovered by itself |
+| 5.5 minutes, final version | 57,601 | 0 | 0 | 10 bars stored; ten coins judged; every live check recovered. Missing history kept new entries blocked, as intended |
+
+REST is blocked here (D-028), so contract specifications and quick repair were not available; the health page says so.
+
+### Docker (Linux x86-64)
+Image built from `Dockerfile` and started with `compose.yaml`: both containers healthy, live data on the dashboard, not
+root, another host name refused. After `down` and `up` all rows were still there. The market process stopped within a
+second with exit code 0, and a backup from the running container was complete. For the test only, the certificate and
+proxy of this development environment were added from outside the project.
+
+### Load
+Twenty windows opening at once: 18 s before, 1.3 s after calculating one section at a time (D-123).
+
+### Found and fixed
+- A stream that fell silent stopped the storing of the last state, because the event was written inside another
+  transaction: the moment when it matters most.
+- The watchdog did not notice a price beyond the stop of an open position (D-125), nor a heartbeat from the future.
+- A price from the future counted as current.
+- Two lucky trades put a strategy above one with 874 trades in the ranking.
+- A final report could be made while yesterday's candles were still on their way.
+- The size of the database was rounded in the browser instead of the backend.
+
+Not verified: running for days, other browsers than Chromium, Docker on a Mac, and the block on new entries in a real
+trading loop (Phase 13).
+
 ## Phase 11 — Memory, supervisor and controlled learning (0.11.0) — 2026-12-22
 
 | Check | Result |

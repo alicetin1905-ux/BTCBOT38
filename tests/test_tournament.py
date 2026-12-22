@@ -761,7 +761,8 @@ def test_api_shows_the_tournament(
     stored: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     def get(db: Path) -> Any:
-        r = TestClient(create_app(load_config(), db)).get("/api/v1/tournament")
+        web = TestClient(create_app(load_config(), db), base_url="http://127.0.0.1")
+        r = web.get("/api/v1/tournament")
         assert r.status_code == 200
         return r.json()
 

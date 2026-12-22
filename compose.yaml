@@ -1,0 +1,44 @@
+# docker compose up -d --build    then open http://127.0.0.1:8000
+#
+# Two processes and one database. The dashboard is reachable from this computer only: there
+# is no login, so do not change 127.0.0.1 below without reading OPERATIONS.md.
+x-base: &base
+  image: btcbot
+  build: .
+  restart: unless-stopped
+  init: true
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  volumes: [data:/app/data]
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "5" }
+
+services:
+  market:
+    <<: *base
+    command: [python, -m, btcbot.orchestrator]
+    stop_grace_period: 90s
+    environment:
+      BTCBOT_LOG_LEVEL: ${BTCBOT_LOG_LEVEL:-INFO}
+    healthcheck:
+      test: [CMD, python, -m, btcbot.watchdog, --alive]
+      interval: 30s
+      timeout: 15s
+      start_period: 60s
+  dashboard:
+    <<: *base
+    ports: ["127.0.0.1:${BTCBOT_PORT:-8000}:8000"]
+    environment:
+      BTCBOT_HOST: 0.0.0.0 # inside the container only; see ports
+      BTCBOT_LOG_LEVEL: ${BTCBOT_LOG_LEVEL:-INFO}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      start_period: 20s
+
+volumes:
+  data:

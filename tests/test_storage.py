@@ -17,6 +17,7 @@ from btcbot.contracts.market import (
     QualitySeverity,
 )
 from btcbot.storage import db
+from btcbot.storage.__main__ import main as backup_command
 from btcbot.storage.market_repo import MarketRepository
 
 T = datetime(2026, 12, 21, tzinfo=UTC)
@@ -50,10 +51,10 @@ def repo() -> MarketRepository:
 def test_migrations_are_idempotent(tmp_path: Path) -> None:
     path = tmp_path / "t.sqlite"
     conn = db.connect(path)
-    assert db.applied_versions(conn) == [1, 2, 3, 4, 5, 6, 7, 8]
+    assert db.applied_versions(conn) == [1, 2, 3, 4, 5, 6, 7, 8, 9]
     assert db.migrate(conn) == []
     conn.close()
-    assert db.applied_versions(db.connect(path)) == [1, 2, 3, 4, 5, 6, 7, 8]
+    assert db.applied_versions(db.connect(path)) == [1, 2, 3, 4, 5, 6, 7, 8, 9]
 
 
 def test_unknown_migration_in_database_is_refused(tmp_path: Path) -> None:
@@ -163,3 +164,15 @@ def test_quality_event_round_trip(repo: MarketRepository) -> None:
 def test_count_rejects_unknown_table(repo: MarketRepository) -> None:
     with pytest.raises(ValueError):
         repo.count("candles; DROP TABLE candles")
+
+
+def test_backup_is_complete_checked_and_never_overwrites(tmp_path: Path) -> None:
+    path, copy = tmp_path / "t.sqlite", tmp_path / "copies" / "one.sqlite"
+    conn = db.connect(path)  # stays open: the program goes on during a backup
+    conn.execute("INSERT INTO health_changes (at_ms, name, state, detail) VALUES (1,'x','OK','x')")
+    assert backup_command(["backup", str(copy), "--db", str(path)]) == 0
+    assert [p.name for p in copy.parent.iterdir()] == ["one.sqlite"]
+    assert db.connect(copy).execute("SELECT name FROM health_changes").fetchone()[0] == "x"
+    assert backup_command(["backup", str(copy), "--db", str(path)]) == 1
+    assert backup_command(["backup", str(tmp_path / "x"), "--db", str(tmp_path / "none")]) == 1
+    assert not (tmp_path / "x").exists()

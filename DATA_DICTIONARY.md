@@ -253,6 +253,17 @@ OPEN / PARTIAL_TP1 → CLOSED is allowed (stop-out or TP3/manual close).
 | Lesson | At least 100 pairs; interval by whole weeks, stricter because nine alternatives are compared |
 | Calibrated | At least 200 scored results, at least two groups, average difference at most 5 points, better than the average win rate, and every group within its own interval |
 
+## Running system and reports (`contracts/operations.py`, Phase 12)
+| Contract | Rules |
+|---|---|
+| `Heartbeat` | A running part, its start and its counters. Silence means that it does not run |
+| `MarketSample` | One coin at the start of a minute. Not received is empty, never an old value |
+| `StrategyNote` | What one strategy said; a signal if and only if it saw a trade |
+| `CoinScan` | All strategies on one coin at one moment: a snapshot or an error. Only an approved strategy can be a candidate |
+| `HealthCheck`, `SystemHealth` | OK, WARNING, FAILED or UNKNOWN. A required check that is FAILED or UNKNOWN blocks new entries |
+| `ReportSection` | State COMPLETE, PARTIAL, NOTHING (looked, nothing there) or MISSING (not measured), and a basis: PAPER, OBSERVED, SIMULATION or HYPOTHETICAL |
+| `PeriodReport` | A period in Brussels time with its sections; `final` only after it ended |
+
 ## Tournament (`contracts/tournament.py`)
 All results are in R: profit or loss divided by the distance from the fill to the first stop.
 | Contract | Key fields | Invariants |
@@ -351,6 +362,15 @@ Migration `0008_memory.sql` (Phase 11). Triggers refuse any change or removal.
 | `change_proposals` | proposal_id | strategy_id, created_at_ms, payload |
 | `experiments` | experiment_id | proposal_id, strategy_id, attempt (unique per strategy), started_at_ms, payload |
 | `experiment_results` | experiment_id | payload |
+
+Migration `0009_live_views.sql` (Phase 12).
+| Table | Primary key | Columns |
+|---|---|---|
+| `latest_views` | component, symbol | at_ms, payload. The only table that is overwritten: display and health only |
+| `market_samples` | symbol, at_ms | payload (MarketSample JSON) |
+| `coin_scans` | symbol, as_of_ms | payload (CoinScan JSON) |
+| `health_changes` | seq | at_ms, name, state, detail. No change or removal |
+| `period_reports` | report_id (content hash) | kind, period_start_ms, generated_at_ms, final (once per period), payload. No change or removal |
 
 Order books, public trades and liquidations are not stored in the database. They are recorded
 on request to gzip files (below, D-045).

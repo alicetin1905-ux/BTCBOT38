@@ -20,7 +20,7 @@ earlier claims.
 | 9 | Risk, portfolio, account, paper execution, state machine | **COMPLETE** | 2026-12-21. All 11 criteria pass in tests with made-up contract specifications. Without real ones (D-029) every proposal is refused |
 | 10 | Backtesting and statistical validation | **COMPLETE** | 2026-12-22. All 10 criteria pass. The result is negative: no strategy passed; two are rejected, two have too few trades |
 | 11 | Trade memory, supervisor, challenger | **COMPLETE** | 2026-12-22. All 8 criteria pass. The supervisor's model was tested with scripted answers only, like the committee (Phase 7) |
-| 12 | Dashboard, reporting, operations | NOT_STARTED | |
+| 12 | Dashboard, reporting, operations | **COMPLETE** | 2026-12-22. All 8 criteria pass. The market process shows and records; the trading loop is Phase 13 |
 | 13 | Integration and certification | NOT_STARTED | |
 
 ## Saved for later: actions on the owner's computer
@@ -804,6 +804,40 @@ strategy is approved, so the system still answers NO TRADE. Details: TEST_REPORT
 
 ---
 
+## Phase 12 — Dashboard, reporting and operations — COMPLETE
+
+### Analysis findings (step A, 2026-12-22)
+- Every module could be asked from the command line, but nothing ran continuously, so there was nothing live to
+  show. The market part of the orchestrator is therefore built now and the trading loop in Phase 13 (D-116).
+- The API had five read-only endpoints and no frontend, health check or report existed.
+- Account, committee, memory and studies already had complete records. Only the live state and the judgements of
+  coins without a trade were not stored.
+
+### Plan
+1. Contracts, configuration, migration 0009, live storage.
+2. Market process with a scan of every coin after each 5M close (D-116, D-117).
+3. Watchdog and reports (D-119, D-120, D-124).
+4. API with versions per section, WebSocket, dashboard (D-118, D-121 to D-123).
+5. Tests for the eight criteria, planted mistakes, live run, Docker, documentation.
+
+### Acceptance criteria (§44)
+| # | Criterion | Result |
+|---:|---|---|
+| 1 | Dashboard API | Pass: every section has a fixed form that is compared with the types of the frontend, with data, without a database, with an old one and with a broken part |
+| 2 | Real-time updates | Pass: only versions travel; repeated messages change nothing; after a lost connection every trade is still shown once |
+| 3 | Account reconciliation | Pass: dashboard, account, ledger and reports give the same figures; a planted difference of 1 USDT fails the check |
+| 4 | Position history | Pass: open, closed and waiting, each with orders, fills, states and ledger; kept after a restart |
+| 5 | Risk visualisation | Pass: balance, margin, open risk, limits, lock, exposure and equity curve, equal to the Risk Engine's own figures |
+| 6 | Report generation | Pass: all items of §25; one final report per period; hypothetical results apart |
+| 7 | Timezone boundaries | Pass: days of 23, 24 and 25 hours, weeks over two years, trades at 23:55 and 00:05 |
+| 8 | System health reporting | Pass: 17 checks, each with a planted fault; unknown blocks; recovery only with valid data |
+
+### Remaining after this phase
+- The trading loop itself, and with it the block on new entries at work (Phase 13).
+- A run of days or weeks. The longest live run so far lasted 12 minutes.
+
+---
+
 ## Roadmap for Phases 2–13
 
 Each phase follows the §46 workflow: analyse → plan → implement → test → verify →
@@ -826,7 +860,7 @@ use a recorded fake provider. Live AI calls only after a provider decision.
 
 **Phase 8 — Strategies A–D + tournament registry.** Implemented. **Phase 9 — Money.** Implemented.
 **Phase 10 — Backtester.** Implemented.
-**Phase 11 — Memory, supervisor, challenger.** Implemented. **Phase 12 — Dashboard and reports.**
+**Phase 11 — Memory, supervisor, challenger.** Implemented. **Phase 12 — Dashboard and reports.** Implemented.
 **Phase 13 — Certification.**
 
 ## Risks and dependencies
@@ -1031,3 +1065,13 @@ use a recorded fake provider. Live AI calls only after a provider decision.
 - **Tests:** 1566 passed on each (191 new); ruff and mypy clean.
 - **Blockers:** none for Phase 12. Open: D-029, the live check of Phase 7, D-036.
 - **Exact next action:** Phase 12 step A (dashboard and reports), on the owner's instruction.
+
+### Session 15 — 2026-12-22 (Phase 12)
+- **Current phase:** Phase 12 → COMPLETE. Phase 7 stays TESTED. Version 0.12.0.
+- **Completed:** market process, coin scan, watchdog, reports, API sections and stream, dashboard, backup, JSON logs,
+  Docker, migration 0009, tests, planted mistakes, live runs, browser checks, documentation.
+- **Remaining:** nothing in Phase 12.
+- **Tests:** 1711 passed on each (145 new), 15 of the frontend; ruff, mypy and tsc clean.
+- **Blockers:** none to start Phase 13. For a real paper trade: D-029 and an approved strategy (there is none). Open: the
+  live check of Phase 7, D-036.
+- **Exact next action:** Phase 13 step A (integration and certification), on the owner's instruction.

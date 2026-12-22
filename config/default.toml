@@ -394,5 +394,21 @@ max_calibration_error = 0.05
 [challenger]
 max_attempts = 10                  # per strategy on the same history; each needs more proof
 
+[desk]
+view_seconds = 2                   # how often the last market state is written for the dashboard
+bar_wait_seconds = 20              # after a 5M close: wait this long for the bars of all coins
+scan_jobs = 3                      # coins judged at the same time, each in its own process
+repair_minutes = 60                # how often missing candles are looked for
+repair_days = 3                    # without REST: whole days are read from the public archive
+instruments_hours = 6              # how often contract specifications are asked (REST only)
+
+[watchdog]
+heartbeat_seconds = 15             # a running part must report within this time
+scan_minutes = 12                  # the newest judgement of every coin must be younger
+history_days = 30                  # candles are checked for holes over this period
+max_missing_bars = 0               # 5M bars per coin in that period
+error_minutes = 15                 # disconnects and errors in this period give a warning
+max_spread_bps = 20.0              # a wider spread is abnormal
+
 [reporting]
 timezone = "Europe/Brussels"

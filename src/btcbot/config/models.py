@@ -693,6 +693,26 @@ class ChallengerConfig(Contract):
     max_attempts: Annotated[int, Field(ge=2, le=50)]  # per strategy on the same history
 
 
+class DeskConfig(Contract):
+    """The process that follows the market. Nothing here influences a decision."""
+
+    view_seconds: int = Field(ge=1, le=60)
+    bar_wait_seconds: int = Field(ge=1, le=120)
+    scan_jobs: int = Field(ge=1, le=16)
+    repair_minutes: int = Field(ge=5)
+    repair_days: int = Field(ge=1, le=60)
+    instruments_hours: int = Field(ge=1)
+
+
+class WatchdogConfig(Contract):
+    heartbeat_seconds: int = Field(ge=2)
+    scan_minutes: int = Field(ge=6)  # a scan every five minutes, plus its calculation
+    history_days: int = Field(ge=1)
+    max_missing_bars: int = Field(ge=0)
+    error_minutes: int = Field(ge=1)
+    max_spread_bps: float = Field(gt=0)
+
+
 class ReportingConfig(Contract):
     timezone: str
 
@@ -732,6 +752,8 @@ class AppConfig(Contract):
     supervisor: SupervisorConfig
     memory: MemoryConfig
     challenger: ChallengerConfig
+    desk: DeskConfig
+    watchdog: WatchdogConfig
     reporting: ReportingConfig
 
     @model_validator(mode="after")
@@ -740,4 +762,6 @@ class AppConfig(Contract):
             raise ValueError("the maintenance margin leaves no room at the maximum leverage")
         if self.supervisor.call_timeout_seconds >= self.paper.max_proposal_age_seconds:
             raise ValueError("a review may not take longer than a proposal stays valid")
+        if self.watchdog.heartbeat_seconds < 3 * self.desk.view_seconds:
+            raise ValueError("the watchdog would call a healthy process silent")
         return self

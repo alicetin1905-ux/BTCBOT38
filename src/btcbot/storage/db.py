@@ -29,6 +29,14 @@ def connect(path: str | Path) -> sqlite3.Connection:
     return conn
 
 
+def connect_read_only(path: str | Path) -> sqlite3.Connection:
+    """Open an existing database without any possibility to change it. No migrations."""
+    uri = f"{Path(path).resolve().as_uri()}?mode=ro"
+    conn = sqlite3.connect(uri, uri=True, isolation_level=None)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
 def _available() -> list[tuple[int, str, Path]]:
     found = []
     for f in sorted(MIGRATIONS_DIR.glob("*.sql")):
@@ -40,6 +48,10 @@ def _available() -> list[tuple[int, str, Path]]:
     if versions != list(range(1, len(versions) + 1)):
         raise MigrationError(f"migrations must be numbered 1..n without gaps: {versions}")
     return found
+
+
+def latest_version() -> int:
+    return _available()[-1][0]
 
 
 def applied_versions(conn: sqlite3.Connection) -> list[int]:

@@ -1,5 +1,22 @@
 # CHANGELOG
 
+## [0.12.0] — 2026-12-22 — Phase 12: dashboard, reports and operations
+### Added
+- `orchestrator`: follows the public streams, stores the last state and one measurement a minute, and judges
+  every coin after each 5M close. Reads news and calendars and repairs candles. It does not trade.
+- Dashboard (React and TypeScript) with ten screens and live updates, served by the API.
+- `GET /api/v1/dashboard`, `/dashboard/{section}`, `/committee/{id}`, `/positions/{id}`, `/reports/{id}` and
+  `WS /api/v1/stream`.
+- `watchdog`: 17 health checks and the answer whether new entries are allowed.
+- `reporting`: daily, weekly and monthly reports in Brussels time, as page and as JSON.
+- `python -m btcbot.orchestrator`, `watchdog`, `reporting` and `storage backup`.
+- Dockerfile, `compose.yaml`, JSON logs without secrets.
+- Migration 0009 (five tables), config `[desk]` and `[watchdog]`.
+### Changed
+- The API refuses unknown host names and sends a content policy with every page.
+- `/health` also says whether there is a database.
+
+
 ## [0.11.0] — 2026-12-22 — Phase 11: memory, supervisor and controlled learning
 ### Added
 - `supervisor`: reviews every proposal between committee and Risk Engine, with rules in code and one question

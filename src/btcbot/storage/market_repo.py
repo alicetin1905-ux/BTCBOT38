@@ -142,6 +142,26 @@ class MarketRepository:
             for t, r in sorted(best.items())
         }
 
+    def open_times(
+        self, symbol: str, timeframe: Timeframe, start: datetime, end: datetime
+    ) -> list[datetime]:
+        """Which bars exist in [start, end), from any source."""
+        rows = self._conn.execute(
+            "SELECT DISTINCT open_time_ms FROM candles WHERE symbol=? AND timeframe=?"
+            " AND open_time_ms>=? AND open_time_ms<? ORDER BY open_time_ms",
+            (symbol, timeframe.value, to_epoch_ms(start), to_epoch_ms(end)),
+        )
+        return [from_epoch_ms(r[0]) for r in rows]
+
+    def bar_count(self, symbol: str, timeframe: Timeframe, start: datetime, end: datetime) -> int:
+        """How many bars exist in [start, end), whatever the source. Counted by the database."""
+        row = self._conn.execute(
+            "SELECT COUNT(DISTINCT open_time_ms) FROM candles WHERE symbol=? AND timeframe=?"
+            " AND open_time_ms>=? AND open_time_ms<?",
+            (symbol, timeframe.value, to_epoch_ms(start), to_epoch_ms(end)),
+        ).fetchone()
+        return int(row[0])
+
     def last_open_time(
         self, symbol: str, timeframe: Timeframe, sources: Sequence[DataSource] = SOURCE_PREFERENCE
     ) -> datetime | None:

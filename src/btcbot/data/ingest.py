@@ -13,6 +13,7 @@ from concurrent.futures import Future, ProcessPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
+from multiprocessing import get_context
 
 import httpx2
 
@@ -188,7 +189,8 @@ async def backfill_archive(
     """
     if jobs <= 1:
         return await _store_days(http, base_url, repo, symbol, days, timeframes, clock, on_day)
-    with ProcessPoolExecutor(max_workers=jobs) as pool:
+    # Fresh processes: a copy would share this one's connections.
+    with ProcessPoolExecutor(max_workers=jobs, mp_context=get_context("spawn")) as pool:
         return await _store_days(
             http, base_url, repo, symbol, days, timeframes, clock, on_day, (pool, 2 * jobs)
         )
@@ -371,8 +373,7 @@ def missing_ranges(
     end: datetime,
 ) -> list[tuple[datetime, datetime]]:
     """Bars absent from storage (any source) within [start, end)."""
-    have = [c.open_time for c in repo.get_candles(symbol, timeframe, start, end)]
-    return find_gaps(have, timeframe, start, end)
+    return find_gaps(repo.open_times(symbol, timeframe, start, end), timeframe, start, end)
 
 
 async def recover_gaps_rest(
