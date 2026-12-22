@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:foaf="http://xmlns.com/foaf/0.1/" xmlns:og="http://ogp.me/ns#" xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#" xmlns:schema="http://schema.org/" xmlns:sioc="http://rdfs.org/sioc/ns#" xmlns:sioct="http://rdfs.org/sioc/types#" xmlns:skos="http://www.w3.org/2004/02/skos/core#" xmlns:xsd="http://www.w3.org/2001/XMLSchema#" version="2.0" xml:base="https://www.cftc.gov/">
+  <channel>
+    <title>Press Releases</title>
+    <link>https://www.cftc.gov/</link>
+    <description/>
+    <language>en</language>
+    
+    <item>
+  <title>CFTC Staff Removes Annual Affirmation Requirement from No-Action Position for Certain Commodity Pool Operators </title>
+  <link>https://www.cftc.gov/PressRoom/PressReleases/9338-26</link>
+  <description/>
+  <pubDate>Thu, 17 Dec 2026 17:50:35 +0000</pubDate>
+    <guid isPermaLink="true">https://www.cftc.gov/PressRoom/PressReleases/9338-26</guid>
+    </item>
+<item>
+  <title>Joint Readout of CFTC-SEC Examinations Summit with FINRA and NFA</title>
+  <link>https://www.cftc.gov/PressRoom/PressReleases/9337-26</link>
+  <description/>
+  <pubDate>Tue, 15 Dec 2026 18:52:36 +0000</pubDate>
+    <guid isPermaLink="true">https://www.cftc.gov/PressRoom/PressReleases/9337-26</guid>
+    </item>
+<item>
+  <title>CFTC Announces December 16 Launch Date for Semiweekly Publication of the COT Report </title>
+  <link>https://www.cftc.gov/PressRoom/PressReleases/9336-26</link>
+  <description/>
+  <pubDate>Mon, 14 Dec 2026 15:42:10 +0000</pubDate>
+    <guid isPermaLink="true">https://www.cftc.gov/PressRoom/PressReleases/9336-26</guid>
+    </item>
+<item>
+  <title>CFTC Staff Extends Temporary No-Action Letter on Capital and Financial Reporting for Certain U.K. Nonbank Swap Dealers</title>
+  <link>https://www.cftc.gov/PressRoom/PressReleases/9335-26</link>
+  <description/>
+  <pubDate>Mon, 07 Dec 2026 21:28:15 +0000</pubDate>
+    <guid isPermaLink="true">https://www.cftc.gov/PressRoom/PressReleases/9335-26</guid>
+    </item>
+</channel></rss>

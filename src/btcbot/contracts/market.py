@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import itertools
 from datetime import datetime
-from typing import Literal, Self
+from decimal import Decimal
+from enum import StrEnum
+from typing import Annotated, Literal, Self
 
 from pydantic import Field, model_validator
 
@@ -26,8 +28,9 @@ from btcbot.contracts.common import (
 from btcbot.core.time import to_epoch_ms
 
 #: Where a record originated. ``bybit.archive`` = public.bybit.com /
-#: quote-saver historical dumps. There is deliberately no "synthetic" source.
-DataSource = Literal["bybit.rest", "bybit.ws", "bybit.archive"]
+#: quote-saver historical dumps. ``bybit.monthly`` = the monthly 5M kline export there.
+#: There is deliberately no "synthetic" source.
+DataSource = Literal["bybit.rest", "bybit.ws", "bybit.archive", "bybit.monthly"]
 
 
 class MarketRecord(Contract):
@@ -45,7 +48,7 @@ class Candle(MarketRecord):
     low: PositiveDecimal
     close: PositiveDecimal
     volume: NonNegativeDecimal  # base-asset quantity
-    turnover: NonNegativeDecimal  # quote (USDT) value
+    turnover: NonNegativeDecimal | None  # quote (USDT) value; None = the source has none
     confirmed: bool  # True only once the bar has closed
 
     @property
@@ -101,7 +104,7 @@ class Instrument(Contract):
     qty_step: PositiveDecimal
     min_order_qty: PositiveDecimal
     max_order_qty: PositiveDecimal
-    min_notional: NonNegativeDecimal
+    min_notional: NonNegativeDecimal | None = None  # undocumented in Bybit v5; None if absent
     max_leverage: PositiveDecimal
     funding_interval_minutes: int = Field(gt=0)
     retrieved_at: UtcDatetime
@@ -159,6 +162,14 @@ class PublicTrade(MarketRecord):
     is_block_trade: bool = False
 
 
+class LiquidationEvent(MarketRecord):
+    """One public liquidation (Bybit ``allLiquidation``)."""
+
+    liquidated_side: Side  # BUY = a long position was liquidated (forced selling)
+    size: PositiveDecimal
+    bankruptcy_price: PositiveDecimal  # not the execution price
+
+
 class FundingRate(MarketRecord):
     funding_rate: FinDecimal  # may be negative
     funding_time: UtcDatetime
@@ -167,3 +178,62 @@ class FundingRate(MarketRecord):
 class OpenInterest(MarketRecord):
     open_interest: NonNegativeDecimal
     interval: Literal["5min", "15min", "30min", "1h", "4h", "1d"]
+
+
+class LongShortRatio(MarketRecord):
+    """Bybit account long/short ratio (share of accounts net long vs net short)."""
+
+    period: Literal["5min", "15min", "30min", "1h", "4h", "1d"]
+    buy_ratio: Annotated[Decimal, Field(ge=0, le=1)]
+    sell_ratio: Annotated[Decimal, Field(ge=0, le=1)]
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        if abs(self.buy_ratio + self.sell_ratio - 1) > Decimal("0.01"):
+            raise ValueError("buy_ratio + sell_ratio must be ~1")
+        return self
+
+
+class QualityIssueKind(StrEnum):
+    GAP = "GAP"
+    DUPLICATE = "DUPLICATE"
+    REVISION_CONFLICT = "REVISION_CONFLICT"  # same key, different values: original kept
+    OUT_OF_ORDER = "OUT_OF_ORDER"
+    MISALIGNED = "MISALIGNED"
+    STALE = "STALE"
+    INVALID_RECORD = "INVALID_RECORD"
+    DISCONNECT = "DISCONNECT"
+    RECONNECT = "RECONNECT"
+    API_ERROR = "API_ERROR"
+    ACCESS_BLOCKED = "ACCESS_BLOCKED"  # HTTP 403: geo-block or IP ban
+    MAINTENANCE = "MAINTENANCE"
+    METADATA_CHANGED = "METADATA_CHANGED"
+    CLOCK_SKEW = "CLOCK_SKEW"
+
+
+class QualitySeverity(StrEnum):
+    INFO = "INFO"
+    WARNING = "WARNING"
+    CRITICAL = "CRITICAL"  # entries must be blocked while unresolved
+
+
+class DataQualityEvent(Contract):
+    kind: QualityIssueKind
+    severity: QualitySeverity
+    detected_at: UtcDatetime
+    details: NonEmptyStr
+    symbol: Symbol | None = None
+    timeframe: Timeframe | None = None
+    stream: str | None = None  # e.g. "kline.5.BTCUSDT" or "rest:/v5/market/kline"
+    window_start: UtcDatetime | None = None
+    window_end: UtcDatetime | None = None
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        if (
+            self.window_start is not None
+            and self.window_end is not None
+            and self.window_end < self.window_start
+        ):
+            raise ValueError("window_end before window_start")
+        return self

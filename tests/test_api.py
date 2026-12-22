@@ -11,7 +11,7 @@ from btcbot.config.loader import ConfigError, load_config
 
 @pytest.fixture
 def client() -> TestClient:
-    return TestClient(create_app())
+    return TestClient(create_app(), base_url="http://127.0.0.1")
 
 
 def test_health_reports_paper_only(client: TestClient) -> None:

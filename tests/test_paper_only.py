@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import ast
 import re
+import socket
 from pathlib import Path
 
 import pytest
@@ -10,6 +12,7 @@ from pydantic import ValidationError
 
 import btcbot
 from btcbot.config.loader import ConfigError, parse_config
+from tests.paper_helpers import Desk
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -58,3 +61,51 @@ def test_order_contracts_are_pinned_to_paper(valid_position_kwargs: dict[str, ob
 
     with pytest.raises(ValidationError):
         PaperPosition(**{**valid_position_kwargs, "execution_mode": "live"})
+
+
+# ------------------------------------------------------- Phase 9: no way out
+SIMULATION = ("account", "risk", "state", "execution")
+OUTSIDE = {"httpx", "httpx2", "requests", "aiohttp", "urllib", "http", "socket", "ssl",
+           "websockets", "anthropic", "subprocess"}  # fmt: skip
+
+
+def _imports(package: str) -> set[str]:
+    out = set()
+    for f in (ROOT / "src/btcbot" / package).rglob("*.py"):
+        for node in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Import):
+                out |= {a.name for a in node.names}
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                out.add(node.module)
+    return out
+
+
+@pytest.mark.parametrize("package", SIMULATION)
+def test_the_simulation_cannot_reach_the_network(package: str) -> None:
+    found = _imports(package)
+    assert found
+    assert not {m for m in found if m.split(".")[0] in OUTSIDE}
+    assert not {m for m in found if m.startswith("btcbot.data")}  # the exchange client
+
+
+def test_a_complete_trade_opens_no_connection(monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse(*_: object, **__: object) -> None:
+        raise AssertionError("the simulation tried to use the network")
+
+    monkeypatch.setattr(socket, "socket", refuse)
+    monkeypatch.setattr(socket, "create_connection", refuse)
+    k = Desk()
+    k.submit()
+    k.bar(100, 100, 100, 100)
+    k.bar(98, 98, 98, 98)
+    assert len(k.repo.fills()) == 2
+
+
+def test_every_stored_order_and_position_says_paper() -> None:
+    k = Desk()
+    k.submit()
+    k.bar(100, 100, 100, 100)
+    sql = "SELECT payload FROM paper_orders UNION ALL SELECT payload FROM paper_positions"
+    rows = [r[0] for r in k.conn.execute(sql)]
+    assert len(rows) == 5
+    assert all('"execution_mode":"paper"' in r for r in rows)

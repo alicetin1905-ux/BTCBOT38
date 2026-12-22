@@ -33,6 +33,7 @@ def proposal(**over: Any) -> TradeProposal:
         "direction": "LONG",
         "strategy_id": "breakout",
         "strategy_version": "0.1.0",
+        "setup_id": "setup-1",
         "snapshot_id": "snap-1",
         "created_at": T,
         "order_type": "LIMIT",
@@ -112,6 +113,9 @@ def approval(**over: Any) -> RiskApproval:
         "leverage": "5",
         "required_margin": "200",
         "risk_amount": "20",
+        "risk_budget": "20",
+        "max_margin": "200",
+        "max_notional": "1000",
         "est_fees": "1.1",
         "est_slippage": "0.2",
         "checks": {"margin_cap": True, "daily_loss": True},
@@ -124,6 +128,9 @@ def test_risk_approval_invariants() -> None:
     approval()
     with pytest.raises(ValidationError):
         approval(required_margin="250")  # != notional / leverage
+    for low in ({"risk_budget": "19"}, {"max_margin": "199"}, {"max_notional": "999"}):
+        with pytest.raises(ValidationError, match="own limits"):
+            approval(**low)
     with pytest.raises(ValidationError):
         approval(checks={"margin_cap": True, "daily_loss": False})
     with pytest.raises(ValidationError):
@@ -182,6 +189,7 @@ def test_order_invariants() -> None:
         "quantity": "1",
         "limit_price": "100",
         "reduce_only": False,
+        "purpose": "ENTRY",
         "status": "PENDING",
         "created_at": T,
     }
@@ -192,6 +200,10 @@ def test_order_invariants() -> None:
         PaperOrder.model_validate({**base, "filled_qty": "2", "avg_fill_price": "100"})
     with pytest.raises(ValidationError):
         PaperOrder.model_validate({**base, "status": "FILLED"})
+    with pytest.raises(ValidationError, match="only reduces"):
+        PaperOrder.model_validate({**base, "purpose": "STOP"})
+    with pytest.raises(ValidationError, match="only reduces"):
+        PaperOrder.model_validate({**base, "reduce_only": True})
 
 
 # ------------------------------------------------------------ state machine
@@ -274,6 +286,9 @@ def test_account_equity_identity() -> None:
     assert a.equity == Decimal(1925)
     assert a.daily_pnl == Decimal(-75)
     assert "equity" in a.model_dump()
+    raw = a.model_dump(exclude={"equity", "daily_pnl"})
+    with pytest.raises(ValidationError, match="wallet must equal"):
+        AccountSnapshot.model_validate({**raw, "wallet_balance": Decimal(1960)})
 
 
 # --------------------------------------------------------------- committee
@@ -304,14 +319,22 @@ WEIGHTS = {
 
 
 def decision(assessments: list[AgentAssessment], **over: Any) -> CommitteeDecision:
+    revised = [a.model_copy(update={"stage": "REVISED"}) for a in assessments]
     base: dict[str, Any] = {
         "decision_id": "d1",
         "snapshot_id": "snap-1",
         "as_of": T,
+        "completed_at": T,
+        "outcome": "CANDIDATE",
         "initial_assessments": assessments,
+        "revised_assessments": revised,
         "component_weights": WEIGHTS,
         "component_scores": dict.fromkeys(WEIGHTS, 80.0),
+        "reject_below": 75,
+        "high_quality_at": 85,
         "final_score": 80,
+        "recommended_action": "LONG",
+        "strategy_id": "breakout",
         "final_action": "LONG",
         "risk_veto": False,
         "rationale": "aligned",
@@ -326,15 +349,12 @@ def test_only_risk_agent_may_veto() -> None:
 
 
 def test_committee_veto_forces_no_trade() -> None:
-    agents = [assessment(r) for r in ROLES[:3]] + [
-        assessment("RISK_CONTRARIAN", veto=True, direction="NO_TRADE"),
-        assessment("HEAD_TRADER"),
-    ]
-    with pytest.raises(ValidationError):
+    agents = [assessment(r, veto=r == "RISK_CONTRARIAN") for r in ROLES]
+    with pytest.raises(ValidationError, match="risk_veto is False"):
         decision(agents)  # veto present but not recorded
-    with pytest.raises(ValidationError, match="NO_TRADE"):
+    with pytest.raises(ValidationError, match="forces NO_TRADE"):
         decision(agents, risk_veto=True)  # Head Trader cannot override veto
-    decision(agents, risk_veto=True, final_action="NO_TRADE")
+    decision(agents, risk_veto=True, final_action="NO_TRADE", outcome="VETOED")
 
 
 def test_committee_requires_same_snapshot_and_unique_roles() -> None:

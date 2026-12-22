@@ -72,6 +72,25 @@ def test_fingerprint_is_stable_and_sensitive(default_toml: str) -> None:
         ("min_history_days = 365", "min_history_days = 90", "min_history_days"),
         ('intrabar_assumption = "STOP_FIRST"', 'intrabar_assumption = "TP_FIRST"', "intrabar"),
         ("[risk]\n", "[risk]\nsurprise = 1\n", "surprise"),
+        ("ema_slow = 50", "ema_slow = 250", "ema_fast < ema_slow < ema_trend"),
+        ("macd_fast = 12", "macd_fast = 30", "macd_fast"),
+        ("swing_right = 3 ", "swing_right = 0 ", "swing_right"),
+        ("displacement_min_body_ratio = 0.6", "displacement_min_body_ratio = 1.5", "body_ratio"),
+        ("low_volatility_percentile = 20.0", "low_volatility_percentile = 90.0", "below high"),
+        ("contraction_ratio = 0.67", "contraction_ratio = 1.2", "contraction_ratio"),
+        ("weight_momentum_15m = 0.20", "weight_momentum_15m = 0.25", "sum to exactly 1"),
+        (
+            "min_correlation_samples = 72\nsupportive",
+            "min_correlation_samples = 500\nsupportive",
+            "exceeds",
+        ),
+        ("max_correlation = 0.70", "max_correlation = 1.0", "max_correlation"),
+        ("severe_loss_share = 0.66", "severe_loss_share = 0.33", "severe_loss_share"),
+        ("min_correlation_samples = 72\nstress", "min_correlation_samples = 200\nstress", "fit in"),
+        ("maintenance_margin_pct = 2.0", "maintenance_margin_pct = 20.0", "leaves no room"),
+        ("max_stop_to_liquidation = 0.80", "max_stop_to_liquidation = 1.0", "max_stop"),
+        ("reject_at = 25.0", "reject_at = 45.0", "reject_at"),
+        ("supportive_at = 60.0", "supportive_at = 45.0", "supportive_at"),
     ],
 )
 def test_invalid_or_contradictory_config_rejected(
@@ -96,3 +115,38 @@ def test_env_var_selects_file(
     alt.write_text(default_toml.replace('config_version = "1.0.0"', 'config_version = "1.0.1"'))
     monkeypatch.setenv("BTCBOT_CONFIG", str(alt))
     assert load_config().config.config_version == "1.0.1"
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "why"),
+    [
+        (
+            'ws_public_url = "wss://stream.bybit.com/v5/public/linear"',
+            'ws_public_url = "wss://stream.bybit.com/v5/private"',
+            "public linear",
+        ),
+        (
+            'rest_base_url = "https://api.bybit.com"',
+            'rest_base_url = "http://api.bybit.com"',
+            "rest_base_url",
+        ),
+        (
+            'rest_base_url = "https://api.bybit.com"',
+            'rest_base_url = "https://evil.example.com"',
+            "rest_base_url",
+        ),
+        (
+            'archive_base_url = "https://public.bybit.com"',
+            'archive_base_url = "https://example.org"',
+            "archive_base_url",
+        ),
+        ("ws_ping_interval_seconds = 20.0", "ws_ping_interval_seconds = 45.0", "ping interval"),
+        ("rest_max_requests_per_second = 5.0", "rest_max_requests_per_second = 500.0", "rest_max"),
+    ],
+)
+def test_data_endpoints_restricted_to_bybit_public(
+    default_toml: str, old: str, new: str, why: str
+) -> None:
+    assert old in default_toml
+    with pytest.raises(ConfigError, match=why):
+        parse_config(default_toml.replace(old, new, 1))

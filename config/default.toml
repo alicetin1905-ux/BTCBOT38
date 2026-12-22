@@ -39,7 +39,9 @@ stop_to_tp1_after_tp2 = true
 reference_pct = 0.30
 min_pct = 0.15
 max_pct = 0.60
-volatility_aware = true
+volatility_aware = true            # also requires min_atr..max_atr (ATR of the entry timeframe)
+min_atr = 0.5
+max_atr = 3.0
 
 [committee]
 reject_below = 75.0
@@ -51,6 +53,33 @@ liquidity_smc = 0.25
 momentum_volume = 0.20
 head_trader = 0.15
 risk_execution = 0.15
+
+# D-008, D-070: model, monthly maximum and the use of the own Claude subscription were
+# chosen by the user. Without budget or provider there is no committee, so no trade.
+[committee.ai]
+provider = "claude-code"         # own subscription; "anthropic" = API key, billed per use
+max_subscription_use = 0.80      # the rest of the limit stays free for the user
+model = "claude-haiku-5-5"       # per agent: [committee.ai.role_models] HEAD_TRADER = "..."
+effort = "medium"
+max_output_tokens = 8000         # includes the model's reasoning
+max_prompt_bytes = 90000
+call_timeout_seconds = 90
+decision_timeout_seconds = 300
+max_attempts = 2
+max_concurrent_calls = 5
+monthly_budget_usd = 20.00       # hard maximum per UTC month; at list price, see D-070
+max_decisions_per_day = 12
+min_minutes_between_decisions = 15
+max_snapshot_age_seconds = 120
+min_verified_evidence = 2
+
+# USD per million tokens; official price list read on 2026-12-21.
+[committee.ai.prices."claude-haiku-5-5"]
+input = 0.10
+output = 0.50
+cache_write = 0.125
+cache_read = 0.01
+max_prompt_tokens = 100000       # above this the provider charges more
 
 [universe]
 symbols = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "DOGEUSDT",
@@ -65,8 +94,41 @@ momentum = "15"
 entry = "5"
 
 [events]
+# Official sources only, chosen by the user (DECISION_LOG D-048).
+enabled_sources = ["omb-indicators-2027", "nyfed-calendar", "bea-calendar", "fomc-calendar",
+                   "fed-press", "cftc-press", "ecb-press", "boe-news", "boj-news", "bitcoin-core"]
+# Block windows around major scheduled macro events (master prompt section 16).
 pre_event_block_minutes = 30
 post_event_block_minutes = 15
+# Everything below is an unvalidated starting value (D-033).
+major_macro = ["CPI", "PPI", "EMPLOYMENT", "GDP", "PCE", "FOMC_DECISION", "FOMC_PRESS_CONFERENCE"]
+approach_minutes = 240           # score rises over this period before an event
+aftermath_minutes = 120          # and falls back to zero after it
+block_when_events_unknown = true
+unknown_risk_score = 50
+news_relevance_hours = 24
+story_window_hours = 48
+story_similarity = 0.5           # shared title words / all title words
+repeat_similarity = 0.85         # wording this close is a copy, not a second origin
+min_independent_origins = 2
+impact_low = 15
+impact_medium = 35
+impact_high = 70
+impact_critical = 95
+factor_unverified = 0.7
+factor_speculation = 0.4
+factor_btc_event_on_altcoin = 0.8
+social_score_cap = 40
+caution_at = 40
+critical_min_hold_minutes = 60
+stable_window_minutes = 15
+stable_max_sample_gap_seconds = 300
+stable_max_volatility_ratio = 1.5
+stable_max_spread_ratio = 1.5
+stable_min_depth_ratio = 0.6
+reaction_bars = 12               # 5M bars after the event
+reaction_baseline_bars = 288     # 5M bars before the event
+reaction_min_samples = 5
 
 [costs]
 # ASSUMPTION: Bybit non-VIP derivatives fees; verify against the live fee schedule.
@@ -74,12 +136,283 @@ taker_fee_pct = 0.055
 maker_fee_pct = 0.020
 base_slippage_bps = 2.0
 
+# Extra limits next to [risk]. They only make a trade smaller or refuse it (D-086).
+# Unvalidated starting values (D-033).
+[portfolio]
+max_correlation = 0.70             # of 1H returns, counted in the direction of both trades
+correlation_hours = 168
+min_correlation_samples = 72
+stress_btc_move_pct = 10.0         # sudden BTC move in which no stop works
+elevated_loss_share = 0.33         # of the daily loss limit: from here at most 2.5% risk
+severe_loss_share = 0.66           # from here at most 1.25%
+
+# Assumptions of the simulated execution. Unvalidated.
+[paper]
+max_proposal_age_seconds = 60
+market_entry_timeout_seconds = 300 # no market data in this time: cancelled
+limit_entry_timeout_minutes = 15
+max_participation = 0.10           # of the traded volume of a step
+funding_reserve_pct = 0.03         # of the position; counts against the risk budget
+maintenance_margin_pct = 2.0       # ASSUMPTION, not Bybit's tiered table
+max_stop_to_liquidation = 0.80     # the stop may use this part of the distance
+max_instrument_age_days = 7
+
 [backtest]
 min_history_days = 365
 training_days = 90
 validation_days = 30
 out_of_sample_days = 30
 intrabar_assumption = "STOP_FIRST"
+holdout_days = 180                 # the newest part; used once, after all other stages passed
+context_days = 60                  # candles before the first decision of a part
+part_days = 60                     # decisions are calculated in parts of this length
+spread_bps = 1.0                   # ASSUMPTION; half of it is paid at every fill
+impact_coefficient = 1.0           # ASSUMPTION: impact = c x recent range x sqrt(size / volume)
+impact_bars = 12                   # 5M bars before the fill
+instrument_days = 30               # contract steps are read from the candles of this period
+min_notional = 5.0                 # ASSUMPTION
+adverse_funding_pct = 0.01         # per 8 hours, always paid: only in the cost scenarios
+
+# When a stage counts as passed. Fixed on 2026-12-22, before the first result (D-097).
+[validation]
+max_drawdown_pct = 30.0
+min_profit_factor = 1.0            # the lower confidence bound must be positive as well
+bootstrap_samples = 5000
+confidence_pct = 95.0              # two-sided interval, resampled per week
+min_windows_positive = 0.55        # of the out-of-sample windows with trades
+min_fold_trades = 10               # fewer in training: the standard parameters are used
+max_overfit_probability = 0.50     # from combinations of periods (CSCV)
+overfit_blocks = 10
+min_variants_positive = 0.70       # of the neighbouring parameter sets
+cost_multipliers = [1.5, 2.0]      # must stay profitable at the first, the second is reported
+monte_carlo_runs = 5000
+monte_carlo_max_drawdown_pct = 40.0  # 95th percentile
+ruin_loss_pct = 50.0
+max_ruin_probability = 0.01
+max_loss_probability = 0.05        # of ending below the start
+min_regimes = 2                    # with enough trades and a positive average
+min_holdout_trades = 30
+
+[data]
+# Public market data only. Hosts are validated against an allow-list of Bybit
+# public endpoints; private/trading endpoints cannot be configured.
+rest_base_url = "https://api.bybit.com"
+ws_public_url = "wss://stream.bybit.com/v5/public/linear"
+archive_base_url = "https://public.bybit.com"
+db_path = "data/btcbot.sqlite"
+rest_max_requests_per_second = 5.0   # Bybit IP limit is 600 per 5 s; stay far below
+rest_timeout_seconds = 10.0
+rest_max_retries = 3
+ws_ping_interval_seconds = 20.0
+ws_receive_timeout_seconds = 30.0    # no message for this long => reconnect
+ws_max_backoff_seconds = 60.0
+ticker_stale_after_seconds = 30.0
+kline_stale_after_seconds = 90.0
+orderbook_stale_after_seconds = 10.0
+trade_stale_after_seconds = 120.0
+
+[quant]
+# Phase 3. Initial values are conventional defaults and are NOT validated for
+# profitability (validation happens in Phases 8-10). See DECISION_LOG D-033.
+sma_period = 20
+ema_fast = 20
+ema_slow = 50
+ema_trend = 200
+rsi_period = 14
+macd_fast = 12
+macd_slow = 26
+macd_signal = 9
+atr_period = 14
+bb_period = 20
+bb_std = 2.0
+relative_volume_period = 20
+momentum_period = 10
+volatility_period = 20
+volume_acceleration_period = 10
+swing_left = 3                    # bars before a pivot that must be lower (higher)
+swing_right = 3                   # closed bars after a pivot before it is confirmed
+equal_tolerance_atr = 0.10        # equal highs/lows and swing labels (x ATR)
+sr_tolerance_atr = 0.25           # support/resistance clustering and invalidation (x ATR)
+sr_swing_lookback = 50            # confirmed swings considered for clustering
+exhaustion_rsi_divergence = 5.0   # RSI points
+consolidation_bars = 12
+consolidation_max_range_atr = 2.0
+displacement_range_atr = 1.5
+displacement_min_body_ratio = 0.6
+fvg_min_size_atr = 0.10
+order_block_lookback = 10
+
+[regime]
+volatility_lookback = 100         # bars for the ATR% percentile
+high_volatility_percentile = 80.0
+low_volatility_percentile = 20.0
+bandwidth_lag = 10                # Bollinger bandwidth now vs this many bars ago
+expansion_ratio = 1.5
+contraction_ratio = 0.67
+exhaustion_window = 10            # bars an exhaustion event stays relevant
+
+[btc_influence]
+# Phase 4. Unvalidated starting values (DECISION_LOG D-033 applies).
+weight_structure_4h = 0.30
+weight_regime_4h = 0.25
+weight_structure_1h = 0.25
+weight_momentum_15m = 0.20
+correlation_hours = 168            # 7 days of 1H returns
+min_correlation_samples = 72
+supportive_at = 60.0
+opposing_at = 40.0
+reject_at = 25.0
+shock_move_bars = 3                # k: 5M bars in the rapid-move window
+shock_move_sigma = 4.0             # z
+shock_lookback = 288               # 1 day of 5M returns for sigma
+shock_relative_volume = 4.0
+shock_atr_ratio = 1.8
+shock_atr_lag = 12                 # ATR now vs 12 bars (1 h) ago
+shock_choch_hours = 2
+shock_cooldown_bars = 6            # shock stays active 30 min after its last trigger
+relative_bars = 24                 # 1H bars for relative strength and ETH/BTC change
+
+[microstructure]
+# Phase 5. Unvalidated starting values (DECISION_LOG D-033 applies).
+orderbook_depth = 200              # levels per side; Bybit offers 50, 200, 1000
+sample_interval_ms = 500           # book history used for stability and walls
+history_seconds = 300
+min_history_seconds = 60           # no state before this much uninterrupted book
+max_feed_delay_seconds = 5.0       # exchange timestamp vs arrival
+imbalance_levels = 10
+imbalance_window_seconds = 30      # imbalance is averaged: one instant is noise
+flow_short_seconds = 60
+flow_long_seconds = 300
+min_trades = 20
+large_trade_multiple = 10.0        # vs the median trade
+exhaustion_delta = 0.40            # |buy - sell| / total: "strong" flow
+exhaustion_move_bps = 3.0          # strong flow that moves price less than this = absorption
+exhaustion_rate_ratio = 0.50       # flow rate now vs before = fading
+pressure_weight_imbalance = 0.40
+pressure_weight_flow = 0.60
+pressure_at = 0.25
+wall_multiple = 10.0               # vs the median level on that side
+wall_min_share = 0.05              # of the visible depth on that side
+wall_max_distance_bps = 50.0
+wall_persist_seconds = 30
+wall_drop_fraction = 0.70          # losing this much of its peak = gone
+wall_rapid_cancel_seconds = 5
+wall_link_seconds = 3              # replenishment / migration must follow within this
+wall_size_tolerance = 0.25
+suspicious_cancels = 60            # per side in the kept history; BTC normally shows 40-50
+stability_band_bps = 5.0
+unstable_spread_ratio = 4.0        # vs the median spread
+unstable_spread_min_bps = 1.0      # a 1 -> 4 tick move on BTC is not instability
+unstable_depth_ratio = 0.30        # near-touch depth vs its median
+unstable_hold_seconds = 10         # stays unstable this long after the last trigger
+max_spread_bps = 5.0
+max_slippage_bps = 5.0
+max_total_cost_bps = 8.0           # spread + slippage, one way, fees excluded
+max_depth_share = 0.10             # of the depth within max_slippage_bps of the best price
+liquidation_window_seconds = 300
+liquidation_min_usdt = 1000000.0
+liquidation_volume_share = 0.05    # of the traded USDT in the same window
+confirm_at = 60.0
+breakout_max_age_bars = 12
+displacement_full_atr = 1.5        # breakout body in ATR for full marks
+relative_volume_full = 2.0
+
+[microstructure.weights]
+displacement = 0.15
+relative_volume = 0.10
+imbalance = 0.10
+aggressive_flow = 0.15
+cvd = 0.10
+spread_behaviour = 0.05
+liquidity_stability = 0.10
+pullback_quality = 0.15
+execution_cost = 0.10
+
+# Phase 8. Every value below is an unvalidated starting value (DECISION_LOG D-033, D-073).
+# Changing any setting that can change a signal needs a new strategy version: the registry
+# refuses a known version with other parameters.
+[strategies.common]
+confirm_min_body = 0.5             # body / range of the confirming 5M bar
+strict_relative_volume = 1.5       # of that bar, when BTC asks for additional confirmation
+stop_buffer_atr = 0.25             # beyond the structural stop; ATR of the setup timeframe
+min_stop_atr = 0.5
+max_stop_atr = 4.0
+max_cost_r = 0.30                  # fees and slippage of a round trip, in R
+min_room_r = 1.5                   # to the nearest opposing level
+max_entry_drift_r = 0.25           # beyond this the planned entry is missed: never chase
+
+[strategies.breakout]
+version = "1.0.0"
+max_age_minutes = 180
+min_level_age_minutes = 60         # an intraday extreme must have stood this long
+min_relative_volume = 1.5
+min_body_atr = 0.5
+
+[strategies.trend]
+version = "1.0.0"
+touch_bars = 4
+rsi_min = 45.0                     # mirrored for SHORT
+rsi_max = 75.0
+
+[strategies.sweep]
+version = "1.0.0"
+max_age_minutes = 360
+min_rejection = 0.5                # close back this far into the range of the sweep bar
+max_extension_atr = 1.5            # entry at most this far from the swept level
+
+[strategies.momentum]
+version = "1.0.0"
+min_relative_volume = 1.5
+min_body_atr = 0.5
+max_extension_atr = 1.0
+
+[tournament]
+min_trades = 100                   # fewer closed trades: no rank and no conclusion
+min_trades_per_regime = 30
+confidence_z = 1.96
+calmar_min_days = 365
+
+# Can only lower the risk of a trade or stop it. Unvalidated values.
+[supervisor]
+ask_ai = true                      # a model gives a second opinion; no answer = no trade
+call_timeout_seconds = 45
+max_rejected_evidence = 0.25       # more quoted facts that do not match: less risk
+reject_at_opponents = 2            # one agent for the other direction: less risk
+comfortable_cost_r = 0.15          # dearer: approval only below a slippage limit
+
+[memory]
+min_analogues = 30                 # fewer comparable setups: no average is given
+max_analogues = 100
+max_distance = 1.0                 # average difference per feature, in units of its spread
+min_lesson_trades = 100
+pullback_wait_bars = 12
+confirmation_wait_bars = 3
+min_calibration_trades = 200       # fewer: a score is never called a probability
+min_bin_trades = 20
+max_calibration_error = 0.05
+
+[challenger]
+max_attempts = 10                  # per strategy on the same history; each needs more proof
+
+[desk]
+view_seconds = 2                   # how often the last market state is written for the dashboard
+bar_wait_seconds = 20              # after a 5M close: wait this long for the bars of all coins
+scan_jobs = 3                      # coins judged at the same time, each in its own process
+repair_minutes = 60                # how often missing candles are looked for
+repair_days = 3                    # without REST: whole days are read from the public archive
+instruments_hours = 6              # how often contract specifications are asked (REST only)
+step_seconds = 5                   # open positions are followed in steps of this length
+step_delay_seconds = 2             # a step waits this long for trades that arrive late
+memory_minutes = 10                # how often results of decisions are remembered
+
+[watchdog]
+heartbeat_seconds = 15             # a running part must report within this time
+follow_seconds = 60                # the price of an open position must be younger
+scan_minutes = 12                  # the newest judgement of every coin must be younger
+history_days = 30                  # candles are checked for holes over this period
+max_missing_bars = 0               # 5M bars per coin in that period
+error_minutes = 15                 # disconnects and errors in this period give a warning
+max_spread_bps = 20.0              # a wider spread is abnormal
 
 [reporting]
 timezone = "Europe/Brussels"

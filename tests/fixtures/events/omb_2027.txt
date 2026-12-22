@@ -1,0 +1,7 @@
+# Source: US Office of Management and Budget, schedule of principal federal economic indicators for 2027.
+# Lines as extracted by pdftotext; sha256 of the document is in adapters.py.
+Personal Income and Outlays 28 25 31 29 27 25 29 25 30 28 24 22
+Gross Domestic Product 28 25 31 29 27 25 29 25 30 28 24 22
+The Employment Situation 8 5 5 2 7 4 2 6 3 8 5 3
+Producer Price Indexes 14 12 12 14 13 11 15 10 10 15 12 15
+Consumer Price Index 13 11 10 13 12 10 14 11 14 14 10 10

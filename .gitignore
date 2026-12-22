@@ -14,3 +14,6 @@ build/
 *.db
 /data/
 /logs/
+
+# Dashboard tools (the built files in src/btcbot/api/static are committed)
+node_modules/
