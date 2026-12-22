@@ -278,3 +278,25 @@ neighbours. The weak points are plain: SHORT earns nothing, and without its five
 The engine confirms the calculation apart (70 trades, +0.38 R). Positive with all settings, so **it goes on** to step 3. The shared setting
 `stop_buffer_atr` gave exactly the same trades: the stop is the line itself. It is left out of the neighbours before step 3,
 because a setting that changes nothing would count as proof of stability.
+
+## Round 5 — other kinds of ideas (asked by the owner, 2026-12-22)
+
+### The ideas, fixed before any result
+Nearly every idea so far follows a trend with a line on one coin. These six use something else: the coins compared with each
+other, a panic, or the time of day. Entry at the open after the named close, mirrored for SHORT unless named. Times in UTC, ATR(14)
+of the candles named. The numbers without a source are my own choice.
+
+| Id | Idea | Entry | Stop | Own exit | Neighbours |
+|---|---|---|---|---|---|
+| `rotation` | The strongest coin of the last weeks stays strong ([evidence is mixed, and weak after costs](https://acfr.aut.ac.nz/__data/assets/pdf_file/0009/918729/Time_Series_and_Cross_Sectional_Momentum_in_the_Cryptocurrency_Market_with_IA.pdf)) | Monday 00:00, at least three coins with history: LONG the highest return of 14 days, SHORT the lowest | 4 ATR 4H | After seven days | 7, 28 days |
+| `ratio` | A coin that ran away from BTC comes back | 4H: the logarithm of coin / BTC was more than 2 deviations from its average of 120 candles and comes back within 2. Position in the coin only | 2.5 ATR 4H | Average reached | 1.5, 2.5 deviations |
+| `shock` | After a panic the price bounces | 1H: a fall of more than 3 ATR (of the candle before) in one candle, volume at least 3 × its average of 48 | 2 ATR 1H after it | After 24 hours | 2.5, 4 ATR |
+| `follow` | Coins follow BTC late | 1H: BTC moves more than 2 ATR in one candle, the coin less than half of that in its own ATR, in the same direction | 2 ATR 1H | After 8 hours | 1.5, 3 ATR |
+| `opening` | The first half hour of Wall Street sets the direction (known from shares) | Monday to Friday, 09:30-10:00 New York time: the first 5M close beyond that range before 15:00. One trade per coin per day | Other side of the range, at least 0.5% | 16:00 New York time | first 15, 60 minutes |
+| `night` | [Bitcoin rises between 21:00 and 23:00](https://quantpedia.com/strategies/intraday-seasonality-in-bitcoin) | BTC only, LONG only, every day at 21:00 | 2.5 ATR 4H | 23:00 | 20-22, 22-24 |
+
+- **Variants A and B, costs, data and all rules as in round 4.** "Better than any moment" compares with the same holding time.
+- `rotation` can have too few trades: most coins start in 2021. Then there is no conclusion.
+- This is the fifth look at the same period, with 22 ideas in total. A pass earns the next test and nothing more.
+- Left out: funding rates as a signal (they are not in the stored history of this period), and the first day of the week (studies
+  contradict each other). A true pair, LONG one coin and SHORT another as one trade, is something the bot cannot do.
