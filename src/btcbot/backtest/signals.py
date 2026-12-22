@@ -97,8 +97,11 @@ def slots(cfg: AppConfig, neighbours: bool = True, only: str | None = None) -> d
             continue
         for section, changes in (("common", SHARED_CHANGES), (cls.id, OWN_CHANGES[cls.id])):
             for name, values in changes.items():
+                # A setting that changes nothing would count as a stable neighbour.
                 if name == "min_room_r" and not cls.needs_room:
-                    continue  # it changes nothing there, and would count as a stable setting
+                    continue
+                if name == "stop_buffer_atr" and cls.trails:
+                    continue  # the stop is the line itself
                 for v in values:
                     raw = cfg.model_dump()
                     if float(raw["strategies"][section][name]) == v:

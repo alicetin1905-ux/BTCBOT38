@@ -266,3 +266,15 @@ Signals of the bot itself, exit calculated apart. Allowed stop at most 14.4% of 
 All 191 setups without account limits: +0.29 R, PF 1.88. **It goes on:** positive with the main setting and in all six
 neighbours. The weak points are plain: SHORT earns nothing, and without its five best trades it loses (−0.13 R). The
 95% interval by week is −0.02 to +0.86 R. The bot refuses 52 setups because the line is too far away.
+
+### Step 2: the real engine (2020-06 to 2021-12)
+| Setting | Trades | Average R | LONG / SHORT | Largest drawdown |
+|---|---:|---:|---|---:|
+| Main (18 / 4 / 38) | 68 | +0.40 (PF 2.20; without 5: −0.13) | +0.94 / −0.08 | 26% |
+| ATR length 14, 22 | 64, 71 | +0.48, +0.26 | | 26%, 37% |
+| Factor 3, 5 | 130, 37 | +0.10, +0.41 | | 45%, 26% |
+| ZLSMA 28, 50 | 65, 70 | +0.22, +0.34 | | 36%, 27% |
+
+The engine confirms the calculation apart (70 trades, +0.38 R). Positive with all settings, so **it goes on** to step 3. The shared setting
+`stop_buffer_atr` gave exactly the same trades: the stop is the line itself. It is left out of the neighbours before step 3,
+because a setting that changes nothing would count as proof of stability.
