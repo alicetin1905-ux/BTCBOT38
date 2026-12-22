@@ -109,10 +109,15 @@ def _line(
     def y(v: float) -> float:
         return top + (high - v) / (high - low or 1) * (tall - top - foot)
 
+    def number(t: float) -> str:
+        """As many decimals as the smallest step needs, and never "-0"."""
+        digits = next((n for n in (0, 1, 2) if all(abs(v - round(v, n)) < 1e-9 for v in ticks)), 3)
+        return f"{round(t, digits) + 0.0:,.{digits}f}"
+
     grid = "".join(
         f"<line class=g x1={_LEFT} x2={_WIDE - _RIGHT} y1={y(t):.1f} y2={y(t):.1f} />"
         f"<text x={_LEFT - 8} y={y(t) + 4:.1f} text-anchor=end>"
-        f"{t:,.0f}{'%' if draw else ''}</text>"
+        f"{number(t)}{'%' if draw else ''}</text>"
         for t in ticks
     )
     years = range(start.year, end.year + 1)

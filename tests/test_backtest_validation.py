@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import json
 import math
+import re
 import sqlite3
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -42,6 +43,7 @@ from btcbot.contracts.common import SignalAction, Timeframe
 from btcbot.contracts.research import (
     BacktestRun,
     BacktestTrade,
+    EquityPoint,
     MonteCarloSummary,
     Outcome,
     Sample,
@@ -251,8 +253,6 @@ def good() -> StrategyStudy:
     sim.equity = []
     sim.ending_balance = 2000 + sum((x.net_pnl for x in sim.trades), start=trade(0).net_pnl)
     sim.max_drawdown_pct = 12
-    from btcbot.contracts.research import EquityPoint
-
     sim.equity = [EquityPoint(day=sim.end.date(), equity=sim.ending_balance, drawdown_pct=0)]
     base = figure(sim, cfg())
     return study(
@@ -695,6 +695,16 @@ def test_the_report_shows_everything_and_loads_nothing(
                  "Final test period", "Paper trading only", "Sortino", "Calmar"):  # fmt: skip
         assert text in page, text
     assert page.count("class=line") == 2 * 2  # equity and drawdown, of one strategy and all
+
+    # Every line of an axis has its own number, also when the drawdown is tiny.
+    tiny = [p.model_copy(update={"drawdown_pct": 1.5}) for p in curves["trend"][:1]] or [
+        EquityPoint(day=run.period_start.date(), equity=D(2000), drawdown_pct=1.5)
+    ]
+    only = run.model_copy(update={"strategies": (evil,)})
+    small_page = html(only, {**curves, "trend": tiny})
+    chart = small_page.split('data-unit="%"')[1].split("</svg>")[0]
+    labels = re.findall(r"text-anchor=end>([^<]*%)<", chart)
+    assert labels and len(set(labels)) == len(labels) and "-0%" not in labels
 
     rows = {"trend": [trade(1), trade(-1, T + DAY)], "portfolio": [trade(2)]}
     a, b = write_csv(tmp_path, "r", rows, {"trend": hand([1]).equity})
