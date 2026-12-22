@@ -33,6 +33,7 @@ from btcbot.contracts.analysis import (
 )
 from btcbot.contracts.common import Bias, Direction, Side, SignalAction, Timeframe
 from btcbot.contracts.trading import SignalRisk, StrategySignal
+from btcbot.quant.series import Bars, FloatArray
 from btcbot.quant.zones import dec
 from btcbot.strategies.context import Frame, StrategyContext
 
@@ -120,6 +121,8 @@ class Strategy(ABC):
     uses: ClassVar[frozenset[Module]]
     core: ClassVar[frozenset[Module]] = frozenset()  # without these there is no strategy left
     permitted: ClassVar[Permitted]
+    #: True: no targets. The stop follows ``exit_line`` until it is hit (RESEARCH_LOG.md).
+    trails: ClassVar[bool] = False
     needs_room: ClassVar[bool] = True  # refuse without room to the next opposing level
 
     def __init__(self, cfg: AppConfig, without: Iterable[Module] = ()) -> None:
@@ -171,6 +174,16 @@ class Strategy(ABC):
     @abstractmethod
     def find(self, ctx: StrategyContext, d: Direction) -> Setup | str:
         """The setup in this direction, or why there is none."""
+
+    @property
+    def max_stop_atr(self) -> float:
+        """A wider stop is refused. In ATR of the frame of the setup."""
+        return float(self.common.max_stop_atr)
+
+    def exit_line(self, bars: Bars) -> FloatArray:
+        """For a strategy that trails: per bar of the regime timeframe the stop after its close.
+        Positive = for a LONG, negative = for a SHORT, NaN = none. Only earlier bars count."""
+        raise NotImplementedError(f"{self.id} has targets, not a line")
 
     def on(self, m: Module) -> bool:
         return m not in self.without
@@ -304,10 +317,11 @@ class Strategy(ABC):
         if stop <= 0 or r <= 0:
             return "price is already beyond the invalidation"
         in_atr = float(r) / atr
-        if not float(c.min_stop_atr) <= in_atr <= float(c.max_stop_atr):
-            return f"stop at {in_atr:.2f} ATR, outside {c.min_stop_atr}-{c.max_stop_atr}"
-        targets = tuple(entry + int(sg) * r * m for m in self.cfg.take_profit.r_multiples)
-        if targets[-1] <= 0:
+        if not float(c.min_stop_atr) <= in_atr <= self.max_stop_atr:
+            return f"stop at {in_atr:.2f} ATR, outside {c.min_stop_atr}-{self.max_stop_atr:g}"
+        multiples = () if self.trails else self.cfg.take_profit.r_multiples
+        targets = tuple(entry + int(sg) * r * m for m in multiples)
+        if targets and targets[-1] <= 0:
             return "target below zero"
         cost = self._round_trip_bps(ctx, d)
         cost_r = cost / 1e4 * float(entry / r)
@@ -336,7 +350,7 @@ class Strategy(ABC):
                 stop_distance_atr=in_atr,
                 round_trip_cost_bps=cost,
                 round_trip_cost_r=cost_r,
-                reward_to_risk=tuple(float(m) for m in self.cfg.take_profit.r_multiples),
+                reward_to_risk=tuple(float(m) for m in multiples),
                 room_r=room,
             ),
             without=tuple(sorted(self.without)),

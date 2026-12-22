@@ -7,7 +7,7 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -39,6 +39,7 @@ from btcbot.data.quality import find_gaps
 from btcbot.storage.backtest_repo import BacktestRepository
 from btcbot.storage.db import connect
 from btcbot.storage.market_repo import MarketRepository
+from btcbot.strategies.base import Strategy
 from btcbot.strategies.catalog import STRATEGIES
 
 PORTFOLIO = "portfolio"
@@ -60,6 +61,7 @@ class Job:
     start: datetime
     end: datetime
     order_type: OrderType = OrderType.MARKET
+    exits: Mapping[str, Strategy] = field(default_factory=dict)  # that move the stop themselves
 
 
 _tapes: dict[str, Tape] = {}  # per process: the same bars serve many accounts
@@ -72,8 +74,9 @@ def account(db: str, job: Job) -> Simulation:
         _tapes.clear()
         _tapes[key] = Tape(MarketRepository(connect(db)), job.cfg, job.end)
     return simulate(
-        job.ideas, _tapes[key], job.cfg, job.symbols, job.start, job.end, job.order_type
-    )
+        job.ideas, _tapes[key], job.cfg, job.symbols, job.start, job.end, job.order_type,
+        exits=job.exits,
+    )  # fmt: skip
 
 
 def dearer(cfg: AppConfig, by: Decimal) -> AppConfig:
@@ -221,10 +224,19 @@ def run_study(
     kinds = {cls.id: cls(cfg) for cls in STRATEGIES if only in (None, cls.id)}
     dear = {f"costs x{m}": dearer(cfg, m) for m in cfg.validation.cost_multipliers}
 
-    def job(ideas: Sequence[Idea], c: AppConfig = cfg, o: OrderType = OrderType.MARKET) -> Job:
-        return Job(tuple(ideas), c, names, start, end, o)
+    movers = {k: s for k, s in slots(cfg, neighbours, only).items() if s.trails}
 
-    wanted = {k: job(v) for k, v in found.ideas.items()}
+    def job(
+        ideas: Sequence[Idea],
+        c: AppConfig = cfg,
+        o: OrderType = OrderType.MARKET,
+        slot: str | None = None,
+    ) -> Job:
+        # A neighbour follows its own line; the other accounts that of the standard version.
+        moves = [movers[slot]] if slot in movers else [s for k, s in movers.items() if k in kinds]
+        return Job(tuple(ideas), c, names, start, end, o, {s.id: s for s in moves})
+
+    wanted = {k: job(v, slot=k) for k, v in found.ideas.items()}
     wanted[PORTFOLIO] = job([x for k in kinds for x in found.ideas[k]])
     wanted |= {f"{k} limit": job(found.ideas[k], o=OrderType.LIMIT) for k in kinds}
     wanted |= {f"{k} {name}": job(found.ideas[k], c) for name, c in dear.items() for k in kinds}
@@ -304,7 +316,9 @@ def final_test(
             db, cfg, run.symbols, start, end,
             neighbours=False, cache=None, jobs=jobs, say=say, only=strategy_id,
         )  # fmt: skip
-        sim = account(db, Job(tuple(found.ideas[strategy_id]), cfg, run.symbols, start, end))
+        exits = {strategy_id: strategy} if strategy.trails else {}
+        ideas = tuple(found.ideas[strategy_id])
+        sim = account(db, Job(ideas, cfg, run.symbols, start, end, exits=exits))
         r = result(
             sim,
             cfg,
@@ -387,8 +401,9 @@ def leakage(
 
     middle = start + (end - start) / 2
     ideas = tuple(x for v in found.ideas.values() for x in v)
-    whole = account(db, Job(ideas, cfg, names, start, end))
-    half = account(db, Job(ideas, cfg, names, start, middle))
+    exits = {k: s for k, s in slots(cfg, False).items() if s.trails}
+    whole = account(db, Job(ideas, cfg, names, start, end, exits=exits))
+    half = account(db, Job(ideas, cfg, names, start, middle, exits=exits))
     before = [t for t in whole.trades if t.closed_at <= middle]
     return {
         "period": [start, end],

@@ -85,6 +85,10 @@ class StateTransition(Contract):
         return self
 
 
+#: Three targets, or none: then only the stop ends the trade, moved by the line of the strategy.
+Targets = tuple[PositiveDecimal, PositiveDecimal, PositiveDecimal] | tuple[()]
+
+
 class SignalRisk(Contract):
     """What the Risk Engine needs to judge a signal. No size: sizing is not a strategy's job."""
 
@@ -93,7 +97,7 @@ class SignalRisk(Contract):
     stop_distance_atr: float = Field(gt=0)
     round_trip_cost_bps: float = Field(ge=0)  # fees and slippage, in and out, without funding
     round_trip_cost_r: float = Field(ge=0)
-    reward_to_risk: tuple[float, ...] = Field(min_length=1)  # gross, per take-profit
+    reward_to_risk: tuple[float, ...]  # gross, per take-profit
     room_r: float | None = None  # to the nearest opposing level; None = none known
 
 
@@ -122,14 +126,16 @@ class StrategySignal(Contract):
             if any(v is not None for v in levels) or self.take_profits:
                 raise ValueError("NO_TRADE signals carry no price levels")
             return self
-        if self.entry_price is None or self.stop_loss is None or not self.take_profits:
-            raise ValueError("LONG/SHORT signals require entry, stop_loss and take_profits")
+        if self.entry_price is None or self.stop_loss is None:
+            raise ValueError("LONG/SHORT signals require entry and stop_loss")
         if not self.invalidation:
             raise ValueError("LONG/SHORT signals require an invalidation condition")
         if self.risk is None or self.setup_id is None or self.regime is None:
             raise ValueError("LONG/SHORT signals require risk information, a setup and a regime")
         if self.risk.stop_distance != abs(self.entry_price - self.stop_loss):
             raise ValueError("the risk information must describe this entry and stop")
+        if bool(self.risk.reward_to_risk) != bool(self.take_profits):
+            raise ValueError("targets and their reward to risk belong together")
         check_bracket(self.action, self.entry_price, self.stop_loss, self.take_profits)
         return self
 
@@ -151,7 +157,7 @@ class TradeProposal(Contract):
     order_type: OrderType
     entry_price: PositiveDecimal
     stop_loss: PositiveDecimal
-    take_profits: tuple[PositiveDecimal, PositiveDecimal, PositiveDecimal]
+    take_profits: Targets
     committee_decision_id: str | None = None
     committee_score: Score | None = None
     btc_influence_score: Score | None = None
@@ -301,7 +307,7 @@ class PaperPosition(Contract):
     entry_price: PositiveDecimal
     initial_stop_loss: PositiveDecimal
     current_stop_loss: PositiveDecimal
-    take_profits: tuple[PositiveDecimal, PositiveDecimal, PositiveDecimal]
+    take_profits: Targets
     initial_quantity: PositiveDecimal
     open_quantity: NonNegativeDecimal
     leverage: PositiveDecimal

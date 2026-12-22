@@ -7,26 +7,29 @@ account: checks without historical data are waived and named in every approval.
 
 from __future__ import annotations
 
+import math
 import sqlite3
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from types import MappingProxyType
 
 from btcbot.backtest.market import Tape
 from btcbot.backtest.signals import Idea
 from btcbot.config.models import AppConfig
-from btcbot.contracts.common import Timeframe
+from btcbot.contracts.common import Direction, Timeframe
 from btcbot.contracts.paper import AccountKind, Fill
 from btcbot.contracts.research import BacktestTrade, EquityPoint
 from btcbot.contracts.trading import OrderType, PaperPosition, RiskApproval
 from btcbot.execution.engine import PaperEngine
 from btcbot.execution.proposals import propose
-from btcbot.quant.series import Bars
+from btcbot.quant.series import Bars, FloatArray
 from btcbot.risk.engine import Evidence
 from btcbot.storage.db import connect
 from btcbot.storage.paper_repo import PaperRepository
+from btcbot.strategies.base import Strategy
 
 _STEP = Timeframe.M5.duration
 
@@ -65,6 +68,26 @@ class _Curve:
         self.days[day] = (equity, max(drop, self.days.get(day, (equity, 0.0))[1]))
 
 
+class _Lines:
+    """The stop that a strategy without targets asks for, from candles closed by then."""
+
+    def __init__(self, tape: Tape, exits: Mapping[str, Strategy], tf: Timeframe) -> None:
+        self._tape, self._exits, self._tf = tape, exits, tf
+        self._known: dict[tuple[str, str], tuple[Bars, FloatArray]] = {}
+
+    def at(self, x: PaperPosition, t: datetime) -> Decimal | None:
+        key = (x.strategy_id, x.symbol)
+        if key not in self._known:
+            bars = self._tape.bars(x.symbol, self._tf)
+            assert bars is not None  # the signal came from them
+            self._known[key] = bars, self._exits[x.strategy_id].exit_line(bars)
+        bars, line = self._known[key]
+        k = bars.closed_by(t)
+        level = float(line[k - 1]) if k else math.nan
+        ours = level > 0 if x.direction is Direction.LONG else level < 0
+        return Decimal(str(abs(level))) if ours else None
+
+
 def simulate(
     ideas: Iterable[Idea],
     tape: Tape,
@@ -74,10 +97,12 @@ def simulate(
     end: datetime,
     order_type: OrderType = OrderType.MARKET,
     keep: Callable[[sqlite3.Connection], None] = lambda _: None,
+    exits: Mapping[str, Strategy] = MappingProxyType({}),
 ) -> Simulation:
     """Signals from [start, end) on one new account. Positions that are still open at ``end``
     are followed until they close or the tape ends, so that no result is cut off. ``keep`` may
-    read the account before it is thrown away."""
+    read the account before it is thrown away. ``exits``: the strategies that move the stop
+    themselves, by id."""
     out = Simulation(start, end)
     queue = sorted(
         (x for x in ideas if start <= x.signal.as_of < end),
@@ -89,6 +114,7 @@ def simulate(
     hourly: Mapping[str, Bars] = {s: b for s in symbols if (b := tape.hourly(s)) is not None}
     share = cfg.risk.max_margin_per_trade_pct / 100 * cfg.risk.max_leverage
     curve = _Curve(cfg.account.starting_balance)
+    lines = _Lines(tape, exits, cfg.timeframes.regime)
     chosen: dict[str, tuple[Idea, Decimal]] = {}  # by proposal
     offered: set[tuple[str, str]] = set()
     entered: set[tuple[str, str]] = set()
@@ -132,6 +158,9 @@ def simulate(
                 active.add(s.symbol)
             elif first:
                 out.refusals.update(_failed(a))
+        for x in engine.positions:
+            if not x.take_profits and (level := lines.at(x, t)) is not None:
+                engine.tighten(x.symbol, level, t)
         for symbol in sorted(active):
             step = tape.step(symbol, t, engine.equity * share)
             if step is not None:

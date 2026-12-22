@@ -50,6 +50,7 @@ ZERO = Decimal(0)
 WAIVABLE = frozenset(
     {
         "complete_strategy",
+        "exit_supported",
         "strategy_approved",
         "committee",
         "supervisor",
@@ -160,6 +161,11 @@ class RiskEngine:
         limit = timedelta(seconds=cfg.paper.max_proposal_age_seconds)
         check("fresh", timedelta(0) <= age <= limit, "the proposal is too old, or not from now")
         check("complete_strategy", not p.without, "the strategy ran with checks switched off")
+        check(
+            "exit_supported",
+            bool(p.take_profits),
+            "no targets: only a study can move the stop along the line of a strategy",
+        )
         check("strategy_approved", s.strategy_approved, "the strategy version is not approved")
         check(*self._committee(p, e.decision))
         check(*self._supervisor(p, e, t))
@@ -390,7 +396,7 @@ class RiskEngine:
             "leverage": leverage,
             "limited_by": name,
         }
-        ok = self._tradable(q, fill, i)
+        ok = self._tradable(q, fill, i, p)
         check("size", ok, f"the size allowed by the {name} is below the minimum order")
         if ok:
             out |= {
@@ -403,10 +409,12 @@ class RiskEngine:
             }
         return out
 
-    def _tradable(self, q: Decimal, price: Decimal, i: Instrument) -> bool:
-        """Large enough to enter, and to close in three parts."""
+    def _tradable(self, q: Decimal, price: Decimal, i: Instrument, p: TradeProposal) -> bool:
+        """Large enough to enter, and to close in the three parts of the targets."""
         if i.min_notional is not None and q * price < i.min_notional:
             return False
+        if not p.take_profits:
+            return q >= i.min_order_qty
         parts = split(q, self._cfg.take_profit.close_fractions, i.qty_step)
         return min(parts) >= i.min_order_qty
 
@@ -453,4 +461,4 @@ class RiskEngine:
             largest(risk, loss, i.qty_step),
             largest(min(a.max_notional, margin * a.leverage), fill, i.qty_step),
         )
-        return q if q > 0 and self._tradable(q, fill, i) else ZERO
+        return q if q > 0 and self._tradable(q, fill, i, p) else ZERO

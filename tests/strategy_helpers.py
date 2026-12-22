@@ -267,3 +267,15 @@ def superflip_long() -> list[Bar]:
     out += moves([(0, p - 36), (12, p - 6)], volume=30)
     q = out[-1][3]
     return [*out, (q, q + 0.5, q - 0.6, q - 0.4, 10), (q - 0.4, q + 1.6, q - 0.5, q + 1.5, 60)]
+
+
+def chandelier_long() -> list[Bar]:
+    """Sixteen days down, then up until the 4H close that turns the Chandelier Exit to LONG."""
+    points = [(0, 1000.0), (4608, 920.0), (4608 + 12 * 48, 992.0)]
+    out: list[Bar] = []
+    for i, (o, _, _, c, v) in enumerate(moves(points)):
+        a, b = (5 * math.sin(2 * math.pi * k / 48) for k in (i, i + 1))
+        out.append((o + a, max(o + a, c + b) + 0.4, min(o + a, c + b) - 0.4, c + b, v))
+    out = out[: 4608 + 7 * 48]
+    p = out[-1][3]
+    return [*out, (p, p + 0.5, p - 0.6, p - 0.4, 10), (p - 0.4, p + 1.6, p - 0.5, p + 1.5, 40)]

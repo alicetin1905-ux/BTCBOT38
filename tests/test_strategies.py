@@ -30,6 +30,7 @@ from btcbot.quant.series import Bars
 from btcbot.strategies.base import Module, Strategy
 from btcbot.strategies.breakout import Breakout
 from btcbot.strategies.catalog import STRATEGIES
+from btcbot.strategies.chandelier import Chandelier, chandelier, zlsma
 from btcbot.strategies.context import History, StrategyContext
 from btcbot.strategies.drift import Drift, drifting
 from btcbot.strategies.momentum import MomentumContinuation
@@ -47,6 +48,7 @@ from tests.strategy_helpers import (
     btc_view,
     candles,
     cfg,
+    chandelier_long,
     context,
     drift_long,
     flow,
@@ -69,6 +71,7 @@ CASES: dict[str, tuple[type[Strategy], Any, str]] = {
     "momentum": (MomentumContinuation, momentum_long, "BULL_TREND"),
     "drift": (Drift, drift_long, "BULL_TREND"),
     "superflip": (SuperFlip, superflip_long, "BULL_TREND"),
+    "chandelier": (Chandelier, chandelier_long, "BULL_TREND"),
 }
 each = pytest.mark.parametrize("name", CASES)
 
@@ -134,8 +137,9 @@ def test_finds_its_setup(name: str) -> None:
     r = s.entry_price - s.stop_loss
     assert s.risk.stop_distance == r > 0
     assert [tp - s.entry_price for tp in s.take_profits] == [
-        r * m for m in (Decimal("1.5"), Decimal("2.5"), Decimal("3.5"))
+        r * m for m in (Decimal("1.5"), Decimal("2.5"), Decimal("3.5")) if not CASES[name][0].trails
     ]
+    assert len(s.risk.reward_to_risk) == len(s.take_profits)
     assert s.setup_id
     assert s.invalidation
     assert s.strategy_id == name
@@ -202,18 +206,22 @@ def test_needs_a_convincing_5m_confirmation(name: str) -> None:
 @pytest.mark.parametrize(
     ("regime", "labels", "allowed"),
     [
-        ("BULL_TREND", (), {"breakout", "trend", "sweep", "momentum", "drift", "superflip"}),
-        ("RANGE", (), {"breakout", "sweep", "drift", "superflip"}),
+        (
+            "BULL_TREND",
+            (),
+            set(CASES),
+        ),
+        ("RANGE", (), {"breakout", "sweep", "drift", "superflip", "chandelier"}),
         ("BEAR_TREND", (), set()),
         ("BEAR_TREND", ("TREND_EXHAUSTION",), {"sweep"}),
-        ("BULL_TREND", ("TREND_EXHAUSTION",), {"sweep", "drift", "superflip"}),
+        ("BULL_TREND", ("TREND_EXHAUSTION",), {"sweep", "drift", "superflip", "chandelier"}),
         (
             "BULL_TREND",
             ("VOLATILITY_EXPANSION",),
-            {"breakout", "trend", "momentum", "drift", "superflip"},
+            {"breakout", "trend", "momentum", "drift", "superflip", "chandelier"},
         ),
         ("BULL_TREND", ("EVENT_DRIVEN",), set()),
-        ("RANGE", ("LOW_VOLATILITY",), {"breakout", "sweep", "drift", "superflip"}),
+        ("RANGE", ("LOW_VOLATILITY",), {"breakout", "sweep", "drift", "superflip", "chandelier"}),
     ],
 )
 def test_only_in_permitted_regimes(
@@ -454,7 +462,7 @@ def test_flow_without_a_full_window_or_execution_is_no_support(name: str) -> Non
         run(name, without=only, microstructure=flow(t, mid, cvd=None)).action
         is SignalAction.NO_TRADE
     )
-    if name in ("trend", "sweep", "drift", "superflip"):
+    if name in ("trend", "sweep", "drift", "superflip", "chandelier"):
         bad = flow(t, mid)
         poor = bad.model_copy(
             update={
@@ -571,7 +579,7 @@ def test_identical_input_for_all_and_no_side_effects() -> None:
 # ------------------------------------------------------------------- identity
 def test_parameter_hash_changes_with_anything_that_can_change_a_signal() -> None:
     base = {cls.id: cls(cfg()).parameter_hash() for cls in STRATEGIES}
-    assert len(set(base.values())) == len(STRATEGIES) == 6
+    assert len(set(base.values())) == len(STRATEGIES) == 7
     assert {cls.id: cls(cfg()).parameter_hash() for cls in STRATEGIES} == base
     shared = cfg(strategies__common={"max_cost_r": Decimal("0.31")})
     assert all(cls(shared).parameter_hash() != base[cls.id] for cls in STRATEGIES)
@@ -580,7 +588,7 @@ def test_parameter_hash_changes_with_anything_that_can_change_a_signal() -> None
     assert changed_ids == {"sweep"}
 
 
-#: Entry, stop and evidence of the four situations, per version. If a rule changes, this
+#: Entry, stop and evidence of the situations, per version. If a rule changes, this
 #: test fails: raise the version of the strategy, then record the new values.
 GOLDEN = {
     ("breakout", "1.0.0"): "1016 1009.57512964 b3a962b06dc1",
@@ -589,6 +597,7 @@ GOLDEN = {
     ("momentum", "1.0.0"): "1016.6 1008.88542664 dd5717af285c",
     ("drift", "1.0.0"): "1007.5 974.31060405 32147e200551",
     ("superflip", "1.0.0"): "1057.5 1040.97316089 9601b6fac45a",
+    ("chandelier", "1.0.0"): "963.5 921.42311129 b384105800f0",
 }
 
 
@@ -879,7 +888,7 @@ def test_a_series_of_a_strategy_ends_with_the_frame_and_is_calculated_once() -> 
         a[0] = 1
 
 
-@pytest.mark.parametrize("name", ["drift", "superflip"])
+@pytest.mark.parametrize("name", ["drift", "superflip", "chandelier"])
 def test_slow_strategies_report_the_room_but_do_not_need_it(name: str) -> None:
     far = cfg(strategies__common={"min_room_r": Decimal(99)})
     cls, make, primary = CASES[name]
@@ -896,6 +905,76 @@ def test_slow_strategies_report_the_room_but_do_not_need_it(name: str) -> None:
 
 def test_neighbours_of_a_strategy_without_room_leave_that_setting_out() -> None:
     names = slots(cfg())
-    assert not [k for k in names if k.startswith(("drift min_room", "superflip min_room"))]
+    assert not [
+        k for k in names if k.startswith(("drift min_room", "superflip min_room", "chandelier min"))
+    ]
     assert sum(k.startswith("trend min_room") for k in names) == 2
     assert sum(k.startswith("drift ") for k in names) == 8
+
+
+# ------------------------------------------------------------ Chandelier Exit
+def test_chandelier_against_a_calculation_by_hand() -> None:
+    close = np.array([10, 11, 12, 13, 9, 8, 12.0])
+    line = chandelier(close + 1, close - 1, close, 2, 1.0)
+    # True ranges 2, 2, 2, 2, 5, 2, 5; ATR(2) 2, 2, 2, 3.5, 2.75, 3.875 from bar 1 on.
+    # Bar 4 closes at 9, through 13 - 2 = 11. SHORT line: 9 + 3.5; then 8 + 2.75.
+    # Bar 6 closes at 12, through 10.75. LONG line: 12 - 3.875.
+    assert line[2:].tolist() == [10, 11, -12.5, -10.75, 8.125]
+    assert np.isnan(line[:2]).all()
+    assert np.isnan(chandelier(close[:2], close[:2], close[:2], 2, 1.0)).all()
+
+
+def test_chandelier_and_zlsma_never_change_a_known_value() -> None:
+    x = np.cumsum(np.random.default_rng(3).normal(size=400)) + 500
+    whole, average = chandelier(x + 1, x - 1, x, 18, 4.0), zlsma(x, 38)
+    assert (whole[30:] > 0).any() and (whole[30:] < 0).any()  # it does turn
+    for n in (18, 19, 57, 200, 399):
+        part = chandelier(x[:n] + 1, x[:n] - 1, x[:n], 18, 4.0)
+        assert np.array_equal(part, whole[:n], equal_nan=True)
+        assert np.array_equal(zlsma(x[:n], 38), average[:n], equal_nan=True)
+
+
+def test_the_chandelier_line_only_moves_towards_the_price() -> None:
+    x = np.cumsum(np.random.default_rng(5).normal(size=900)) + 500
+    line = chandelier(x + 1, x - 1, x, 18, 4.0)
+    same = line[20:-1] * line[21:] > 0
+    assert (np.diff(line[20:])[same] >= -1e-9).all()  # LONG rises; SHORT is negative: it falls
+
+
+def test_zlsma_follows_a_straight_line_without_delay() -> None:
+    x = 3 * np.arange(100.0) + 7
+    assert zlsma(x, 38)[74:] == pytest.approx(x[74:])
+    assert np.isnan(zlsma(x, 38)[:74]).all()
+    y = np.random.default_rng(1).normal(size=120)
+
+    def end(v: Any) -> float:
+        return float(np.polyval(np.polyfit(np.arange(10), v[-10:], 1), 9))
+
+    ends = np.array([end(y[: k + 1]) for k in range(9, 120)])
+    assert zlsma(y, 10)[-1] == pytest.approx(2 * end(y) - end(ends))
+
+
+def test_the_stop_is_the_line_itself_and_there_are_no_targets() -> None:
+    s = run("chandelier")
+    ctx = context(chandelier_long(), "BULL_TREND")
+    strategy = Chandelier(cfg(), STUDY)
+    line = strategy.line(ctx)
+    assert line[-2] < 0 < line[-1]
+    assert s.stop_loss == Decimal(str(round(line[-1], 8)))
+    assert s.take_profits == ()
+    bars = history(chandelier_long()).analyses[(SYM, H4)].bars
+    assert np.array_equal(strategy.exit_line(bars)[: len(line)], line, equal_nan=True)
+    with pytest.raises(NotImplementedError):
+        Drift(cfg()).exit_line(bars)
+
+
+def test_chandelier_needs_the_turn_the_average_and_a_near_line() -> None:
+    bars = chandelier_long()
+    assert "on the other side" in why(run("chandelier", bars[:-50]))
+    p = bars[-1][3]
+    later = [*bars, *moves([(0, p), (48, p + 6)])]
+    assert "turned earlier" in why(run("chandelier", later))
+    near = Chandelier(cfg(strategies__chandelier={"max_stop_atr": Decimal(4)}), STUDY)
+    assert "outside 0.5-4" in why(near.evaluate(context(bars, "BULL_TREND")))
+    slow = Chandelier(cfg(strategies__chandelier={"zlsma_bars": 90}), STUDY)
+    assert "warm-up" in why(slow.evaluate(context(bars, "BULL_TREND")))

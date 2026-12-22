@@ -54,6 +54,11 @@ OWN_CHANGES: dict[str, dict[str, tuple[Any, ...]]] = {
     },
     "drift": {"lookback_bars": (120, 168, 240), "stop_atr": (1.75, 2.25, 2.75)},
     "superflip": {"factor": (2.0, 3.0, 4.0), "stop_atr": (2.25, 2.75, 3.25)},
+    "chandelier": {
+        "atr_bars": (14, 18, 22),
+        "factor": (3.0, 4.0, 5.0),
+        "zlsma_bars": (28, 38, 50),
+    },
 }
 
 

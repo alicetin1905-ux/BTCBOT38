@@ -169,6 +169,31 @@ and 5M confirmation were better than average as well (+0.29 R, 133 entries). An 
 of its trades are taken is too weak to trade. Factor 2 is positive here (+0.10 R), but it was the weakest in the quick
 calculation; choosing it now would be picking the lucky one. `superflip 1.0.0` stops here and is not tested on 2022-2026.
 
+### Step 2: the complete validation of `drift` (run `bt-5b55d4a9bfd1599a76a7`)
+2022-03-15 to 2026-06-24, BTC, ETH, SOL, XRP, once.
+
+| | |
+|---|---|
+| Trades | 285 |
+| Average after costs | +0.076 R (95% interval −0.078 to +0.229; at 99.3% wider still) |
+| Profit factor | 1.08 |
+| LONG / SHORT | +0.076 / +0.075 R |
+| By year | 2022 +0.10, 2023 +0.14, 2024 +0.04, 2025 +0.10, 2026 −0.13 R |
+| Largest drawdown | 48% |
+
+| Stage | Verdict |
+|---|---|
+| Sample size | PASS |
+| Backtest | **FAIL**: the average may be chance; drawdown 48% exceeds 30% |
+| Walk-forward | **FAIL**: 54% of the test windows positive; probability of overfitting 83% |
+| Costs x1.5 | PASS: +0.061 R |
+| Monte Carlo | **FAIL**: 30% chance of losing half the account, 40% of ending with a loss |
+| Regimes | PASS |
+| Final test period | Stays closed |
+
+**`drift 1.0.0` is REJECTED.** It did better than the four strategies of Phase 10, but the advantage is too small to tell from chance,
+and with 5% risk per trade the drawdowns are far too deep. By the rules above this is final for this version.
+
 ## Chandelier Exit with its own exit (decision of the owner, 2026-12-22)
 The owner chose to test variant B of round 2: for this strategy only, the Chandelier line replaces the three take-profit steps.
 Risk per trade, tiers, margin, leverage, number of trades and the daily loss limit stay as they are, and the line can only move
@@ -210,3 +235,34 @@ the indicator is used (marked *). LONG and SHORT mirrored unless named.
 Left out: scripts without visible code or with averaging down, grids or DCA; "7Years Backtest" (profit factor 8.0 from 24 trades,
 code hidden); Bitcoin Momentum Strategy (daily, LONG only, too few trades in this period to judge); scripts whose rules
 are not stated.
+
+### Result of the choosing period
+R after costs, main settings. "Two at once" is the average with at most two positions over all coins.
+
+| Strategy | A: trades | A: PF | A: average R | A: two halves | A: two at once | B: trades | B: PF | B: average R | B: two halves | B: without 5 |
+|---|---:|---:|---:|---|---:|---:|---:|---:|---|---:|
+| `utbot` | 164 | 1.34 | +0.19 | +0.02, +0.36 | −0.08 | 189 | 1.12 | +0.08 | +0.24, −0.08 | −0.24 |
+| `lazybear` | 144 | 1.15 | +0.09 | −0.04, +0.21 | −0.03 | 273 | 0.85 | −0.04 | −0.09, +0.01 | −0.11 |
+| `ichimoku` | 133 | 1.11 | +0.06 | +0.15, −0.02 | +0.20 | 122 | 1.36 | +0.24 | +0.52, −0.05 | −0.25 |
+| `alligator` | 112 | 0.85 | −0.10 | +0.04, −0.24 | −0.06 | 132 | 0.60 | −0.36 | −0.02, −0.71 | −0.73 |
+| `cryptopack` | 196 | 1.33 | +0.18 | +0.36, −0.01 | +0.29 | 289 | 1.51 | +0.26 | +0.63, −0.10 | −0.05 |
+| `rangefilter` | 575 | 0.79 | −0.14 | −0.04, −0.23 | −0.10 | 553 | 0.77 | −0.16 | −0.14, −0.19 | −0.19 |
+
+**None goes on.** `cryptopack` is the nearest: positive in all three settings, but its second half earns nothing, and
+SHORT loses. `utbot` loses with key 2 and with two positions at once. `lazybear` loses with length 15 and 25, `alligator` and
+`rangefilter` lose outright. The claimed profit factor of `alligator` (1.71) is not repeated here: 0.60 with its own exit, in
+another period, on more coins and on perpetuals.
+
+## Chandelier Exit with its own exit: step 1 (2020-06 to 2021-12)
+Signals of the bot itself, exit calculated apart. Allowed stop at most 14.4% of the price, because it must stay clear of liquidation.
+
+| Setting | Trades | PF | Average R | LONG / SHORT | Without 5 |
+|---|---:|---:|---:|---|---:|
+| Main (18 / 4 / 38) | 70 | 2.13 | +0.38 | +0.91 / −0.07 | −0.13 |
+| ATR length 14, 22 | 66, 73 | 2.65, 1.63 | +0.45, +0.25 | | −0.05, −0.20 |
+| Factor 3, 5 | 132, 38 | 1.23, 1.94 | +0.10, +0.37 | | −0.14, −0.32 |
+| ZLSMA 28, 50 | 67, 72 | 1.49, 1.87 | +0.20, +0.32 | | −0.26, −0.18 |
+
+All 191 setups without account limits: +0.29 R, PF 1.88. **It goes on:** positive with the main setting and in all six
+neighbours. The weak points are plain: SHORT earns nothing, and without its five best trades it loses (−0.13 R). The
+95% interval by week is −0.02 to +0.86 R. The bot refuses 52 setups because the line is too far away.

@@ -659,6 +659,14 @@ class SuperflipStrategyConfig(Contract):
     stop_atr: Decimal = Field(gt=0)  # before stop_buffer_atr
 
 
+class ChandelierStrategyConfig(Contract):
+    version: Version
+    atr_bars: int = Field(ge=2)
+    factor: Decimal = Field(gt=0)
+    zlsma_bars: int = Field(ge=2)
+    max_stop_atr: Decimal = Field(gt=0)  # instead of the common one: the line is further away
+
+
 class StrategiesConfig(Contract):
     common: CommonStrategyConfig
     breakout: BreakoutStrategyConfig
@@ -667,6 +675,7 @@ class StrategiesConfig(Contract):
     momentum: MomentumStrategyConfig
     drift: DriftStrategyConfig
     superflip: SuperflipStrategyConfig
+    chandelier: ChandelierStrategyConfig
 
 
 class TournamentConfig(Contract):

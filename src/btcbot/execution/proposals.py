@@ -14,7 +14,7 @@ from btcbot.contracts.committee import CommitteeDecision
 from btcbot.contracts.common import Direction, SignalAction
 from btcbot.contracts.events import EventRiskAssessment
 from btcbot.contracts.market import Instrument
-from btcbot.contracts.trading import OrderType, StrategySignal, TradeProposal
+from btcbot.contracts.trading import OrderType, StrategySignal, Targets, TradeProposal
 from btcbot.risk.sizing import ceil_to, floor_to
 
 
@@ -34,8 +34,8 @@ def propose(
         raise ValueError("only a LONG or SHORT signal can become a proposal")
     if i.symbol != s.symbol:
         raise ValueError("the contract specifications are for another symbol")
-    if len(s.take_profits) != 3 or s.setup_id is None:
-        raise ValueError("a proposal needs three targets and a setup")
+    if len(s.take_profits) not in (0, 3) or s.setup_id is None:
+        raise ValueError("a proposal needs a setup, and three targets or none")
     long, tick = s.action is SignalAction.LONG, i.tick_size
 
     def down(x: Decimal) -> Decimal:
@@ -52,7 +52,10 @@ def propose(
             up(s.stop_loss),
         )
     )
-    a, b, c = (up(x) if long else down(x) for x in s.take_profits)
+    targets: Targets = ()
+    if s.take_profits:
+        a, b, c = (up(x) if long else down(x) for x in s.take_profits)
+        targets = (a, b, c)
     return TradeProposal(
         proposal_id=f"{s.strategy_id}:{s.symbol}:{s.setup_id}:{at:%Y%m%dT%H%M%S}",
         symbol=s.symbol,
@@ -65,7 +68,7 @@ def propose(
         order_type=order_type,
         entry_price=entry,
         stop_loss=stop,
-        take_profits=(a, b, c),
+        take_profits=targets,
         committee_decision_id=decision.decision_id if decision else None,
         committee_score=decision.final_score if decision else None,
         btc_influence_score=btc.score if btc else None,

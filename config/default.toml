@@ -379,6 +379,14 @@ atr_bars = 10                      # Supertrend on 1H
 factor = 3.0
 stop_atr = 2.75                    # from the 1H close; stop_buffer_atr comes on top
 
+# Settings of the owner (RESEARCH_LOG.md, round 2).
+[strategies.chandelier]
+version = "1.0.0"
+atr_bars = 18                      # Chandelier Exit on 4H
+factor = 4.0
+zlsma_bars = 38
+max_stop_atr = 7.0                 # the line can be further away than max_stop_atr above
+
 [tournament]
 min_trades = 100                   # fewer closed trades: no rank and no conclusion
 min_trades_per_regime = 30
