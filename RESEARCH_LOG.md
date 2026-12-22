@@ -279,6 +279,31 @@ The engine confirms the calculation apart (70 trades, +0.38 R). Positive with al
 `stop_buffer_atr` gave exactly the same trades: the stop is the line itself. It is left out of the neighbours before step 3,
 because a setting that changes nothing would count as proof of stability.
 
+### Step 3: the complete validation (run `bt-dac90d7e2cbde13da077`)
+2022-03-15 to 2026-06-24, BTC, ETH, SOL, XRP, once.
+
+| | |
+|---|---|
+| Trades | 286 |
+| Average after costs | +0.161 R (95% interval −0.145 to +0.609) |
+| **Without the one best trade** | **0.00 R**: a single XRP trade earned 47.2 R |
+| Profit factor | 1.06 in USDT, 1.37 in R |
+| LONG / SHORT | +0.36 / −0.03 R |
+| By year | 2022 −0.03, 2023 +0.15, 2024 +0.46, 2025 +0.04, 2026 −0.02 R |
+| Largest drawdown | 64% |
+
+| Stage | Verdict |
+|---|---|
+| Sample size | PASS |
+| Backtest | **FAIL**: the average may be chance; drawdown 64% exceeds 30% |
+| Walk-forward | **FAIL**: 48% of the test windows positive |
+| Costs x1.5 | PASS: +0.149 R |
+| Monte Carlo | **FAIL**: 57% chance of losing half the account, 63% of ending with a loss |
+| Regimes | PASS |
+| Final test period | Stays closed |
+
+**`chandelier 1.0.0` is REJECTED.** Final for this version.
+
 ## Round 5 — other kinds of ideas (asked by the owner, 2026-12-22)
 
 ### The ideas, fixed before any result
@@ -319,3 +344,12 @@ R after costs, main settings. "Two at once" is the average with at most two posi
   Bitcoin for ten days on average, LONG only, in a bull market: that is no night effect. The effect itself, two hours, costs more than it earns.
 - `ratio` earns with 2.5 deviations (+0.36) and not with 1.5. Choosing 2.5 now would be choosing after the result; it does not go on.
 - `shock` loses in every setting: a panic went on more often than it bounced.
+
+### `follow` in the bot (rules fixed before any result)
+Version 1.0.0, not approved. As with `drift`, the bot adds 5M confirmation, its regime and BTC checks, and its limits. The stop is 1.75 ATR plus the
+common 0.25. Neighbours: Bitcoin 1.5 and 3 ATR, stop 1.25 and 2.25, and the shared confirmation and stop settings.
+
+1. 2020-06 to 2021-12 with the real engine. It goes on if the average is positive with the main setting, positive in at least
+   70% of the neighbours, and positive without the five best trades. The last rule is new: the Chandelier Exit failed on it.
+2. Then once on 2022-03-15 to 2026-06-24, all stages. That is the eighth look at that period; the interval for eight
+   looks (99.4%) is reported next to the verdict.
