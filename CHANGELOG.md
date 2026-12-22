@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## [Unreleased]
+### Fixed
+- One contract that cannot be read (for example a name in other letters) no longer hides the specifications of all
+  other contracts. It is left out, listed by `discover`, and never traded.
+### Documentation
+- Loading the first 65 days over REST, where Bybit's REST service answers: minutes instead of many gigabytes.
+
 ## [0.13.0] — 2026-12-22 — Phase 13: integration and certification
 ### Added
 - Trading loop: a candidate goes through committee, second look, supervisor, Risk Engine and paper engine to the

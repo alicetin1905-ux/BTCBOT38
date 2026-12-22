@@ -179,8 +179,11 @@ class BybitRestClient:
     async def server_time(self) -> datetime:
         return (await self.get("/v5/market/time")).server_time
 
-    async def instruments(self) -> list[Instrument]:
+    async def instruments(self, unreadable: list[str] | None = None) -> list[Instrument]:
+        """Every USDT perpetual. A contract that cannot be read (a name in other letters, a
+        missing field) is left out and added to ``unreadable``: it must not hide the rest."""
         out: list[Instrument] = []
+        bad: list[str] = []
         cursor = ""
         for _ in range(100):  # hard page bound
             params: dict[str, Any] = {"category": "linear", "limit": 1000}
@@ -188,11 +191,20 @@ class BybitRestClient:
                 params["cursor"] = cursor
             r = await self.get("/v5/market/instruments-info", params)
             for item in r.result.get("list", []):
-                inst = bp.parse_instrument(item, r.server_time)
+                try:
+                    inst = bp.parse_instrument(item, r.server_time)
+                except (ValueError, KeyError, TypeError) as exc:  # ParseError is a ValueError
+                    name = item.get("symbol") if isinstance(item, dict) else item
+                    bad.append(f"{name}: {type(exc).__name__}: {' '.join(str(exc).split())}"[:200])
+                    continue
                 if inst is not None:
                     out.append(inst)
             cursor = r.result.get("nextPageCursor") or ""
             if not cursor:
+                if bad and not out:
+                    raise RestError(f"no contract could be read; the first: {bad[0]}")
+                if unreadable is not None:
+                    unreadable += bad
                 return out
         raise RestError("instrument pagination did not terminate")
 

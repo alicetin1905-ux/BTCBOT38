@@ -94,6 +94,7 @@ async def cmd_discover(cfg: DataConfig, repo: MarketRepository, _: argparse.Name
             "ok": True,
             "total": rep.total,
             "trading": len(rep.trading),
+            "unreadable": rep.unreadable,
             "new": rep.new_symbols[:50],
             "metadata_changes": [e.details for e in rep.changed],
         }
