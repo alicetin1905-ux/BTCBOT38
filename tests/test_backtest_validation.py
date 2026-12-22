@@ -469,9 +469,19 @@ def test_every_figure_comes_from_its_own_account(db: str, monkeypatch: pytest.Mo
     assert jobs["portfolio"].ideas == tuple(found[k][0] for k in ids)  # no neighbours
     for k in near:
         assert jobs[k].ideas == tuple(found[k]) and jobs[k].cfg == c
+    # A stop that moves follows the line of the standard version, in a neighbour that of its own
+    # setting. Accounts of other strategies get the line too and have nothing to use it for.
+    every = slots(c)
+    for k, job in jobs.items():
+        slot = k if k in every and k.startswith("chandelier ") else "chandelier"
+        (name, line), *more = job.exits.items()
+        assert (name, more) == ("chandelier", [])
+        assert line.parameter_hash() == every[slot].parameter_hash(), k
+    assert len({j.exits["chandelier"].parameter_hash() for j in jobs.values()}) > 5
     for st in run.strategies:
         k = st.strategy_id
-        assert jobs[k] == studies.Job(tuple(found[k]), c, (BTC,), START, END - 30 * DAY)
+        own = jobs[k].exits
+        assert jobs[k] == studies.Job(tuple(found[k]), c, (BTC,), START, END - 30 * DAY, exits=own)
         assert jobs[f"{k} limit"].order_type is OrderType.LIMIT
         assert jobs[f"{k} costs x2.0"].cfg == studies.dearer(c, D(2))
         assert jobs[f"{k} costs x1.5"].cfg == studies.dearer(c, D("1.5"))
