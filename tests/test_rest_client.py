@@ -177,9 +177,11 @@ def test_one_unreadable_contract_does_not_hide_the_others(rest_docs: dict[str, A
     foreign = {**copy.deepcopy(item), "symbol": "\u5e01USDT", "baseCoin": "\u5e01"}
     broken = {k: v for k, v in item.items() if k != "lotSizeFilter"} | {"symbol": "ETHUSDT"}
     empty = {**copy.deepcopy(item), "symbol": "SOLUSDT", "fundingInterval": ""}
-    rec = Recorder(lambda r: ok({"list": [foreign, broken, item, empty], "nextPageCursor": ""}))
+    short = {**copy.deepcopy(item), "symbol": "4USDT", "baseCoin": "4"}  # a real one
+    listed = [foreign, broken, item, empty, short]
+    rec = Recorder(lambda r: ok({"list": listed, "nextPageCursor": ""}))
     bad: list[str] = []
-    assert [i.symbol for i in run(client(rec).instruments(bad))] == ["BTCUSDT"]
+    assert [i.symbol for i in run(client(rec).instruments(bad))] == ["BTCUSDT", "4USDT"]
     assert [b.split(":")[0] for b in bad] == ["\u5e01USDT", "ETHUSDT", "SOLUSDT"]
     assert all("\n" not in b and len(b) <= 200 for b in bad)
     nothing = Recorder(lambda r: ok({"list": [foreign], "nextPageCursor": ""}))
