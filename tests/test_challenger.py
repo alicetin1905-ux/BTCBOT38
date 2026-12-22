@@ -419,8 +419,10 @@ def test_ideas_are_proposals_and_nothing_more(done: studies.Outcome) -> None:
     assert not [p for p in found if "NO_TRADE" in p.hypothesis]  # stopping is not a change
     assert all(p.author == "challenger" and p.evidence for p in found)
     # All coins bad: leaving them all out is not an idea.
-    journals["trend"] = _series(60, -0.4, symbol="SOLUSDT")
-    assert not [p for p in ideas(run, journals, {}, c, T)[1] if p.exclude_symbols]
+    journals["trend"] = _series(60, -0.4) + _series(60, -0.4, symbol="SOLUSDT", direction="SHORT")
+    weak, found = ideas(run, journals, {}, c, T)
+    assert len([w for w in weak if w.kind == "symbol"]) == 2
+    assert not [p for p in found if p.exclude_symbols]
 
 
 def test_the_challenger_cannot_reach_risk_or_approval() -> None:

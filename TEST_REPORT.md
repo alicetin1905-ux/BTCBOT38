@@ -1,5 +1,58 @@
 # TEST REPORT
 
+## Phase 11 — Memory, supervisor and controlled learning (0.11.0) — 2026-12-22
+
+| Check | Result |
+|---|---|
+| `pytest` on Python 3.13 and 3.12 | 1566 passed on each (191 new) |
+| ruff, ruff format, mypy --strict | clean |
+| 129 planted mistakes in supervisor, Risk Engine, memory, alternatives, similar setups, calibration and challenger | 128 caught. The other one changes nothing: it only skips needless work. The first round missed 15 others, which led to new tests |
+
+### The study of Phase 10 in the memory
+All four strategies on their own account, 2022-03-15 to 2026-06-24, on a copy of the study database.
+
+| Strategy | Decisions | Trades | Refused |
+|---|---:|---:|---:|
+| breakout 1.0.0 | 115 | 113 | 2 |
+| trend 1.0.0 | 1,700 | 875 | 825 |
+| sweep 1.0.0 | 2 | 2 | 0 |
+| momentum 1.0.0 | 33 | 33 | 0 |
+
+- 1,022 closed trades: identical to the stored journal, otherwise nothing is stored. One trend trade was still open.
+- 16,635 results of alternatives. No result uses a price later than 2026-06-23 22:20 UTC; the final test period
+  starts on the 24th and stays closed.
+- The same trade followed on its own differs less than 0.02 R on average from the account, with the same sign
+  in every case.
+- **Similar setups:** 43 decisions asked twice, with and without all later records: 43 times the same answer.
+  35 had enough comparable setups, 8 did not and gave no average.
+- **What it says:** no alternative (other pullback, stop, targets, direction, or no trade) is shown to be
+  better or worse for breakout or trend. Sweep and momentum have too few trades. Of the 827 refused trades, the 826 that could
+  be followed would have added 27.5 R in total, 386 of them a win; that is no evidence against the limits, since
+  it is not corrected for their overlap. Nothing is calibrated: no trade has a committee score yet.
+
+### One real experiment
+The rules of the challenger found that breakout earned 79 USDT before costs and lost 214 after them, and proposed
+to refuse trades with costs above 0.15 R instead of 0.30 R. Tested as `breakout 1.0.1` (run
+`bt-d5ec8a65bf594bd7ce01`, attempt 2, 97.5% confidence, same period, coins and limits):
+
+| Version | Trades | Average result per trade (95% interval) | Net | Costs ×1.5 | Verdict |
+|---|---:|---|---:|---:|---|
+| 1.0.0 | 113 | −0.17 R (−0.38 to +0.04) | −214 USDT | | Fails |
+| 1.0.1 | 27 | +0.04 R, too few trades to judge | +15 USDT | −41 USDT | **Inconclusive** |
+
+Fewer trades lose less, but 27 trades in four years show no advantage, and with dearer costs the result is a
+loss. The register has 1.0.1 as RESEARCH without evidence. Version 1.0.0, the configuration and the final test
+period are untouched. The run is on a copy, not in the owner's database; the look still counts (D-115).
+
+### Found and fixed
+- The question to the supervisor's model could not be made for a real proposal (prices are decimals).
+- A refusal without a reason was accepted as a record.
+- A committee candidate with fewer than three targets stopped the import into the memory.
+- A candidate without a single verified fact could stop the supervisor with an error; it is now NO_TRADE.
+- The same weakness was reported several times under other names.
+
+Not verified: a review by a real model, and whether supervisor, memory or challenger improve anything.
+
 ## Phase 10 — Backtesting and statistical validation (0.10.0) — 2026-12-22
 
 | Check | Result |

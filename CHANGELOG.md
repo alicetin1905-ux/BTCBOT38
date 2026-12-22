@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## [0.11.0] — 2026-12-22 — Phase 11: memory, supervisor and controlled learning
+### Added
+- `supervisor`: reviews every proposal between committee and Risk Engine, with rules in code and one question
+  to the model. It can refuse a trade, lower its risk or set a slippage limit.
+- `memory`: one unchangeable record per decision with everything known at that moment; results and ten
+  alternatives added when they become known; similar setups, lessons, calibration, and missed trades.
+- `challenger`: finds weaknesses, writes proposals, and tests a proposal as a new version with a counted
+  attempt and stricter proof each time.
+- `python -m btcbot.memory` and `python -m btcbot.challenger`.
+- Migration 0008 (six append-only tables), config `[supervisor]`, `[memory]` and `[challenger]`.
+### Changed
+- The Risk Engine has a 21st check, `supervisor`, and stores regime, BTC view, events and code version.
+- Neighbouring settings of a changed version include the standard value. A study can test one strategy.
+- Layers: `memory` 16 and above moved up (D-106).
+
 ## [0.10.0] — 2026-12-22 — Phase 10: backtesting and statistical validation
 ### Added
 - `backtest`: every strategy over years of history, through the same Risk Engine and paper engine as live

@@ -98,22 +98,27 @@ The worst cause counts; causes do not add up. Nothing raises a tier's percentage
 
 | Tier | Risk | Cause |
 |---|---|---|
-| ELEVATED | 2.5% | 33% of the daily loss limit used; event risk CAUTION; high or expanding volatility; BTC does not confirm |
-| SEVERE | 1.25% | 66% of the daily loss limit used; event-driven market; BTC shock or high BTC risk |
-| CRITICAL | no trade | daily loss limit reached; events block entries |
+| ELEVATED | 2.5% | 33% of the daily loss limit used; event risk CAUTION; high or expanding volatility; BTC does not confirm; one objection of the supervisor |
+| SEVERE | 1.25% | 66% of the daily loss limit used; event-driven market; BTC shock or high BTC risk; two or more objections of the supervisor |
+| CRITICAL | no trade | daily loss limit reached; events block entries; the supervisor says NO_TRADE or REJECT |
 
 The causes and the 33% and 66% are unvalidated starting values (D-086).
 
 ### Checks
 `fresh` (at most 60 s old), `complete_strategy`, `strategy_approved`, `committee` (a candidate decision
-for exactly this coin view, strategy and direction, with a score of at least 75), `events_allow`,
+for exactly this coin view, strategy and direction, with a score of at least 75), `supervisor`, `events_allow`,
 `btc_allows`, `regime_known`, `day_open`, `daily_trades`, `positions`, `symbol_free`, `new_setup`,
 `values_current`, `correlation`, `tier`, `instrument`, `instrument_current` (at most 7 days old),
 `price_steps`, `stop_before_liquidation`, `size`.
 
 All of them run every time. Missing information is a failure. A study account (simulated history) may
-waive `complete_strategy`, `strategy_approved`, `committee`, `events_allow`, `btc_allows`,
-`regime_known` and `instrument_current`; the approval then names what was waived (D-087).
+waive `complete_strategy`, `strategy_approved`, `committee`, `supervisor`, `events_allow`,
+`btc_allows`, `regime_known` and `instrument_current`; the approval then names what was waived (D-087).
+
+`supervisor` needs a review of exactly this proposal, made after it and before now, that allows the trade.
+With CONDITIONAL_APPROVAL the measured slippage may not be above the limit in the review. The supervisor can
+refuse or lower the risk; it cannot raise a tier, a size or a limit, and an approval lifts no other check
+(D-107). A review that says no counts in a study account too.
 
 Every check result goes into `RiskApproval.checks`. One failure means rejection, with
 reasons. The `RiskApproval` contract already enforces: approval ⇒ all checks true,

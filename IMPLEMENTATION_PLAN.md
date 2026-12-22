@@ -19,7 +19,7 @@ earlier claims.
 | 8 | Strategy engine and tournament | **COMPLETE** | 2026-12-21. All 7 criteria pass. No strategy is validated or approved. Started at the user's request while the live check of Phase 7 is open |
 | 9 | Risk, portfolio, account, paper execution, state machine | **COMPLETE** | 2026-12-21. All 11 criteria pass in tests with made-up contract specifications. Without real ones (D-029) every proposal is refused |
 | 10 | Backtesting and statistical validation | **COMPLETE** | 2026-12-22. All 10 criteria pass. The result is negative: no strategy passed; two are rejected, two have too few trades |
-| 11 | Trade memory, supervisor, challenger | NOT_STARTED | |
+| 11 | Trade memory, supervisor, challenger | **COMPLETE** | 2026-12-22. All 8 criteria pass. The supervisor's model was tested with scripted answers only, like the committee (Phase 7) |
 | 12 | Dashboard, reporting, operations | NOT_STARTED | |
 | 13 | Integration and certification | NOT_STARTED | |
 
@@ -761,6 +761,49 @@ attempts counted.
 
 ---
 
+## Phase 11 — Trade memory, supervisor and controlled learning — COMPLETE
+
+### Analysis findings (step A, 2026-12-22)
+- Proposals, approvals, committee decisions and snapshots are already append-only, so records can be made
+  from them afterwards without losing anything. The Risk Engine did not store the regime, the BTC view and the
+  events it judged with; now it does.
+- Phase 10 stored trades, but not refusals. Repeating its accounts gives both, and the stored trades prove
+  that it is the same study.
+- No committee score has a result, so calibration can be built and tested but not used.
+- Parameters of a strategy are in the configuration; a candidate can live in memory only.
+
+### Plan
+1. Contracts, configuration, migration 0008, layers (D-106).
+2. Supervisor between committee and Risk Engine: rules first, then one model question (D-107, D-108).
+3. Memory: records, results, alternatives, similar setups, lessons, calibration (D-109 to D-111).
+4. Challenger: weaknesses, proposals, experiments with counted attempts (D-112 to D-114).
+5. Tests for the eight criteria, planted mistakes, the study of Phase 10 in the memory, one real experiment,
+   documentation.
+
+### Acceptance criteria (§43)
+| # | Criterion | Result |
+|---:|---|---|
+| 1 | Correct memory storage | Pass: executed, refused and NO TRADE decisions, with gate and reasons; the 1,022 closed trades of the study equal the stored journal |
+| 2 | Immutable snapshots | Pass: the id is the hash of the content; the database refuses changes; a change behind its back is noticed when reading |
+| 3 | No future information | Pass: later facts are refused; alternatives are made without candles; similar setups give the same answer with and without the later records (43 of 43 on real data); ruined candles after the period change nothing |
+| 4 | Sample-size requirements | Pass: no average, lesson or probability below the minimum |
+| 5 | Supervisor veto | Pass: 51 cases over seven areas; a refusal stops the trade in the Risk Engine, in a study account too; an approval lifts no other check |
+| 6 | Strategy version isolation | Pass: other versions never count as comparable; a candidate gets its own version; the active one, its status and the configuration file stay the same |
+| 7 | No automatic risk changes | Pass: a proposal can only name parameters of its own strategy; everything else is compared to be equal |
+| 8 | No automatic promotion | Pass: a candidate with perfect verdicts is IN_VALIDATION; final test, paper trading and approval remain |
+
+### Result on real data
+The memory of the four-year study (1,850 decisions) shows no alternative that is better or worse for breakout or
+trend; sweep and momentum have too few trades. The first real experiment (`breakout 1.0.1`, half the allowed
+costs per trade, second look at this history) is **inconclusive**: 27 trades remain and 100 are needed. No
+strategy is approved, so the system still answers NO TRADE. Details: TEST_REPORT.md.
+
+### Remaining after this phase
+- One review by the real model, together with the live check of Phase 7.
+- The orchestrator has to call committee, supervisor, Risk Engine and `memory collect` in order (Phase 13).
+
+---
+
 ## Roadmap for Phases 2–13
 
 Each phase follows the §46 workflow: analyse → plan → implement → test → verify →
@@ -783,7 +826,7 @@ use a recorded fake provider. Live AI calls only after a provider decision.
 
 **Phase 8 — Strategies A–D + tournament registry.** Implemented. **Phase 9 — Money.** Implemented.
 **Phase 10 — Backtester.** Implemented.
-**Phase 11 — Memory, supervisor, challenger.** **Phase 12 — Dashboard and reports.**
+**Phase 11 — Memory, supervisor, challenger.** Implemented. **Phase 12 — Dashboard and reports.**
 **Phase 13 — Certification.**
 
 ## Risks and dependencies
@@ -978,3 +1021,13 @@ use a recorded fake provider. Live AI calls only after a provider decision.
 - **Blockers:** none for Phase 11. Open: D-029, the live check of Phase 7, D-036.
 - **Exact next action:** Phase 11 step A, on the owner's instruction: trade memory, similar setups,
   counterfactuals, calibration, supervisor, challenger and learning governance.
+
+### Session 14 — 2026-12-22 (Phase 11)
+- **Current phase:** Phase 11 → COMPLETE. Phase 7 stays TESTED. Version 0.11.0.
+- **Completed:** supervisor and its check in the Risk Engine, trade memory, alternatives, similar setups,
+  calibration, challenger, experiments, migration 0008, two CLIs, tests, planted mistakes, the study of
+  Phase 10 in the memory, one real experiment, documentation.
+- **Remaining:** nothing in Phase 11.
+- **Tests:** 1566 passed on each (191 new); ruff and mypy clean.
+- **Blockers:** none for Phase 12. Open: D-029, the live check of Phase 7, D-036.
+- **Exact next action:** Phase 12 step A (dashboard and reports), on the owner's instruction.

@@ -35,6 +35,9 @@ unknown because its REST service is blocked here (D-029). Nothing can place a re
 **Phase 10 of 13 (backtesting and validation) is complete**: a simulation over four years with the same Risk
 Engine and paper engine. **The result is negative: no strategy shows an advantage after costs.** Two are
 rejected, two have too few trades. Figures: [TEST_REPORT.md](TEST_REPORT.md).
+**Phase 11 of 13 (memory, supervisor and controlled learning) is complete**: every decision is kept with what
+was known at that moment, an independent supervisor can stop a trade or lower its risk, and a challenger tests
+new ideas as new versions. It never changes a strategy, a setting or a limit by itself.
 See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for authoritative progress.
 
 ## Quick start
@@ -54,6 +57,8 @@ uv run python -m btcbot.committee --db data/btcbot.sqlite snapshot  # what the A
 uv run python -m btcbot.tournament --db data/btcbot.sqlite signals   # what each strategy says, and why
 uv run python -m btcbot.tournament --db data/btcbot.sqlite replay    # all strategies on stored history
 uv run python -m btcbot.backtest --help                              # simulation over years, with validation
+uv run python -m btcbot.memory --help                                # decisions, alternatives, similar setups
+uv run python -m btcbot.challenger --help                            # weaknesses, proposals, experiments
 ```
 
 ## Documentation

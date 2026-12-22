@@ -229,6 +229,30 @@ OPEN / PARTIAL_TP1 → CLOSED is allowed (stop-out or TP3/manual close).
 | BacktestRun | Coins, period, start of the final test period, coverage, four studies, one account with all, limitations | — |
 | HoldoutUse | One look at the final test period, with earlier uses, result and verdict | — |
 
+## Supervision, memory and experiments (Phase 11)
+| Contract | Key fields | Invariants |
+|---|---|---|
+| SupervisorReview | proposal, decision, snapshot, symbol, direction, findings per area, verdict, least_tier, max_slippage_bps, ai_model | every area once; verdict = the strictest finding; a lower tier only with a REDUCE_RISK finding; a slippage limit only with a condition. No field can ask for more risk |
+| DecisionRecord | source, subject, kind (TRADE, REJECTED, NO_TRADE), levels, stopped_by, reasons, disagreements, waived, committee_score, features, facts, versions | id = SHA-256 of the content; **no fact dated after the decision**; a refusal says who and why; levels complete and consistent |
+| Fact | name, as_of, payload (JSON as stored then) | — |
+| SetupFeatures | regime, 4H trend, RSI, relative volume, ATR %, BTC score, spread, room, stop in ATR | unknown is empty, never 0 |
+| Outcome | record, alternative (empty = the account itself), known_at, filled, net_r | known after the decision; not filled = 0 R |
+| Analogues | asked strategy, version, direction, regime; found, candidates, average, interval, win rate, sources, limitations | figures only with a sufficient sample; always limitations |
+| Calibration | trades, bins with interval, Brier score, log loss, status | `probability()` gives nothing unless CALIBRATED |
+| Lesson | alternative, trades, difference with interval, verdict | — |
+| ChangeProposal | author, strategy, base version, kind, hypothesis, changes, coins to leave out, evidence | hypothesis of at least 20 characters; changes only for PARAMETER, coins only for UNIVERSE |
+| Experiment, ExperimentResult | attempt, candidate version, parameter hash, coins, period, confidence; run, conclusion, verdicts | attempt ≥ 2: the original version was the first look |
+
+### Memory rules (parameters in `[memory]`, unvalidated, D-033)
+| Item | Rule |
+|---|---|
+| Alternatives | As signalled; wait for 0.25 R or 0.5 R better (12 bars); one more 5M close in the direction (3 bars); stop at 0.75 or 1.5 times the distance; targets at 1 / 1.5 / 2 or 2 / 4 / 6 R; the opposite direction; no trade. Each is measured in R of its own stop |
+| Unknown result | A missing candle, or a trade that is still open: nothing is stored |
+| One setup | Counts once per version, coin and setup: the first time, from the paper account if it is there |
+| Similar | Same strategy version, direction, regime and 4H trend; at least 4 shared figures; average difference at most 1 standard deviation; the 100 nearest; at least 30 for an average |
+| Lesson | At least 100 pairs; interval by whole weeks, stricter because nine alternatives are compared |
+| Calibrated | At least 200 scored results, at least two groups, average difference at most 5 points, better than the average win rate, and every group within its own interval |
+
 ## Tournament (`contracts/tournament.py`)
 All results are in R: profit or loss divided by the distance from the fill to the first stop.
 | Contract | Key fields | Invariants |
@@ -317,6 +341,16 @@ Migration `0007_backtests.sql` (Phase 10). Triggers refuse any change or removal
 | `backtest_equity` | run_id, account, day | payload (EquityPoint JSON) |
 | `holdout_uses` | strategy_id, strategy_version, parameter_hash | run_id, started_at_ms, start_ms, end_ms. Written before the calculation |
 | `holdout_results` | strategy_id, strategy_version, parameter_hash | payload (HoldoutUse JSON) |
+
+Migration `0008_memory.sql` (Phase 11). Triggers refuse any change or removal.
+| Table | Primary key | Columns |
+|---|---|---|
+| `decision_records` | record_id | source, subject (unique together), kind, symbol, strategy_id, as_of_ms, payload |
+| `decision_outcomes` | record_id, alternative (`ACCOUNT` = the account) | known_at_ms, payload |
+| `supervisor_reviews` | proposal_id | payload (SupervisorReview JSON) |
+| `change_proposals` | proposal_id | strategy_id, created_at_ms, payload |
+| `experiments` | experiment_id | proposal_id, strategy_id, attempt (unique per strategy), started_at_ms, payload |
+| `experiment_results` | experiment_id | payload |
 
 Order books, public trades and liquidations are not stored in the database. They are recorded
 on request to gzip files (below, D-045).

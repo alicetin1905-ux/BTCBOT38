@@ -276,3 +276,35 @@ uv run python -m btcbot.backtest --db $DB run --symbols BTCUSDT ETHUSDT SOLUSDT 
   never use an old part.
 - A report is a single file without links to the internet. `data/` is not in git.
 - "is stored with another result": the same inputs gave another answer. Find the cause before anything else.
+
+## Memory CLI (Phase 11)
+`python -m btcbot.memory --db PATH <command>`. Prints JSON. Records and results are never changed.
+
+| Command | What it does |
+|---|---|
+| `collect` | Remembers the decisions of the paper account and what became of them. Safe to repeat |
+| `study [--run ID] [--cache DIR]` | Remembers the decisions of a stored backtest. Refuses if the trades do not come out identical |
+| `report [--strategy S] [--version V] [--at T]` | Good decisions and good results apart, refused trades, alternatives, calibration, as known at `T` |
+| `similar RECORD` | Comparable earlier setups, as known at that decision |
+| `show RECORD` | One decision with everything it was based on |
+
+## Challenger CLI (Phase 11)
+`python -m btcbot.challenger --db PATH <command>`.
+
+| Command | What it does |
+|---|---|
+| `ideas [--run ID]` | Weaknesses in a stored backtest and proposals. Run `memory study` first to include alternatives |
+| `propose FILE` | Stores a proposal of a person: JSON with `author`, `strategy_id`, `base_version`, `kind`, `hypothesis`, `evidence`, and `changes` or `exclude` |
+| `test PROPOSAL [--cache DIR] [--jobs 3]` | The complete validation as a new version. **Counts as an attempt, also when stopped** |
+| `final EXPERIMENT` | The final test, once, only after every other stage passed |
+| `list` | All proposals and experiments, also the failed ones |
+
+Example of a proposal:
+```json
+{"author": "owner", "strategy_id": "trend", "base_version": "1.0.0", "kind": "PARAMETER",
+ "hypothesis": "A longer look back finds pullbacks that started earlier, at a better price.",
+ "evidence": ["see TEST_REPORT.md, Phase 10"], "changes": {"trend.touch_bars": 6}}
+```
+Using a version that passed: put its settings and version number in `config/default.toml`, let it pass paper
+trading, and approve it with `python -m btcbot.tournament approve`. A change in `[strategies.common]`
+changes every strategy; those versions then lose their validity until they are tested again too.

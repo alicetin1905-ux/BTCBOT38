@@ -11,7 +11,7 @@ Liveness and mode information.
 ```json
 {
   "status": "ok",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "execution_mode": "paper",
   "paper_trading_only": true,
   "live_trading_available": false,
@@ -66,7 +66,8 @@ either: `python -m btcbot.btc_influence` (`assess`, `scan`, `shocks`, `verify`).
 Phase 5: `python -m btcbot.microstructure` (`live`, `replay`), or Phase 7:
 `python -m btcbot.committee` (`check`, `snapshot`, `decide`, `spend`, `show`, `verify`). Phase 8:
 `python -m btcbot.tournament` (`strategies`, `signals`, `replay`, `leaderboard`, `journal`, `approve`). Phase 9:
-`python -m btcbot.execution` (`open`, `status`, `history`).
+`python -m btcbot.execution` (`open`, `status`, `history`). Phase 11: `python -m btcbot.memory` (`collect`, `study`,
+`report`, `similar`, `show`) and `python -m btcbot.challenger` (`ideas`, `propose`, `test`, `final`, `list`).
 
 ## External APIs consumed
 All market and event data is public and unauthenticated. The AI provider is the only service with
@@ -76,7 +77,7 @@ a key. That key cannot trade, and nothing about the user or the account is sent.
 |---|---|---|
 | `api.bybit.com` / `api.bytick.com` | `/v5/market/{time, instruments-info, kline, tickers, funding/history, open-interest, account-ratio, orderbook}` (allow-list in `data/rest_client.py`) | Instruments, historical klines, funding, OI, long/short ratio |
 | `stream.bybit.com` | `/v5/public/linear` only (private paths rejected) | Live tickers, klines, order book, trades, liquidations (`allLiquidation`) |
-| `api.anthropic.com` | `/v1/messages` through the official SDK | Committee answers (Phase 7). Sends the market snapshot and the agents' own texts |
+| `api.anthropic.com` | `/v1/messages` through the official SDK | Committee answers (Phase 7) and the supervisor's question (Phase 11). Sends the market snapshot and the agents' own texts |
 | `public.bybit.com` | `/trading/{SYMBOL}/{SYMBOL}{YYYY-MM-DD}.csv.gz` | Historical trades → candles |
 
 Config validation restricts these URLs to these hosts and schemes. The client refuses any

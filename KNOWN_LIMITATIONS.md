@@ -206,15 +206,35 @@ Current as of Phase 9 (2026-12-21). Only implemented behaviour is described as w
 - Walk-forward windows overlap in training. Trades on several coins at once are treated as one week, not as
   independent, but dependence between weeks is not modelled.
 - Four strategies were tried. A new idea tested on the same history needs a higher bar each time; the number of
-  attempts has to be counted (Phase 11).
+  attempts is counted since Phase 11.
 - A full study takes about an hour on four cores, most of it for the 42 neighbouring settings.
+
+## Memory, supervisor and challenger (Phase 11)
+- **No real model has reviewed a trade yet**, and nothing calls the supervisor on a schedule (orchestrator).
+- **The memory holds only simulated history so far**: no committee, events, order book or spread. Such records
+  are marked as incomplete decisions. Whether the supervisor or the similar setups improve results is unknown.
+- There is no committee score with a result yet, so nothing is calibrated. Confidence stays an opinion.
+- Alternatives are followed with one exit plan and the standard costs, without order size. For 1,022 trades of
+  the study this came within 0.01 R of the account on average.
+- Similar setups often come from the same market moves. The interval by weeks corrects part of that.
+- The challenger's rules look at the same history in which an experiment is tested. The stricter confidence
+  answers that only in part; the final test period and paper trading are the real proof.
+- **Attempts are counted per database, and only through `challenger`.** Someone who edits the configuration and
+  runs `backtest run` directly has looked without counting.
+- The number of attempts does not start again by itself when new data arrives. That is a decision of a person
+  (`challenger.max_attempts`).
+- FILTER, ENTRY and NEW_STRATEGY proposals need new code first; they cannot be tested as they are.
+- A strategy has no list of its own coins yet. A UNIVERSE version that passes needs that before it may be used:
+  otherwise it would trade the coins it was not tested on.
+- The challenger uses fixed rules and ideas of people. No AI model invents strategies (D-112).
+- All values in `[supervisor]`, `[memory]` and `[challenger]` are unvalidated starting values (D-033).
 
 ## Modelling assumptions (flagged)
 - Fee defaults (taker 0.055%, maker 0.020%) are assumptions to verify (D-011).
 - Pullback range 0.15–0.60% is an unvalidated initial setting (D-012).
 - Liquidation is an approximation, not Bybit's exact tiered calculation
   (RISK_SPECIFICATION.md §8).
-- Committee scores and confidence are **not probabilities** until calibrated (Phase 11).
+- Committee scores and confidence are **not probabilities** until calibrated. The calculation exists since Phase 11; the data does not.
 
 - Instrument specifications (tick size, qty step, min/max qty, max leverage) are REST-only
   and therefore unavailable. The Risk Engine refuses every trade without them; how to source them is

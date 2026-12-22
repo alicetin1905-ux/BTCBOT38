@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 import json
 import sqlite3
@@ -27,6 +28,7 @@ from btcbot.contracts.memory import (
     Outcome,
     SetupFeatures,
 )
+from btcbot.contracts.research import StrategyStatus
 from btcbot.contracts.supervision import SupervisorVerdict
 from btcbot.memory import alternatives as alt
 from btcbot.memory.calibration import Scored, calibrate, scored, wilson
@@ -36,7 +38,9 @@ from btcbot.memory.similar import similar
 from btcbot.storage.committee_repo import CommitteeRepository
 from btcbot.storage.db import connect
 from btcbot.storage.memory_repo import MemoryRepository
-from tests.committee_helpers import NOW, R, Room, S, by, make_snapshot, signal
+from btcbot.supervisor.engine import Supervisor
+from btcbot.supervisor.rules import Case
+from tests.committee_helpers import NOW, R, Room, S, Scripted, by, make_snapshot, signal
 from tests.memory_helpers import M5, Path, Row, record, result, review_of
 from tests.paper_helpers import FREE, Desk, T, proposal
 from tests.strategy_helpers import cfg
@@ -699,3 +703,43 @@ def test_the_supervisor_stops_and_the_memory_keeps_the_review() -> None:
     r = m.about("PAPER", "p1")
     assert r is not None
     assert (r.stopped_by, "supervisor" in _names(r)) == (Gate.SUPERVISOR, True)
+
+
+@pytest.mark.parametrize(
+    ("answer", "verdict", "traded"),
+    [
+        ({}, SupervisorVerdict.APPROVE, True),
+        ({"verdict": "REDUCE_RISK"}, SupervisorVerdict.REDUCE_RISK, True),
+        ({"verdict": "REJECT"}, SupervisorVerdict.REJECT, False),
+    ],
+)
+def test_from_committee_to_memory(answer: Any, verdict: SupervisorVerdict, traded: bool) -> None:
+    """Every real part in a row: committee, supervisor, Risk Engine, paper account, memory."""
+    from tests.test_supervisor import YES, analogues, book
+
+    room = Room()
+    s = make_snapshot()
+    d = room.decide(s)
+    p, known = complete(committee_decision_id=d.decision_id)
+    k, at = paper(), p.created_at
+    c = CommitteeRepository(k.conn)
+    c.save_snapshot(s)
+    c.save_decision(d, "ETHUSDT", FREE.committee.model_dump_json())
+    m = MemoryRepository(k.conn)
+    look = Case(
+        p, s, d, analogues(as_of=at), known["regime"], known["btc"], book(as_of=at),
+        known["events"], StrategyStatus.APPROVED,
+    )  # fmt: skip
+    sup = Supervisor(cfg(), Scripted(lambda _: {**YES, **answer}), c, m, clock=lambda: at)
+    r = asyncio.run(sup.review(look))
+    assert r.verdict is verdict
+    a = k.submit(p, **{**known, "decision": d, "review": r})
+    assert a.approved is traded
+    collect(k.conn, m, FREE)
+    x = m.about("PAPER", p.proposal_id)
+    assert x is not None
+    assert (x.kind is DecisionKind.TRADE) is traded
+    assert x.stopped_by is (None if traded else Gate.SUPERVISOR)
+    fact = x.fact("supervisor")
+    assert fact is not None
+    assert fact.value()["review_id"] == r.review_id

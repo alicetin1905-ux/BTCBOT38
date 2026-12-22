@@ -95,29 +95,31 @@ rank. `tests/test_architecture.py` enforces this and also checks that:
 | 7 | `events` | News/calendar ingestion, dedup, verification, event risk score, reactions | 6 | **Implemented**; official sources only (D-048) |
 | 8 | `strategies` | Strategy interface and strategies A–D | 8 | **Implemented**; none validated |
 | 8 | `committee` | Five-agent committee, debate, scoring | 7 | **Implemented**; no real model has answered yet |
-| 9 | `supervisor` | Trade Supervisor review | 11 | Planned |
+| 9 | `supervisor` | Trade Supervisor review | 11 | **Implemented**; no real model has answered yet |
 | 10 | `account` | Account Engine: balance, equity, margin, PnL | 9 | **Implemented** |
 | 11 | `risk` | Risk Engine: sizing, limits, daily lock, portfolio exposure | 9 | **Implemented** |
 | 12 | `state` | Trade state machine with persistence and audit | 9 | **Implemented** |
 | 13 | `execution` | Paper execution: fills, fees, slippage, funding, TPs | 9 | **Implemented** |
-| 14 | `memory` | Trade memory, snapshots, similar setups, counterfactuals | 11 | Planned |
 | 14 | `tournament` | Strategy leaderboard, ablation, promotion governance | 8 | **Implemented** |
 | 15 | `backtest` | Historical simulation, validation, final test, report | 10 | **Implemented** |
-| 16 | `challenger` | Strategy Challenger (writes proposals, never strategies) | 11 | Planned |
-| 17 | `reporting` | Daily/weekly/monthly reports (Brussels time) | 12 | Planned |
-| 17 | `watchdog` | Health monitoring, entry blocking | 2+/13 | Planned |
-| 18 | `orchestrator` | Live loop wiring modules together | 9+ | Planned |
-| 19 | `api` | FastAPI HTTP layer | 1 (min.) / 12 | **Implemented (health, config, tournament)** |
+| 16 | `memory` | Trade memory, similar setups, counterfactuals, calibration | 11 | **Implemented** |
+| 17 | `challenger` | Strategy Challenger (writes proposals and experiments, never strategies) | 11 | **Implemented** |
+| 18 | `reporting` | Daily/weekly/monthly reports (Brussels time) | 12 | Planned |
+| 18 | `watchdog` | Health monitoring, entry blocking | 2+/13 | Planned |
+| 19 | `orchestrator` | Live loop wiring modules together | 9+ | Planned |
+| 20 | `api` | FastAPI HTTP layer | 1 (min.) / 12 | **Implemented (health, config, tournament)** |
 
 The frontend (`frontend/`, React + TypeScript) consumes only `api` and is planned for
 Phase 12.
 
-Where the ranks put a module in order matters for two pairs:
+Where the ranks put a module in order matters for these:
 - `risk` (11) imports `account` (10). Equity comes from the Account Engine; sizing comes
   from the Risk Engine.
 - `backtest` (15) imports `risk` and `execution`, so backtests use the **same** risk and
   execution code as paper trading. There is no separate copy that could drift. It also imports
   `tournament` (14) to hand its verdicts to the strategy register (D-104).
+- `memory` (16) replays studies and follows alternatives with the code of the backtest, and `challenger` (17)
+  reads its lessons (D-106). The supervisor (9) sits below both: the caller hands it the comparable setups.
 
 ## 5. Contracts (implemented)
 
@@ -385,7 +387,38 @@ stored candles ─► signals (every strategy and 42 neighbours, every 5M close;
   is an error, not a new row.
 - The simulated accounts live in memory. The paper account cannot be reached from here.
 
-## 10. Database design (tables of Phases 2–10 implemented; rest planned)
+## 9h. Memory, supervisor and challenger (implemented in Phase 11)
+
+```
+committee CANDIDATE → proposal → supervisor: 7 rules, then one model ─► review
+                                                                        │ can only refuse or lower
+                                   Risk Engine (final authority) ◄──────┘
+                                        │ approved or refused, with all inputs stored
+paper account ──► memory.collect: one unchangeable record per decision
+stored study ───► memory.history: the same, only if its trades come out identical
+                       │ later, when the result is known
+                       ├─► results, alternatives (10 fixed ones), lessons, calibration
+                       └─► similar setups, as known at the moment of asking ─► supervisor
+stored study + lessons ─► challenger: weaknesses → proposals (text and numbers)
+proposal ─► experiment: stored as an attempt ─► complete validation as a new version ─► register
+                                          final test, paper trading and approval stay with a person
+```
+
+| Module | Role |
+|---|---|
+| `supervisor/rules` | One finding per area: evidence, disagreement, comparable setups, market, execution, news, validation. Unknown is NO_TRADE |
+| `supervisor/engine`, `prompts` | Asks the model only when the rules allow the trade. It can make the verdict stricter, never milder. No usable answer is NO_TRADE |
+| `memory/collect` | Records from the tables that were written at the decision. The id is the hash of the content |
+| `memory/alternatives` | Makes the levels of ten alternatives from the record alone, then follows them with the rules of the tournament |
+| `memory/similar`, `calibration`, `report` | Samples with their size, interval and limits; below the minimum no average is given |
+| `memory/history` | Puts the decisions of a stored study in the memory. Reads nothing after its development period |
+| `challenger/weakness` | Parts of the trades that lose more than chance explains, and proposals about them |
+| `challenger/experiment` | Tests a proposal next to the active version, which is not touched |
+
+The model call of the supervisor uses the budget, limits and ledger of the committee
+(`committee/requests.py`).
+
+## 10. Database design (tables of Phases 2–11 implemented)
 
 SQLite (WAL mode) through a thin repository layer with numbered SQL migrations. Decimal
 values are stored as TEXT so they round-trip exactly. Timestamps are stored as INTEGER
@@ -396,7 +429,7 @@ UTC epoch milliseconds.
 overwrite each other), `funding_rates`, `open_interest`, `long_short_ratio` (added) and
 `data_quality_events`; migration 0002 the four `event_*` tables; migration 0004 the four
 committee tables; migration 0005 the five strategy tables; migration 0006 the paper trading
-tables. The tables of Phases 10 and 11 are still **design only**.
+tables; migration 0007 the five backtest tables; migration 0008 the six tables of Phase 11.
 
 | Table | Key | Purpose | Phase |
 |---|---|---|---|
@@ -422,7 +455,9 @@ tables. The tables of Phases 10 and 11 are still **design only**.
 | `daily_risk_state` | trading_day (Brussels) | Start-of-day equity, trades, lock. Survives restarts; the database refuses a reset | 9 (created) |
 | `backtest_runs`, `backtest_trades`, `backtest_equity` | run_id | Complete studies, their journals and daily curves. Append-only | 10 (created) |
 | `holdout_uses`, `holdout_results` | strategy, version, parameters | Every look at the final test period, once per version. Append-only | 10 (created) |
-| `research_proposals` | id | Challenger hypotheses (never applied automatically) | 11 |
+| `decision_records`, `decision_outcomes` | content hash; record, alternative | Every decision with what was known then, and what followed. Append-only | 11 (created) |
+| `supervisor_reviews` | proposal_id | One review per proposal. Append-only | 11 (created) |
+| `change_proposals`, `experiments`, `experiment_results` | ids | Hypotheses, every attempt to test one, and the outcome. Append-only; never applied automatically | 11 (created) |
 
 Order books and public trades go to recording files instead of tables (D-045).
 
@@ -437,6 +472,7 @@ Balances are derived from the ledger.
 | microstructure | Lost message, stale or delayed feed | Book cleared, resubscribe. State `DATA_UNAVAILABLE`/`LIQUIDITY_UNSTABLE` (enforced by contract) |
 | events | Source down, or no calendar for the coming period | Event risk *unknown* is treated as elevated, never as "no risk". Without a macro calendar new entries are blocked |
 | committee | AI timeout, refusal, invalid output, no key, budget spent | No complete set of answers → NO_TRADE (implemented). Risk controls are unaffected |
+| supervisor | Unknown input, no or late answer, no fact behind an approval | NO_TRADE (implemented). Without a review the Risk Engine refuses |
 | risk / account | Missing information; incomplete record; another process wrote | Refuse the trade; refuse to start; refuse the step and load again (implemented) |
 | state | Restart or crash | Everything is reloaded; a step is stored completely or not at all; the day is not reset (implemented) |
 | config | Invalid or contradictory | Process refuses to start (implemented) |

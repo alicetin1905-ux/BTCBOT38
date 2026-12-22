@@ -76,6 +76,15 @@ The limits are in `[validation]`. They were fixed and committed before the first
 A PASS or FAIL becomes evidence for exactly that version and those parameters with `record`. One FAIL
 rejects the version. Only a person can approve one that passed everything (D-080).
 
+## Experiments (Phase 11)
+A changed version goes through the same study as the original, with `python -m btcbot.challenger test`:
+- The hypothesis is stored first, and the attempt before it runs. A stopped attempt counts.
+- The original version was the first look at this history. Attempt *n* needs a confidence of
+  100 − 5 / *n* percent (97.5 for the second, 99.5 for the tenth) in every interval. After ten: new data.
+- Same period, coins, costs and limits as the run of the active version. Only parameters of that strategy can
+  differ, or coins can be left out. The final test period stays closed until every other stage passes.
+- The verdicts go to the strategy register under a new version. Nothing becomes active.
+
 ## Output
 Per run: an HTML report, the trade journal and the equity curve as CSV, and the same data in the
 database. Figures: starting and ending balance, net and gross result, return, profit factor, win rate,
