@@ -442,5 +442,10 @@ max_missing_bars = 0               # 5M bars per coin in that period
 error_minutes = 15                 # disconnects and errors in this period give a warning
 max_spread_bps = 20.0              # a wider spread is abnormal
 
+[watch]                            # followed on live prices WITHOUT trades (RESEARCH_LOG.md)
+strategies = ["drift", "chandelier"]
+minutes = 60                       # how often the new closes are judged
+wait_hours = 48                    # a missing candle is waited for this long, then counted
+
 [reporting]
 timezone = "Europe/Brussels"

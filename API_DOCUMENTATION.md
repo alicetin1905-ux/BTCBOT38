@@ -66,6 +66,7 @@ One part of the dashboard. `symbol` matters for `structure`, `liquidity`, `order
 | `scanner` | Every coin: decision, signal, levels, cost, BTC influence, order book, event risk and all reasons |
 | `committee` | The last 50 decisions, and the newest in full: agents, debate, disagreements, veto |
 | `strategies` | Status, validation stages and study results per version, and results on paper, apart |
+| `watching` | Strategies followed without trades: since when, hypothetical figures, trades and open positions, what is missing |
 | `trading` | Open positions, waiting orders, closed trades and their figures |
 | `risk` | Balance, equity, margin, open risk, limits, lock, exposure and the equity curve |
 | `structure`, `liquidity`, `orderflow`, `btc` | The analysis of one coin |

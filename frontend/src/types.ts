@@ -66,6 +66,21 @@ export interface Strategy {
     verdicts: { stage: string; outcome: string; reason: string }[];
   };
 }
+export interface Watched {
+  strategy_id: string; version: string; title: string; started_at: string; until: string | null; coins: number; needed_trades: number;
+  missing_bars: number; errors: number;
+  result: null | {
+    trades: number; enough: boolean; net_pnl: string; win_rate: Num; profit_factor: Num; expectancy_r: Num;
+    expectancy_low: Num; expectancy_high: Num; max_drawdown_pct: Num; average_without_best_5: Num; missing_funding: number;
+    refusals: Record<string, number>;
+  };
+  trades: {
+    position_id: string; symbol: string; direction: string; opened_at: string; closed_at: string; entry_price: string;
+    exits: string[]; net_pnl: string; net_r: string; data_gaps: number;
+  }[];
+  open: { position_id: string; symbol: string; direction: string; opened_at: string; entry_price: string; current_stop_loss: string }[];
+}
+export interface Watching { note: string; watched: Watched[] }
 export interface Strategies {
   note: string; strategies: Strategy[];
   study: null | { run_id: string; period_start: string; period_end: string; symbols: string[]; limitations: string[] };

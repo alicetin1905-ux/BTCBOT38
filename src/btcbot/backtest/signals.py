@@ -16,6 +16,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
 from btcbot.backtest.identity import SIGNAL_CODE, code_digest, data_digest, sha
@@ -123,14 +124,22 @@ def windows(start: datetime, end: datetime, days: int) -> list[tuple[datetime, d
 
 
 def analyses(
-    repo: MarketRepository, cfg: AppConfig, symbols: Sequence[str], start: datetime, end: datetime
+    repo: MarketRepository,
+    cfg: AppConfig,
+    symbols: Sequence[str],
+    start: datetime,
+    end: datetime,
+    have: Mapping[Key, Analysis] = MappingProxyType({}),
 ) -> dict[Key, Analysis]:
-    """The candles that open in [start, end) and close by ``end``. A coin without any is absent."""
+    """The candles that open in [start, end) and close by ``end``. A coin without any is absent.
+    ``have``: analyses of the same period, to use again."""
     tfs = cfg.timeframes
     own = (tfs.regime, tfs.trend, tfs.setup, tfs.momentum, tfs.entry)
     want: list[Key] = [(BTC, tf) for tf in REQUIRED] + [(s, tf) for s in symbols for tf in own]
-    out: dict[Key, Analysis] = {}
+    out: dict[Key, Analysis] = {k: have[k] for k in want if k in have}
     for sym, tf in dict.fromkeys(want):
+        if (sym, tf) in out:
+            continue
         candles = repo.get_candles(sym, tf, start, end - tf.duration + timedelta(milliseconds=1))
         if candles:
             out[(sym, tf)] = analyse(Bars.from_candles(candles), cfg.quant)

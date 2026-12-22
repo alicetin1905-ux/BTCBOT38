@@ -147,7 +147,7 @@ def stray_money(c: Conn) -> None:
 M = to_epoch_ms(NOW)
 FAULTS: list[tuple[str, str, str, Callable[[Conn], None], str]] = [
     ("a missing migration", "database", "FAILED",
-     run("DELETE FROM schema_migrations WHERE version=10"), "needs 10"),
+     run("DELETE FROM schema_migrations WHERE version=11"), "needs 11"),
     ("a silent process", "application", "FAILED", silent, "silent for 16 s"),
     ("a silent process, seen from the streams", "websocket", "UNKNOWN", silent, "silent"),
     ("a report from the future", "application", "FAILED",

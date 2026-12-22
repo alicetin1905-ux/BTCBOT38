@@ -17,6 +17,7 @@ from enum import StrEnum
 from typing import Any
 
 from btcbot.account.engine import Account, unrealised
+from btcbot.backtest.watch import current
 from btcbot.btc_influence.engine import BTC
 from btcbot.config.models import AppConfig
 from btcbot.contracts.committee import CommitteeDecision
@@ -49,6 +50,7 @@ from btcbot.storage.market_repo import MarketRepository
 from btcbot.storage.memory_repo import MemoryRepository
 from btcbot.storage.paper_repo import PaperRepository
 from btcbot.storage.strategy_repo import StrategyRepository
+from btcbot.storage.watch_repo import WatchRepository
 from btcbot.strategies.catalog import STRATEGIES
 from btcbot.tournament.governance import Registry
 
@@ -405,6 +407,71 @@ def _standing(r: dict[str, Any]) -> tuple[bool, bool, float]:
     enough = any(v["stage"] == "SAMPLE_SIZE" and v["outcome"] == "PASS" for v in s["verdicts"])
     e = s["expectancy_r"]
     return False, not enough, 99.0 if e is None else -e
+
+
+def watching(x: Source) -> View:
+    """What is followed without trades; never part of any other figure."""
+    repo, out = WatchRepository(x.conn), []
+    titles = {s.id: s.title for s in STRATEGIES}
+    for w in current(repo, x.cfg, x.now).values():
+        r, totals = repo.result(w.watch_id), repo.totals(w.watch_id)
+        row: dict[str, Any] = {
+            "strategy_id": w.strategy_id,
+            "version": w.strategy_version,
+            "title": titles[w.strategy_id],
+            "started_at": w.started_at,
+            "until": r.until if r else None,
+            "coins": len(w.symbols),
+            "needed_trades": x.cfg.tournament.min_trades,
+            "missing_bars": totals["missing_bars"],
+            "errors": totals["errors"],
+            "result": None,
+            "trades": [],
+            "open": [],
+        }
+        if r is not None:
+            row["result"] = {
+                **r.result.model_dump(
+                    mode="json",
+                    include={
+                        "net_pnl", "win_rate", "profit_factor", "expectancy_r", "expectancy_low",
+                        "expectancy_high", "max_drawdown_pct", "missing_funding",
+                    },
+                ),
+                "trades": r.result.total_trades,
+                "average_without_best_5": r.average_without_best_5,
+                "enough": r.result.total_trades >= x.cfg.tournament.min_trades,
+                "refusals": r.result.refusals,
+            }  # fmt: skip
+            row["trades"] = [
+                t.model_dump(
+                    mode="json",
+                    include={
+                        "position_id", "symbol", "direction", "opened_at", "closed_at",
+                        "entry_price", "exits", "net_pnl", "net_r", "data_gaps",
+                    },
+                )
+                for t in reversed(r.trades[-50:])
+            ]  # fmt: skip
+            row["open"] = [
+                p.model_dump(
+                    mode="json",
+                    include={
+                        "position_id", "symbol", "direction", "opened_at", "entry_price",
+                        "current_stop_loss",
+                    },
+                )
+                for p in r.open_positions
+            ]  # fmt: skip
+        out.append(row)
+    data = {
+        "note": "hypothetical: no order was placed, also not on the paper account. Watching cannot "
+        "approve a strategy: RESEARCH_LOG.md has the verdict of its validation",
+        "watched": out,
+    }
+    if not out:
+        return View(ViewStatus.EMPTY, data, None, ("no strategy is watched yet",))
+    return View(ViewStatus.OK, data)
 
 
 def strategies(x: Source) -> View:
@@ -877,6 +944,7 @@ SECTIONS: dict[str, Callable[[Source], View]] = {
     "scanner": scanner,
     "committee": committee,
     "strategies": strategies,
+    "watching": watching,
     "trading": trading,
     "risk": risk,
     "structure": structure,

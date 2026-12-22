@@ -1134,3 +1134,11 @@ use a recorded fake provider. Live AI calls only after a provider decision.
 - **Tests:** 1913 passed on each; ruff and mypy clean.
 - **Blockers:** for a paper trade: an approved strategy (there is none). Open: D-036.
 - **Exact next action:** the owner chooses how the search goes on. New data says more than more ideas on the same history.
+
+### Session 19 — 2026-12-22 (watching without trades)
+- **Completed:** the owner chose to follow `drift` and `chandelier` on live prices without trades (D-145 to D-148). Rules
+  written first, then migration 0011, the calculation, the hourly work in the market process, and the dashboard.
+- **Result:** none yet. Both strategies stay rejected; the system still answers NO TRADE.
+- **Tests:** 1957 passed on each (44 new); ruff, mypy and tsc clean.
+- **Blockers:** for a paper trade: an approved strategy (there is none). Open: D-036.
+- **Exact next action:** the owner updates the program on their computer. No conclusion under 100 closed trades.

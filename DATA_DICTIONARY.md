@@ -375,6 +375,15 @@ Migration `0009_live_views.sql` (Phase 12).
 
 Migration `0010_candidates.sql` (Phase 13): `candidate_outcomes`, one row per judged candidate. No change or removal.
 
+Migration `0011_watch.sql`: strategies followed without trades. **Hypothetical**, apart from every paper table.
+
+| Table | Key | Content |
+|---|---|---|
+| `watches` | watch_id (hash of strategy, version, rules, coins and start) | strategy_id, started_ms, payload (Watch JSON). No change or removal |
+| `watch_periods` | watch_id, start_ms | end_ms, payload: judged closes, errors, missing candles, hash of the code. Each starts where the last ended. No change or removal |
+| `watch_signals` | watch_id, as_of_ms, symbol | signal, btc (JSON). No change or removal |
+| `watch_results` | watch_id | until_ms, payload (WatchResult JSON): calculated again every hour and replaced |
+
 Order books, public trades and liquidations are not stored in the database. They are recorded
 on request to gzip files (below, D-045).
 

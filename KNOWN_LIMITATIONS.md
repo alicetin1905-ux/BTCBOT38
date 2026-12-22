@@ -268,6 +268,14 @@ Current as of Phase 13 (2026-12-22). Only implemented behaviour is described as 
 - Funding uses the last rate that the exchange announced before the payment, unless the official rate is stored.
 - The daily loss lock stops new trades. A jump past the stops of open positions can lose more than 15% in a day.
 
+## Watching without trades
+- Results are hypothetical. Order books, news and calendars are not used, as in the studies; slippage and contract steps are estimates.
+- Under 100 closed trades there is no conclusion. That takes months. Ten coins trade here and three did in the validation, so the
+  figures are not the same quantity.
+- A result can still change when a missing candle or funding rate is found later. What was said cannot.
+- Every hour one of the three calculating processes is busy with it for about half a minute.
+- With `--symbols` for fewer coins than the settings name, the other coins are missing and the watch runs two days behind.
+
 ## Dashboard and reports
 - `latest_views` holds the last state only and is overwritten. No decision is reconstructed from it.
 - A live judgement uses the last 60 days of candles, as the backtest does. Older levels are not seen (D-126).

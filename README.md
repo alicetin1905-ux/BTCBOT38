@@ -43,6 +43,7 @@ something is wrong, daily, weekly and monthly reports in Brussels time, and Dock
 **Phase 13 of 13 (integration and certification) is complete**: one loop from the market to a paper trade and its
 record, tested with every fault of the specification, and a risk audit. **It can trade on paper, and it does not,
 because no strategy is approved.** The search for a better strategy: [RESEARCH_LOG.md](RESEARCH_LOG.md).
+Two rejected strategies are followed on live prices without any trade, to see what they do on prices nobody has seen.
 What is built, tested, proven and not proven:
 [CERTIFICATION_REPORT.md](CERTIFICATION_REPORT.md).
 See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for authoritative progress.

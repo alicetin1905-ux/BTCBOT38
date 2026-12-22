@@ -19,9 +19,11 @@ from concurrent.futures import ProcessPoolExecutor
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from multiprocessing import get_context
+from typing import Any
 
 import httpx2
 
+from btcbot.backtest import watch
 from btcbot.btc_influence.engine import BTC
 from btcbot.committee.gather import event_risk
 from btcbot.committee.providers import open_provider
@@ -55,6 +57,7 @@ from btcbot.storage.event_repo import EventRepository
 from btcbot.storage.live_repo import MICRO, TICKER, VIEW, LiveRepository
 from btcbot.storage.market_repo import MarketRepository
 from btcbot.storage.paper_repo import PaperRepository
+from btcbot.storage.watch_repo import WatchRepository
 from btcbot.tournament.scan import View, scan_coin
 from btcbot.watchdog.checks import examine
 
@@ -247,7 +250,7 @@ class Upkeep:
         self.last_health: SystemHealth | None = None
         self._rest_works, self._rest_tried = False, asyncio.Event()
 
-    def _beat(self, component: str, **details: int | str | bool | None) -> None:
+    def beat(self, component: str, **details: int | str | bool | None) -> None:
         self._views.beat(
             Heartbeat(
                 component=component, at=self._clock(), started_at=self.started, details=details
@@ -277,7 +280,7 @@ class Upkeep:
             read = await service.poll()
         finally:
             await http.aclose()
-        self._beat("events", read=len(read), failed=sum(not f.ok for f in read))
+        self.beat("events", read=len(read), failed=sum(not f.ok for f in read))
 
     async def specifications(self) -> None:
         try:
@@ -298,9 +301,9 @@ class Upkeep:
                 self._market.record_quality_events(
                     [rest_failure_event(exc, "contract specifications", self._clock)]
                 )
-                self._beat("rest", reachable=False, error=str(exc)[:200])
+                self.beat("rest", reachable=False, error=str(exc)[:200])
                 return False
-        self._beat("rest", reachable=True, instruments=found.total)
+        self.beat("rest", reachable=True, instruments=found.total)
         return True
 
     def _rest(self) -> BybitRestClient:
@@ -321,6 +324,22 @@ class Upkeep:
         async with self._rest() as rest:
             await recover_gaps_rest(rest, self._market, symbol, M5, start, end, self._clock)
             await backfill_funding(rest, self._market, symbol, start, end)
+
+    async def funding_since(self, start: datetime) -> bool:
+        """Funding of all coins, for the watched strategies. False: REST does not work, and the
+        results count the payments that are not known."""
+        await self._rest_tried.wait()
+        if not self._rest_works:
+            return False
+        now = self._clock()
+        async with self._rest() as rest:
+            for s in self.symbols:
+                since = start  # until the first hole in what is known
+                for t in self._market.funding_rates(s):
+                    if start < t <= since + timedelta(hours=8):
+                        since = t
+                await backfill_funding(rest, self._market, s, since, now)
+        return True
 
     async def repair(self, rest_works: bool) -> None:
         """Fill holes from REST, else whole past days from the public archive. A coin without
@@ -345,7 +364,7 @@ class Upkeep:
                     )
                 filled += sum(r.ingest.inserted for r in done)
             left += len(self.holes(s, self.cfg.desk.repair_days))
-        self._beat("repair", bars_added=filled, holes_left=left)
+        self.beat("repair", bars_added=filled, holes_left=left)
 
     def _days(self, symbol: str) -> list[date]:
         """Past UTC days with a hole. The archive has a day from the next one on."""
@@ -358,6 +377,57 @@ class Upkeep:
                     out.add(d.date())
                 d += timedelta(days=1)
         return sorted(out)
+
+
+Calculate = Callable[..., Awaitable[Any]]
+
+
+class Watcher:
+    """Follows strategies without any trade (``backtest.watch``). It only writes its own
+    tables: never the paper account, a proposal or the status of a strategy."""
+
+    def __init__(
+        self,
+        cfg: AppConfig,
+        conn: sqlite3.Connection,
+        db: str,
+        apart: Calculate,
+        funding: Callable[[datetime], Awaitable[bool]],
+        beat: Callable[..., None],
+        clock: Callable[[], datetime] = utc_now,
+    ) -> None:
+        self.cfg, self._db, self._clock = cfg, db, clock
+        self._repo, self._apart = WatchRepository(conn), apart
+        self._funding, self._beat = funding, beat
+
+    async def work(self) -> None:
+        """Everything that is complete by now, a day at a time, and then the results."""
+        cfg, now = self.cfg, self._clock()
+        for w in watch.register(self._repo, cfg, now):
+            log.info("watching without trades", extra={"strategy": w.strategy_id})
+        running = watch.current(self._repo, cfg, now)
+        if not running:
+            return
+        while pieces := await self._apart(watch.judge, self._db, cfg, now):
+            for period, signals in pieces:
+                w = next(x for x in running.values() if x.watch_id == period.watch_id)
+                self._repo.add_period(w, period, signals)
+                for what, n in period.errors.items():
+                    log.error("watching failed", extra={"what": what, "times": n})
+        try:
+            known = await self._funding(min(w.started_at for w in running.values()))
+        except Exception:  # what is not known is counted in the result
+            log.exception("funding for the watched strategies failed")
+            known = False
+        results = await self._apart(watch.measure, self._db, cfg, now)
+        for r in results:
+            self._repo.put_result(r)
+        self._beat(
+            "watch",
+            strategies=", ".join(running),
+            until=min((r.until.isoformat() for r in results), default=None),
+            funding_known=known,
+        )
 
 
 async def every(
@@ -487,6 +557,11 @@ async def run(
             if made:
                 log.info("reports made", extra={"periods": ", ".join(made)})
 
+        async def apart(work: Callable[..., Any], *with_: Any) -> Any:
+            return await loop.run_in_executor(pool, work, *with_)
+
+        watcher = Watcher(cfg, conn, db, apart, upkeep.funding_since, upkeep.beat)
+
         d = cfg.desk
         parts = [
             asyncio.create_task(live.run(stop)),
@@ -501,6 +576,7 @@ async def run(
             asyncio.create_task(every(d.memory_minutes * 60, stop, "trade memory", remember)),
             asyncio.create_task(every(600, stop, "reports", reports)),
             asyncio.create_task(every(d.repair_minutes * 60, stop, "repair", upkeep.fill_holes)),
+            asyncio.create_task(every(cfg.watch.minutes * 60, stop, "watching", watcher.work)),
         ]
         await stop.wait()
         if trader is not None:

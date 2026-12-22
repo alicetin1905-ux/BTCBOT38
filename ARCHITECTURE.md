@@ -385,6 +385,7 @@ stored candles ─► signals (every strategy and 42 neighbours, every 5M close;
 | `backtest/validation` | Walk-forward and the verdict per stage, with the limits of `[validation]` (D-097) |
 | `backtest/study` | The complete run, the final test (D-098) and the leakage check |
 | `backtest/report` | One HTML page without outside files, and CSV |
+| `backtest/watch` | Strategies followed on live prices without trades, with `signals` and `simulate` of the studies (D-145 to D-148). The market process runs it every hour in a separate process and stores what it gives |
 
 - The run id is a hash of code, data, settings, coins and period. The same id with another result
   is an error, not a new row.
@@ -475,7 +476,7 @@ UTC epoch milliseconds.
 overwrite each other), `funding_rates`, `open_interest`, `long_short_ratio` (added) and
 `data_quality_events`; migration 0002 the four `event_*` tables; migration 0004 the four
 committee tables; migration 0005 the five strategy tables; migration 0006 the paper trading
-tables; migration 0007 the five backtest tables; migration 0008 the six tables of Phase 11; migration 0009 the five of Phase 12; migration 0010 `candidate_outcomes`.
+tables; migration 0007 the five backtest tables; migration 0008 the six tables of Phase 11; migration 0009 the five of Phase 12; migration 0010 `candidate_outcomes`; migration 0011 the four `watch*` tables.
 
 | Table | Key | Purpose | Phase |
 |---|---|---|---|

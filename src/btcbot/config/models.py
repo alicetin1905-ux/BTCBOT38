@@ -749,6 +749,21 @@ class WatchdogConfig(Contract):
     max_spread_bps: float = Field(gt=0)
 
 
+class WatchConfig(Contract):
+    """Strategies that are followed on live prices without any trade, whatever their status."""
+
+    strategies: tuple[str, ...]
+    minutes: int = Field(ge=5)
+    wait_hours: int = Field(ge=1)
+
+    @field_validator("strategies")
+    @classmethod
+    def _once(cls, v: tuple[str, ...]) -> tuple[str, ...]:
+        if len(set(v)) != len(v):
+            raise ValueError("a strategy is watched once")
+        return v
+
+
 class ReportingConfig(Contract):
     timezone: str
 
@@ -790,6 +805,7 @@ class AppConfig(Contract):
     challenger: ChallengerConfig
     desk: DeskConfig
     watchdog: WatchdogConfig
+    watch: WatchConfig
     reporting: ReportingConfig
 
     @model_validator(mode="after")

@@ -1,5 +1,20 @@
 # TEST REPORT
 
+## Watching without trades — 2026-12-22
+
+| Check | Result |
+|---|---|
+| `pytest` on Python 3.13 and 3.12 | 1957 passed on each (44 new) |
+| ruff, mypy --strict, tsc | clean |
+| Same signals as the study: four periods of two days from 2023 to 2025, four coins, judged in 5 parts | All 122 signals of both strategies at the same moments, coins and directions. The one compared in full differs by 0.00000001 in its stop, because the average of 60 days starts at another hour |
+| Planted mistakes | 18 of 18 found. One was missed at first (a result that used candles after the last judged close) and got a test |
+| Live streams, 95 seconds over a 5M close, database of the development machine | Three and a third days caught up in 97 seconds; it stopped at the first missing candle. The market scan of ten coins at the same time took 27 seconds, none skipped |
+| Paper account, proposals, strategy status | Compared table by table before and after: unchanged |
+| Browser, light, dark and phone width | Every number shown is in the answer of the API |
+
+Not verified: a watch of days or weeks, and the funding rates over REST (blocked on the development machine; tested with an invented
+answer). There is no result yet, and none is claimed.
+
 ## Research after Phase 13 — 2026-12-22
 
 | Check | Result |

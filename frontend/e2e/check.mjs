@@ -24,7 +24,7 @@ const values = (x, out = new Set()) => {
 const all = async () => {
   const found = new Set();
   const { coins } = await api("dashboard");
-  const once = ["market", "scanner", "committee", "strategies", "trading", "risk", "events", "memory", "supervisor", "system", "reports"];
+  const once = ["market", "scanner", "committee", "strategies", "watching", "trading", "risk", "events", "memory", "supervisor", "system", "reports"];
   for (const s of once) values(await api(`dashboard/${s}`), found);
   for (const c of coins.slice(0, 2))
     for (const s of ["structure", "liquidity", "orderflow", "btc"]) values(await api(`dashboard/${s}?symbol=${c}`), found);

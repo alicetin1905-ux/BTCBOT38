@@ -50,6 +50,23 @@ start opens the simulated account with 2,000 USDT. The page "Scanner" shows what
 **After a stop with an open position** just start it again: the missed time is judged with 5M bars, and the position
 goes on. An entry that was still waiting is cancelled.
 
+### Watching without trades
+The market process follows the strategies in `[watch]` on live prices and writes down what each trade would have earned.
+**Nothing is traded, also not on paper**, and a rejected strategy stays rejected. The page "Strategies" shows it under
+"Watching without trades"; the rules are in RESEARCH_LOG.md.
+- It starts by itself with the market process, and is brought up to date at every start and every hour after it.
+- After a stop it catches up from the candles. A missing candle is waited for, 48 hours at most, and then counted.
+- Changing a limit, cost or setting of the strategy starts a new watch from zero.
+- `strategies = []` in `[watch]` stops it. What was stored stays.
+
+### Update to a new version
+Stop both programs with Control-C, and then in the folder of the program:
+```bash
+git pull
+uv sync
+```
+Start both again. The database is brought up to date by the market process, so start that one first.
+
 ### With Docker
 ```bash
 docker compose up -d --build
