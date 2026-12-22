@@ -22,9 +22,8 @@ flow and CVD, walls, execution quality, breakout / pullback confirmation, and re
 replay. **Phase 6 of 13 (news and events) is complete**: four official calendars and six
 official press feeds, deduplication, verification, a risk score and block windows around major
 releases. By choice there is no crypto news and no exchange announcement feed.
-**Phase 7 of 13 (AI committee) is built and
-tested with scripted answers**, and a real AI model has answered the first of four rounds. It uses the Claude
-subscription of the user through Claude Code.
+**Phase 7 of 13 (AI committee) is complete**: five agents, four rounds, a veto that nobody can overrule. The real
+AI model has answered every kind of question. It uses the Claude subscription of the user through Claude Code.
 **Phase 8 of 13 (strategies and tournament) is complete**: four strategies with one interface,
 compared on the same data with separate journals. **No strategy is validated or approved, so the
 system answers NO TRADE.**
