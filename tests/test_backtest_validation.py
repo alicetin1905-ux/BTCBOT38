@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import csv
 import json
+import math
 import sqlite3
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
+from statistics import NormalDist
 from typing import Any
 
 import numpy as np
@@ -30,6 +32,7 @@ from btcbot.backtest.validation import (
     judge_holdout,
     ready_for_holdout,
     sample,
+    shuffled,
     study,
     walk_forward,
 )
@@ -52,7 +55,7 @@ from btcbot.storage.market_repo import MarketRepository
 from btcbot.storage.strategy_repo import NotReproducibleError, StrategyRepository
 from btcbot.strategies.catalog import STRATEGIES
 from btcbot.tournament.governance import Registry
-from tests.backtest_helpers import DAY, FREE, T, trade
+from tests.backtest_helpers import DAY, FREE, D, T, trade
 from tests.quant_helpers import candle
 from tests.strategy_helpers import cfg, wave
 from tests.test_backtest import figure, hand
@@ -97,6 +100,9 @@ def test_a_ruined_account_does_not_recover() -> None:
     """One loss of 60% among gains that would make up for it."""
     m = monte_carlo([-0.6, *[0.3] * 9], [0.0] * 10, list(range(10)), 2000, 50)
     assert m.loss_probability >= m.ruin_probability > 0.1
+    # The first trade can already be the largest drop: the start is a peak too.
+    first = monte_carlo([-0.3] * 8, [0.0] * 8, [0] * 8, 1000, 99)
+    assert first.median_drawdown_pct == pytest.approx((1 - 0.7**8) * 100)
 
 
 def test_overfitting_probability() -> None:
@@ -124,6 +130,18 @@ def test_the_sharpe_ratio_is_corrected_for_the_number_of_attempts() -> None:
     assert 0 < many < few < 1
     same = deflated_sharpe(r, [0.1, 0.1])  # no spread: only the question if it is above 0
     assert same is not None and same > 0.95
+    # Bailey and Lopez de Prado (2014), with the numbers filled in by hand.
+    x, tried = np.array(r), 10
+    sr = x.mean() / x.std(ddof=1)
+    z = (x - x.mean()) / x.std()
+    others = [0.0, 0.1] * 5
+    q = NormalDist().inv_cdf
+    luck = float(np.std(others, ddof=1)) * (
+        (1 - 0.5772156649) * q(1 - 1 / tried) + 0.5772156649 * q(1 - 1 / (tried * math.e))
+    )
+    width = (1 - (z**3).mean() * sr + ((z**4).mean() - 1) / 4 * sr**2) ** 0.5
+    expected = NormalDist().cdf((sr - luck) * 199**0.5 / width)
+    assert deflated_sharpe(r, others) == pytest.approx(expected)
     assert deflated_sharpe(r[:9], [0, 1]) is None
     assert deflated_sharpe([1.0] * 20, [0, 1]) is None
     assert deflated_sharpe(r, [0.1]) is None
@@ -166,10 +184,22 @@ def test_a_choice_must_also_hold_in_the_validation_period() -> None:
 def test_a_result_that_was_not_known_yet_is_not_used() -> None:
     """These gains were made by trades that closed after the training period."""
     slow = [trade(5, T + 80 * DAY + timedelta(hours=k), hours=24 * 15) for k in range(20)]
-    w = walk_forward(
-        {"base": every(0.1, 150), "slow": every(-0.2, 80) + slow}, "base", T, T + 150 * DAY, cfg()
-    )
+    later = every(1, 30, start=T + 90 * DAY)  # and it would pass the validation period
+    known = {"base": every(0.1, 150), "slow": every(-0.2, 80) + slow + later}
+    w = walk_forward(known, "base", T, T + 150 * DAY, cfg())
     assert [f.chosen for f in w.folds] == ["base"]
+
+
+def test_equal_results_keep_the_standard_parameters_and_windows_are_whole() -> None:
+    same = every(0.1, 150)
+    better_first = every(0.5, 90) + every(0.1, 60, start=T + 90 * DAY)
+    w = walk_forward({"base": same, "x": better_first}, "base", T, T + 150 * DAY, cfg())
+    assert [f.chosen for f in w.folds] == ["base"]  # no better in the validation period
+    for days, folds in ((149, 0), (150, 1), (179, 1), (180, 2)):
+        assert len(walk_forward({"base": same}, "base", T, T + days * DAY, cfg()).folds) == folds
+    better_later = every(0.1, 90) + every(0.5, 60, start=T + 90 * DAY)
+    tie = walk_forward({"a": better_later, "base": same}, "base", T, T + 150 * DAY, cfg())
+    assert [f.chosen for f in tie.folds] == ["base"]
 
 
 def test_too_few_trades_or_a_tie_keep_the_standard_parameters() -> None:
@@ -190,6 +220,13 @@ def test_adverse_funding_is_charged_for_every_unknown_moment() -> None:
     # 3 x 0.01% of 500 USDT = 0.15 USDT, with 10 USDT at risk.
     assert adverse_funding(t, cfg()).average_r == pytest.approx(1 - 0.015)
     assert adverse_funding(every(1, 10), cfg()).average_r == pytest.approx(1)
+
+
+def test_received_funding_does_not_make_costs_smaller() -> None:
+    paid = [trade(1, T + k * 7 * DAY, gross_pnl=D(12), fees=D(2)) for k in range(10)]
+    extra: dict[str, Any] = {"gross_pnl": D(9), "fees": D(2), "funding": D(-3)}
+    received = [trade(1, T + k * 7 * DAY, **extra) for k in range(10)]
+    assert shuffled(received, cfg()) == shuffled(paid, cfg())
 
 
 # ------------------------------------------------------------------- verdicts
@@ -296,6 +333,12 @@ def test_too_few_trades_is_neither_good_nor_bad() -> None:
     s = good().standard
     v = verdicts(good().model_copy(update={"standard": s.model_copy(update={"total_trades": 99})}))
     assert {x.outcome for x in v.values()} == {Outcome.INCONCLUSIVE, Outcome.NOT_RUN}
+    closed = ready_for_holdout(good().model_copy(update={"verdicts": tuple(v.values())}))
+    assert len(closed) == 6
+    enough = verdicts(
+        good().model_copy(update={"standard": s.model_copy(update={"total_trades": 100})})
+    )
+    assert enough[S.SAMPLE_SIZE].outcome is Outcome.PASS
     one = verdicts(good().model_copy(update={"regimes": {
         "A": Sample(trades=200, average_r=0.2),
         "B": Sample(trades=29, average_r=-2, high=-1)}}))  # fmt: skip

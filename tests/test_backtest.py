@@ -9,6 +9,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 from pydantic import ValidationError
 
@@ -24,12 +25,13 @@ from btcbot.backtest.signals import (
     slots,
     windows,
 )
-from btcbot.backtest.simulate import Simulation
+from btcbot.backtest.simulate import Simulation, simulate
 from btcbot.backtest.study import dearer
 from btcbot.contracts.common import SignalAction, Timeframe
 from btcbot.contracts.research import BacktestSegment, BacktestTrade, EquityPoint
 from btcbot.contracts.trading import OrderType
 from btcbot.data.resample import resample
+from btcbot.execution.engine import PaperEngine
 from btcbot.storage.db import connect
 from btcbot.storage.market_repo import MarketRepository
 from btcbot.strategies.catalog import STRATEGIES
@@ -116,6 +118,14 @@ def test_only_signals_inside_the_period_are_traded() -> None:
     assert r.signals == 1
 
 
+def test_a_position_is_followed_until_the_tape_ends() -> None:
+    """Signals stop at the end of the period; the position does not."""
+    repo = market({T: [FLAT], T + 2 * DAY: UP[1:]})
+    r = simulate([idea()], Tape(repo, FREE, T + 3 * DAY), FREE, (ETH,), T - DAY, T + DAY)
+    (x,) = r.trades
+    assert x.closed_at > T + 2 * DAY and r.open_at_end == 0
+
+
 # --------------------------------------------------------------------- costs
 def test_fees_and_slippage_on_every_fill() -> None:
     c = cfg(
@@ -147,13 +157,16 @@ def test_funding_is_charged_and_unknown_moments_are_counted() -> None:
     assert x.funding == 0 and x.missing_funding == 1
     tape = Tape(repo, FREE, T + 4 * DAY)
     tape._funding[ETH] = {at: D("0.001")}
-    from btcbot.backtest.simulate import simulate
-
     r = simulate([idea()], tape, FREE, (ETH,), T, T + 4 * DAY)
     (y,) = r.trades
     assert y.missing_funding == 0
     assert y.funding == y.quantity * 100 * D("0.001")
     assert r.funding == y.funding
+    nine = timedelta(hours=9)
+    both = play([idea(), idea(at=T + DAY)], market({T + nine: UP, T + DAY + nine: UP}), cfg())
+    assert len(both.trades) == 2
+    assert both.missing_funding == sum(t.missing_funding for t in both.trades) >= 2
+    assert both.fees == sum(t.fees for t in both.trades) > 0
     assert y.net_pnl == x.net_pnl - y.funding
 
 
@@ -174,6 +187,26 @@ def test_slippage_uses_earlier_bars_only() -> None:
         2 * float(base - D("0.5"))
     )
     assert quiet.slippage_bps(ETH, T - 100 * DAY, size) is None  # nothing known
+    step = quiet.step(ETH, T, size)
+    assert step is not None and step.slippage_bps == base
+
+
+def test_the_risk_engine_knows_the_slippage_when_it_sizes() -> None:
+    """Otherwise a position in a thin market is too large for its real loss at the stop."""
+    c = cfg(risk={"max_margin_per_trade_pct": 20})
+    thin = market({T: DOWN}, volume="1.5")
+    seen = []
+    submit = PaperEngine.submit
+
+    def spy(self: PaperEngine, p: Any, e: Any, at: Any) -> Any:
+        seen.append(e.slippage_bps)
+        return submit(self, p, e, at)
+
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(PaperEngine, "submit", spy)
+        play([idea()], thin, c)
+    assert seen == [Tape(thin, c, T + DAY).slippage_bps(ETH, T, D(2000))]
+    assert seen[0] is not None and seen[0] > 2
 
 
 def test_market_impact_makes_a_fill_worse_and_never_better() -> None:
@@ -254,6 +287,12 @@ def test_the_curve_shows_the_drawdown_inside_a_day() -> None:
     assert r.max_drawdown_pct == point.drawdown_pct
 
 
+def test_a_bar_that_ends_at_midnight_belongs_to_the_day_it_ends() -> None:
+    last = datetime(2026, 6, 10, 23, 55, tzinfo=UTC)
+    r = play([idea(at=last)], market({last: [(100, 100.1, 97, 98)]}))
+    assert [p.day for p in r.equity] == [T.date()]
+
+
 # --------------------------------------------------------- contract details
 def test_contract_steps_come_from_earlier_candles() -> None:
     tape = Tape(market({T + DAY: [(100.03, 100.07, 99.97, 100.01)]}), cfg(), T + 4 * DAY)
@@ -269,6 +308,10 @@ def test_too_little_history_means_no_trade() -> None:
     r = play([idea()], market({T: UP}, before=2))
     assert r.trades == []
     assert dict(r.refusals) == {"too few candles to know the contract steps": 1}
+    # The week starts 6 days before T: 1,152 bars are enough and 864 are not.
+    enough = Tape(market(before=10), cfg(), T + DAY).instrument(ETH, T)
+    few = Tape(market(before=9), cfg(), T + DAY).instrument(ETH, T)
+    assert enough is not None and few is None
 
 
 # -------------------------------------------------------------------- figures
@@ -312,6 +355,19 @@ def test_figures_by_hand() -> None:
     assert daily == pytest.approx([0.01, 0, 0, 0, 0, 0, 0, -10 / 2020, 0])
     assert x.sharpe is not None and x.sharpe > 0
     assert x.sortino is not None and x.sortino > x.sharpe
+    every_day = np.zeros(401)
+    for k, (gain, before) in enumerate([(20, 2000), (-10, 2020), (10, 2010), (-10, 2020)]):
+        every_day[7 * k] = gain / before
+    average, below = every_day.mean(), np.sqrt((np.minimum(every_day, 0) ** 2).mean())
+    assert x.sharpe == pytest.approx(average / every_day.std(ddof=1) * 365**0.5, rel=0.01)
+    assert x.sortino == pytest.approx(average / below * 365**0.5, rel=0.01)
+
+
+def test_the_gross_result_adds_back_every_cost() -> None:
+    sim = hand([1, 1])
+    sim.fees, sim.slippage, sim.funding = D(3), D(2), D(-1)  # funding received
+    x = figure(sim)
+    assert (x.net_pnl, x.gross_pnl) == (20, 24)
 
 
 def test_figures_that_do_not_exist_stay_empty() -> None:
@@ -321,6 +377,8 @@ def test_figures_that_do_not_exist_stay_empty() -> None:
     good = figure(hand([1, 2], days=100))
     assert good.profit_factor is None  # no losses yet
     assert good.calmar is None  # less than a year
+    short = figure(hand([1, -2], days=29))
+    assert (short.sharpe, short.sortino) == (None, None)  # less than a month
 
 
 def test_a_journal_line_must_add_up() -> None:
@@ -402,6 +460,44 @@ def test_the_cache_gives_back_exactly_what_was_found(
     conn.close()
     with pytest.raises(TypeError):
         part(db, c, (SYM,), start, start + DAY, False, cache)
+
+
+def test_the_cache_is_not_used_for_anything_else(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from btcbot.backtest import signals
+    from btcbot.backtest.signals import Found
+
+    db, c, cache = store(tmp_path / "a.sqlite"), cfg(), tmp_path / "cache"
+    monkeypatch.setattr(signals, "scan", lambda *a: Found())
+    start = candles(breakout_long())[0].open_time
+
+    def files(c: Any = c, end: datetime = start + DAY) -> int:
+        part(db, c, (SYM,), start, end, False, cache)
+        return len(list(cache.iterdir()))
+
+    raw = c.model_dump()
+    raw["strategies"]["common"]["min_room_r"] = 1.7
+    changed = type(c).model_validate(raw)
+    assert files() == files() == 1
+    assert files(changed) == 2
+    assert files(end=start + DAY / 2) == 3
+    assert files(end=start + DAY - timedelta(seconds=1)) == 4  # the same candles, less asked
+    monkeypatch.setattr(signals, "code_digest", lambda *a: "changed")
+    assert files() == 5
+
+
+def test_an_analysis_holds_no_candle_that_closes_after_its_end(tmp_path: Path) -> None:
+    repo = MarketRepository(connect(store(tmp_path / "a.sqlite")))
+    start = candles(breakout_long())[0].open_time
+    end = start + timedelta(hours=20)
+    for (_, tf), a in analyses(repo, cfg(), (SYM,), start, end).items():
+        assert a.bars.close_time(len(a.bars) - 1) == end, tf
+
+
+def test_checks_without_history_are_named() -> None:
+    for s in slots(cfg(), False).values():
+        assert {x.value for x in s.without} == {"MICROSTRUCTURE", "EVENT_RISK"}
 
 
 def test_neighbours_differ_in_one_setting_only() -> None:
