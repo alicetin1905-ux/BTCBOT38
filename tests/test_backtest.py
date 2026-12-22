@@ -520,6 +520,8 @@ def test_neighbours_differ_in_one_setting_only() -> None:
         assert base.parameter_hash() == cls(c).parameter_hash() or base.without
         near = {k: s for k, s in found.items() if k.startswith(cls.id + " ")}
         changes = SHARED_CHANGES | OWN_CHANGES[cls.id]
+        if not cls.needs_room:
+            changes = {k: v for k, v in changes.items() if k != "min_room_r"}
         assert len(near) == sum(len(v) - 1 for v in changes.values())
         for k, s in near.items():
             a, b = base.parameters(), s.parameters()

@@ -787,7 +787,7 @@ def test_a_failed_stage_rejects_the_version_and_a_pass_approves_nothing(
     assert set(record(BacktestRepository(conn), store, run, shipped).values()) == {
         "nothing to record"
     }
-    assert conn.execute(count).fetchone()[0] == before == 24
+    assert conn.execute(count).fetchone()[0] == before == 6 * len(STRATEGIES)
 
 
 def slots_(c: AppConfig, _: bool) -> dict[str, Any]:
