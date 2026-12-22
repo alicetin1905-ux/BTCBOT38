@@ -39,9 +39,12 @@ rejected, two have too few trades. Figures: [TEST_REPORT.md](TEST_REPORT.md).
 was known at that moment, an independent supervisor can stop a trade or lower its risk, and a challenger tests
 new ideas as new versions. It never changes a strategy, a setting or a limit by itself.
 **Phase 12 of 13 (dashboard, reports and operations) is complete**: a process that follows the market and judges
-every coin after each 5 minutes, a dashboard with live updates, 17 health checks that block new entries when
-something is wrong, daily, weekly and monthly reports in Brussels time, and Docker. **It shows and records; it
-does not trade yet.** Connecting committee, supervisor, Risk Engine and paper engine in one loop is Phase 13.
+every coin after each 5 minutes, a dashboard with live updates, 18 health checks that block new entries when
+something is wrong, daily, weekly and monthly reports in Brussels time, and Docker.
+**Phase 13 of 13 (integration and certification) is complete**: one loop from the market to a paper trade and its
+record, tested with every fault of the specification, and a risk audit. **It can trade on paper, and it does not,
+because no strategy is approved.** What is built, tested, proven and not proven:
+[CERTIFICATION_REPORT.md](CERTIFICATION_REPORT.md).
 See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for authoritative progress.
 
 ## Quick start

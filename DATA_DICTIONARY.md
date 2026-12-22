@@ -233,7 +233,7 @@ OPEN / PARTIAL_TP1 → CLOSED is allowed (stop-out or TP3/manual close).
 | Contract | Key fields | Invariants |
 |---|---|---|
 | SupervisorReview | proposal, decision, snapshot, symbol, direction, findings per area, verdict, least_tier, max_slippage_bps, ai_model | every area once; verdict = the strictest finding; a lower tier only with a REDUCE_RISK finding; a slippage limit only with a condition. No field can ask for more risk |
-| DecisionRecord | source, subject, kind (TRADE, REJECTED, NO_TRADE), levels, stopped_by, reasons, disagreements, waived, committee_score, features, facts, versions | id = SHA-256 of the content; **no fact dated after the decision**; a refusal says who and why; levels complete and consistent |
+| DecisionRecord | source, subject, kind (TRADE, REJECTED, NO_TRADE), levels, stopped_by (COMMITTEE, TRADING_LOOP, SUPERVISOR, RISK_ENGINE), reasons, disagreements, waived, committee_score, features, facts, versions | id = SHA-256 of the content; **no fact dated after the decision**; a refusal says who and why; levels complete and consistent |
 | Fact | name, as_of, payload (JSON as stored then) | — |
 | SetupFeatures | regime, 4H trend, RSI, relative volume, ATR %, BTC score, spread, room, stop in ATR | unknown is empty, never 0 |
 | Outcome | record, alternative (empty = the account itself), known_at, filled, net_r | known after the decision; not filled = 0 R |
@@ -260,6 +260,7 @@ OPEN / PARTIAL_TP1 → CLOSED is allowed (stop-out or TP3/manual close).
 | `MarketSample` | One coin at the start of a minute. Not received is empty, never an old value |
 | `StrategyNote` | What one strategy said; a signal if and only if it saw a trade |
 | `CoinScan` | All strategies on one coin at one moment: a snapshot or an error. Only an approved strategy can be a candidate |
+| `CandidateOutcome` | Where a candidate of the trading loop ended: NOT_ASKED, UNANSWERED, COMMITTEE, REFUSED, PLACED or ERROR, with at least one reason. After COMMITTEE, REFUSED or PLACED the same setup is not offered again |
 | `HealthCheck`, `SystemHealth` | OK, WARNING, FAILED or UNKNOWN. A required check that is FAILED or UNKNOWN blocks new entries |
 | `ReportSection` | State COMPLETE, PARTIAL, NOTHING (looked, nothing there) or MISSING (not measured), and a basis: PAPER, OBSERVED, SIMULATION or HYPOTHETICAL |
 | `PeriodReport` | A period in Brussels time with its sections; `final` only after it ended |
@@ -371,6 +372,8 @@ Migration `0009_live_views.sql` (Phase 12).
 | `coin_scans` | symbol, as_of_ms | payload (CoinScan JSON) |
 | `health_changes` | seq | at_ms, name, state, detail. No change or removal |
 | `period_reports` | report_id (content hash) | kind, period_start_ms, generated_at_ms, final (once per period), payload. No change or removal |
+
+Migration `0010_candidates.sql` (Phase 13): `candidate_outcomes`, one row per judged candidate. No change or removal.
 
 Order books, public trades and liquidations are not stored in the database. They are recorded
 on request to gzip files (below, D-045).

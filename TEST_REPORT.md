@@ -1,5 +1,42 @@
 # TEST REPORT
 
+## Phase 13 — Integration and certification (0.13.0) — 2026-12-22
+
+| Check | Result |
+|---|---|
+| `pytest` on Python 3.13 and 3.12 | 1790 passed on each (79 new) |
+| Frontend tests (vitest), tsc | 15 passed, clean |
+| ruff, ruff format, mypy --strict | clean |
+| Planted mistakes in trading loop, following, risk audit and checks | 60 planted. The first round missed 13, which led to new tests; now all 60 are found. One more turned out to be a superfluous line, which was removed |
+
+### The complete chain
+`tests/test_whole_system.py` runs the real program on an invented market. Raw exchange messages go in through the real
+parser; two coins become candidates, pass committee and supervisor (scripted answers), Risk Engine and paper engine,
+and end as closed trades in the memory and in the daily report. Ledger, account, dashboard and audit agree. Every fault
+of §45 is caused in that running program; the results are in CERTIFICATION_REPORT.md, section 4.
+
+### Risk audit
+Five hostile markets with the real settings, up to 600 steps each, with proposals for every coin at every chance: no
+rule broken. The recalculation finds every violation that was planted.
+
+### Real data
+- The complete historical study, calculated again from the stored candles (almost two hours): every result and all 1,970 trades equal to Phase 10; an independent recalculation of every trade finds no difference
+- 106 signals of the study (25 momentum, 40 trend, 40 breakout, 1 sweep) were asked again as the live scan does, 5 to 200 seconds after the close: action, prices, targets, setup and regime are the same in all 106
+- Ten coins on Bybit's public stream for 5 min 45 s: 71,377 messages, no disconnect, 20 judgements, no candidate, no question to a model. New entries were blocked all the time, correctly: the test database had holes in its candles. In a separate technical check three **invented** positions were followed for 4 minutes on real trades, with one forced interruption: all 5 exits agree with the trades received. That is not a paper trading result
+
+### Found and fixed
+- **The momentum strategy could never give a signal live**, only in a replay (D-131). A part of the breakout strategy
+  that is used in studies only had the same fault.
+- A price that passed the stop during the meeting of the committee was still approved by the Risk Engine. The paper
+  engine stopped it at the fill; now the loop does before that (D-133).
+- The first trade ever was refused, because the trading day of a new account had not started.
+- If the connection broke twice in a short time, prices between the two breaks were lost. One of them could have been
+  at the stop.
+- An open position could go 12 minutes without a price before the watchdog noticed; now 60 seconds.
+- A candidate that was refused because the market had changed during the meeting was missing in the trade memory.
+
+Not verified: a real model in the loop, a paper trade on live data, a run of days or weeks.
+
 ## Phase 12 — Dashboard, reports and operations (0.12.0) — 2026-12-22
 
 | Check | Result |
@@ -37,8 +74,7 @@ Twenty windows opening at once: 18 s before, 1.3 s after calculating one section
 - A final report could be made while yesterday's candles were still on their way.
 - The size of the database was rounded in the browser instead of the backend.
 
-Not verified: running for days, other browsers than Chromium, Docker on a Mac, and the block on new entries in a real
-trading loop (Phase 13).
+Not verified in that phase: running for days, other browsers than Chromium, Docker on a Mac.
 
 ## Phase 11 — Memory, supervisor and controlled learning (0.11.0) — 2026-12-22
 

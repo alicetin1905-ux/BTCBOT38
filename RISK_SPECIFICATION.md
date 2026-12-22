@@ -109,7 +109,7 @@ The causes and the 33% and 66% are unvalidated starting values (D-086).
 for exactly this coin view, strategy and direction, with a score of at least 75), `supervisor`, `events_allow`,
 `btc_allows`, `regime_known`, `day_open`, `daily_trades`, `positions`, `symbol_free`, `new_setup`,
 `values_current`, `correlation`, `tier`, `instrument`, `instrument_current` (at most 7 days old),
-`price_steps`, `stop_before_liquidation`, `size`.
+`price_steps`, `stop_before_liquidation`, `size`, `system_healthy`.
 
 All of them run every time. Missing information is a failure. A study account (simulated history) may
 waive `complete_strategy`, `strategy_approved`, `committee`, `supervisor`, `events_allow`,
@@ -119,6 +119,12 @@ waive `complete_strategy`, `strategy_approved`, `committee`, `supervisor`, `even
 With CONDITIONAL_APPROVAL the measured slippage may not be above the limit in the review. The supervisor can
 refuse or lower the risk; it cannot raise a tier, a size or a limit, and an approval lifts no other check
 (D-107). A review that says no counts in a study account too.
+
+`system_healthy` needs the watchdog's answer of this moment, without a failed or unknown required check. A study
+account may waive it, because history has no running system; the paper account never.
+
+**Audit.** `python -m btcbot.reporting audit` recalculates the rules of this document from the stored orders, fills
+and ledger, without any code of the Risk Engine or the paper engine (D-132).
 
 Every check result goes into `RiskApproval.checks`. One failure means rejection, with
 reasons. The `RiskApproval` contract already enforces: approval ⇒ all checks true,

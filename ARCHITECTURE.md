@@ -106,7 +106,7 @@ rank. `tests/test_architecture.py` enforces this and also checks that:
 | 17 | `challenger` | Strategy Challenger (writes proposals and experiments, never strategies) | 11 | **Implemented** |
 | 18 | `reporting` | Values of the dashboard; daily, weekly and monthly reports (Brussels time) | 12 | **Implemented** |
 | 18 | `watchdog` | Health checks; says whether new entries are allowed | 12 | **Implemented** |
-| 19 | `orchestrator` | Follows the market and judges every coin. The trading loop is Phase 13 | 12/13 | **Implemented (market part)** |
+| 19 | `orchestrator` | Follows the market, judges every coin, and takes a candidate to a paper trade | 12/13 | **Implemented** |
 | 20 | `api` | FastAPI HTTP layer | 1 (min.) / 12 | **Implemented** (read-only) |
 
 The frontend (`frontend/`, React + TypeScript) consumes only `api`. Its built files are in
@@ -426,13 +426,13 @@ Bybit public streams ─► market process (the only writer) ─► SQLite ─�
                           │ every minute: one measurement per coin     └─ WebSocket: "risk changed"
                           │ after each 5M close: a judgement of every coin, in separate processes
                           ├ news and calendars, repair of candles, contract specifications
-                          ├ every minute: 17 health checks, changes are stored
+                          ├ every minute: 18 health checks, changes are stored
                           └ after a period ended: its report, once
 ```
 
 | Module | Role |
 |---|---|
-| `orchestrator/desk` | The parts above. Each one goes on when another fails. It makes no proposal and opens no position |
+| `orchestrator/desk` | The parts above. Each one goes on when another fails. A scan with a candidate goes to the trading loop (9j) |
 | `tournament/scan` | One coin at one moment, with the same context and strategies as the committee's snapshot |
 | `watchdog/checks` | One small check each. What cannot be checked is UNKNOWN and blocks like a failure |
 | `reporting/figures`, `views` | One calculation for the dashboard and the reports, so they cannot differ |
@@ -444,7 +444,24 @@ Bybit public streams ─► market process (the only writer) ─► SQLite ─�
 The browser replaces a whole section when its version changed. It never adds a message to a list, so a repeated,
 late or lost message cannot show a trade twice.
 
-## 10. Database design (tables of Phases 2–12 implemented)
+## 9j. Trading loop (implemented in Phase 13, paper only)
+
+```
+scan with a candidate ─► health, room, specifications, judged before? ─► committee ─► a second look at the market
+   ─► price still fits? ─► supervisor ─► Risk Engine ─► entry order of the paper engine ─► trade memory
+every public trade ─► steps of 5 seconds ─► paper engine: entries, stops, targets, funding
+```
+
+| Module | Role |
+|---|---|
+| `orchestrator/trading` | The upper line. One candidate at a time. Whatever breaks, there is no trade. Every candidate leaves one record that says where it ended and why |
+| `orchestrator/following` | The lower line. A missed period is judged with the 5M bars that exist. In doubt it counts against the account. A waiting entry does not survive it |
+| `reporting/audit` | Recalculates the risk rules from stored orders, fills and ledger, without any code of the Risk Engine or the paper engine |
+
+Both lines run next to each other, so a meeting of the committee never delays a stop. The model is opened only for a
+candidate that passed everything before it. The supervisor's rules and the Risk Engine do not depend on an AI answer.
+
+## 10. Database design (tables of Phases 2–13 implemented)
 
 SQLite (WAL mode) through a thin repository layer with numbered SQL migrations. Decimal
 values are stored as TEXT so they round-trip exactly. Timestamps are stored as INTEGER
@@ -455,7 +472,7 @@ UTC epoch milliseconds.
 overwrite each other), `funding_rates`, `open_interest`, `long_short_ratio` (added) and
 `data_quality_events`; migration 0002 the four `event_*` tables; migration 0004 the four
 committee tables; migration 0005 the five strategy tables; migration 0006 the paper trading
-tables; migration 0007 the five backtest tables; migration 0008 the six tables of Phase 11; migration 0009 the five of Phase 12.
+tables; migration 0007 the five backtest tables; migration 0008 the six tables of Phase 11; migration 0009 the five of Phase 12; migration 0010 `candidate_outcomes`.
 
 | Table | Key | Purpose | Phase |
 |---|---|---|---|

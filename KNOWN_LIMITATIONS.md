@@ -1,13 +1,12 @@
 # KNOWN LIMITATIONS
 
-Current as of Phase 12 (2026-12-22). Only implemented behaviour is described as working.
+Current as of Phase 13 (2026-12-22). Only implemented behaviour is described as working.
 
 ## Scope
 - Implemented: market data, analysis, regime, BTC influence, microstructure, events, the AI
   committee (not yet tried with a real model), four strategies and their tournament, Risk Engine,
-  simulated account, paper execution, backtester, memory, supervisor, challenger, dashboard, reports and
-  health checks. There is **no** process yet that takes a signal through committee, supervisor and Risk
-  Engine to a paper trade by itself (Phase 13). The market process shows and records.
+  simulated account, paper execution, backtester, memory, supervisor, challenger, dashboard, reports,
+  health checks, and the trading loop that takes a candidate to a paper trade.
 - No strategy is approved, so the system answers NO TRADE. No profitability is claimed or implied.
 
 ## Data access
@@ -247,9 +246,22 @@ Current as of Phase 12 (2026-12-22). Only implemented behaviour is described as 
   Typical risk will therefore be well below the 5% ceiling (RISK_SPECIFICATION.md §3).
   The user confirmed this is intended (D-013).
 
+## Trading loop
+- It has been tested in an invented market, from raw exchange messages to the report, with a scripted model. On live
+  data no candidate has occurred, because no strategy is approved. **No paper trade has been made on live data.**
+- The Docker image has no login for the AI committee. With an approved strategy the market process has to run outside
+  Docker, or with an API key.
+- After an interruption within a 5M bar, the low or high of that bar may be from before it. It can close a position
+  at its stop, but never at a target. So a stop can be counted as hit although it was not.
+- Without a bar the missed time stays a hole. It is counted in the position, and the stop is judged at the next price.
+- Candidates are judged one after the other. If meetings are slow, a second one can be too old and is refused.
+- The committee and the supervisor ask the model up to 16 questions for one candidate.
+- A fall of BTC during a meeting is noticed from its order book, its liquidations and closed 5M bars. A faster move of
+  the coin itself is caught by the price check before the supervisor.
+- Funding uses the last rate that the exchange announced before the payment, unless the official rate is stored.
+- The daily loss lock stops new trades. A jump past the stops of open positions can lose more than 15% in a day.
+
 ## Dashboard and reports
-- The watchdog says whether new entries are allowed. Nothing opens entries by itself yet, so the block has only
-  been tested as an answer, not in a running trading loop (Phase 13).
 - `latest_views` holds the last state only and is overwritten. No decision is reconstructed from it.
 - A live judgement uses the last 60 days of candles, as the backtest does. Older levels are not seen (D-126).
 - Without REST the 24-hour price change, long-term candles and repair depend on the public archive, which has a

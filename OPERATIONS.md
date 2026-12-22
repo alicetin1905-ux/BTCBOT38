@@ -29,10 +29,17 @@ done
 ```
 Then two programs, each in its own terminal:
 ```bash
-uv run python -m btcbot.orchestrator            # follows the market; Ctrl-C to stop
+uv run python -m btcbot.orchestrator            # follows the market and trades on paper; Ctrl-C to stop
 uv run python -m btcbot.api                     # the dashboard: http://127.0.0.1:8000
 ```
 Both can be stopped and started at any moment; nothing stored is lost. Run one orchestrator per database.
+
+**When does it trade on paper?** Only when a strategy is approved (`btcbot.tournament`), every required health check is
+good, and Bybit's contract specifications are known. None of the strategies is approved, so it only watches. The first
+start opens the simulated account with 2,000 USDT. The page "Scanner" shows what became of every candidate.
+
+**After a stop with an open position** just start it again: the missed time is judged with 5M bars, and the position
+goes on. An entry that was still waiting is cancelled.
 
 ### With Docker
 ```bash
@@ -42,6 +49,8 @@ docker compose ps                               # both must say "healthy"
 docker compose logs -f market
 docker compose down                             # the data stay in the volume; "down -v" deletes them
 ```
+The image has no login for the AI committee. That matters only when a strategy is approved: then run the market process
+outside Docker, or use an API key. Without an answer of the model there is simply no trade.
 
 ### Is it healthy?
 ```bash
@@ -53,7 +62,8 @@ positions are always kept. The block ends by itself when the data are good again
 
 | Message | What to do |
 |---|---|
-| the market process has been silent | Start `btcbot.orchestrator`; look at its log |
+| the market process or the trading loop has been silent | Start `btcbot.orchestrator`; look at its log |
+| open positions are not being followed | Look at the connection; the page "System" shows silent streams |
 | missing 5M bars | Wait for the repair (every hour; without REST the next day), or run `backfill-archive` |
 | calendar not up to date | Read the log of "news and calendars"; the OMB schedule needs yearly work (below) |
 | exchange time differs | Set the clock of the computer |
@@ -71,6 +81,13 @@ copy at `data/btcbot.sqlite`, and remove `btcbot.sqlite-wal` and `btcbot.sqlite-
 ### Reports
 A finished day, week or month gets one final report, made by the orchestrator as soon as its candles are complete, and
 after 12 hours at the latest. `python -m btcbot.reporting due|list|make|export`; `make daily` shows the day so far.
+
+### Risk audit
+```bash
+uv run python -m btcbot.reporting audit         # exit code 1: a rule was broken
+```
+Recalculates the risk rules from everything the paper account did. Run it once a week while it trades. If a rule is
+broken: stop the orchestrator, keep a copy of the database, and find the cause first.
 
 ### Settings
 | Variable | Default | Purpose |

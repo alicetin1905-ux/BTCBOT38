@@ -1,5 +1,23 @@
 # CHANGELOG
 
+## [0.13.0] — 2026-12-22 — Phase 13: integration and certification
+### Added
+- Trading loop: a candidate goes through committee, second look, supervisor, Risk Engine and paper engine to the
+  trade memory. Paper only. Every candidate leaves a record, shown on the page "Scanner".
+- Open positions are followed on every public trade, also over interruptions and restarts.
+- `python -m btcbot.reporting audit`: recalculates the risk rules from what is stored.
+- Integration tests of the complete chain, with every fault of the specification.
+- CERTIFICATION_REPORT.md.
+- Migration 0010 (one table), three settings in `[desk]`, `watchdog.follow_seconds`.
+### Changed
+- The Risk Engine has a 22nd check, `system_healthy`; the watchdog an 18th, the trading loop.
+- An open position without a price for 60 seconds blocks new entries (was 12 minutes).
+### Fixed
+- The momentum strategy could only signal in a replay, never live (D-131).
+- `no_room` failed on a new account.
+- Refusals between the committee and the Risk Engine are now in the trade memory (`TRADING_LOOP`).
+- Two interruptions shortly after each other could lose prices of an open position.
+
 ## [0.12.0] — 2026-12-22 — Phase 12: dashboard, reports and operations
 ### Added
 - `orchestrator`: follows the public streams, stores the last state and one measurement a minute, and judges

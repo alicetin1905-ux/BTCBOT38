@@ -20,8 +20,8 @@ earlier claims.
 | 9 | Risk, portfolio, account, paper execution, state machine | **COMPLETE** | 2026-12-21. All 11 criteria pass in tests with made-up contract specifications. Without real ones (D-029) every proposal is refused |
 | 10 | Backtesting and statistical validation | **COMPLETE** | 2026-12-22. All 10 criteria pass. The result is negative: no strategy passed; two are rejected, two have too few trades |
 | 11 | Trade memory, supervisor, challenger | **COMPLETE** | 2026-12-22. All 8 criteria pass. The supervisor's model was tested with scripted answers only, like the committee (Phase 7) |
-| 12 | Dashboard, reporting, operations | **COMPLETE** | 2026-12-22. All 8 criteria pass. The market process shows and records; the trading loop is Phase 13 |
-| 13 | Integration and certification | NOT_STARTED | |
+| 12 | Dashboard, reporting, operations | **COMPLETE** | 2026-12-22. All 8 criteria pass. The trading loop followed in Phase 13 |
+| 13 | Integration and certification | **COMPLETE** | 2026-12-22. Complete chain, ten faults, risk audit and historical process. No strategy approved, no paper trade on live data. See CERTIFICATION_REPORT.md |
 
 ## Saved for later: actions on the owner's computer
 
@@ -833,8 +833,42 @@ strategy is approved, so the system still answers NO TRADE. Details: TEST_REPORT
 | 8 | System health reporting | Pass: 17 checks, each with a planted fault; unknown blocks; recovery only with valid data |
 
 ### Remaining after this phase
-- The trading loop itself, and with it the block on new entries at work (Phase 13).
+- The trading loop itself, and with it the block on new entries at work (done in Phase 13).
 - A run of days or weeks. The longest live run so far lasted 12 minutes.
+
+---
+
+## Phase 13 — Integration and certification — COMPLETE
+
+### Analysis findings (step A, 2026-12-22)
+- Every part existed and was tested, but no program called them in order. `no_room`, the supervisor and the memory had
+  only been called by tests and studies.
+- Nothing followed an open position on live prices. The backtest feeds the paper engine with bars; live needs trades,
+  and an answer to missed ones.
+- The block of the watchdog was an answer without a consequence.
+
+### Plan
+1. Trading loop and following of positions (D-127 to D-129, D-133), migration 0010.
+2. The block on new entries inside the Risk Engine (D-130), health check of the loop (D-134).
+3. Integration tests from raw exchange messages, with the ten faults of §45.
+4. Risk audit: a hostile market and an independent recalculation (D-132).
+5. The historical process again with the code of this version; live run; certification report.
+
+### Requirements (§45)
+| Requirement | Result |
+|---|---|
+| Complete pipeline | Pass, with a scripted model |
+| Ten injected faults, recovery and restrictions | Pass, each in the running program |
+| Risk audit, ten rules | Pass |
+| Historical certification | Done. **No strategy passed.** Out of sample: not run (D-135) |
+| Paper validation | 60 days recommended; not started, because nothing is approved |
+| Final report with the four claims apart | CERTIFICATION_REPORT.md |
+
+COMPLETE means that the work of this phase is done and tested. It does not mean that the system earns money.
+
+### Remaining after this phase
+- Phase 7: the check with the real model, and D-029: contract specifications. Both on the owner's computer.
+- A run of weeks, a strategy that passes, and then 60 days of paper trading.
 
 ---
 
@@ -861,7 +895,7 @@ use a recorded fake provider. Live AI calls only after a provider decision.
 **Phase 8 — Strategies A–D + tournament registry.** Implemented. **Phase 9 — Money.** Implemented.
 **Phase 10 — Backtester.** Implemented.
 **Phase 11 — Memory, supervisor, challenger.** Implemented. **Phase 12 — Dashboard and reports.** Implemented.
-**Phase 13 — Certification.**
+**Phase 13 — Certification.** Implemented.
 
 ## Risks and dependencies
 
@@ -1075,3 +1109,14 @@ use a recorded fake provider. Live AI calls only after a provider decision.
 - **Blockers:** none to start Phase 13. For a real paper trade: D-029 and an approved strategy (there is none). Open: the
   live check of Phase 7, D-036.
 - **Exact next action:** Phase 13 step A (integration and certification), on the owner's instruction.
+
+### Session 16 — 2026-12-22 (Phase 13)
+- **Current phase:** Phase 13 → COMPLETE. Phase 7 stays TESTED. Version 0.13.0. All phases are built.
+- **Completed:** trading loop, following of positions, block in the Risk Engine, migration 0010, integration tests with
+  ten faults, risk audit, historical process repeated, live run, certification report, documentation.
+- **Result:** the system works as a whole; no strategy is approved, so it answers NO TRADE.
+- **Remaining:** the live check of Phase 7 and `probe`, both on the owner's computer.
+- **Tests:** 1790 passed on each (79 new), 15 of the frontend; ruff, mypy and tsc clean.
+- **Blockers:** none for the program. For a real paper trade: D-029 and an approved strategy. Open: D-036.
+- **Exact next action:** when the owner sends `data/live-check.json`, the output of `verify` and of `probe`: correct
+  prompts or formats if needed, set Phase 7 to COMPLETE, and decide D-029.
