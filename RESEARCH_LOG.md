@@ -115,3 +115,41 @@ Left out: the [3Commas RSI strategy](https://cn.tradingview.com/script/eZsaqsZY-
 profit factor 4.03. It buys five more times while the price falls, 1.8 times as much each time, without a stop. That is
 averaging down and martingale, which the rules of this project forbid. The oversold and pullback rules of altFINS
 lose money in their own test (0.98 and 0.86).
+
+### Result of the choosing period
+PF is the profit factor after costs, in R. "Without 5" leaves out the five best trades.
+
+| Strategy (main setting) | A: trades | A: PF | A: average R | B: trades | B: PF | B: average R | B: without 5 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `turtle` 20/10 | 38 | 1.02 | +0.01 | 52 | 3.11 | +0.80 | −0.27 |
+| `ema` 12/50 | 18 | 1.05 | +0.02 | 36 | 6.90 | +1.33 | 0.00 |
+| `midline` 30 | 36 | 1.19 | +0.09 | 57 | 2.46 | +0.43 | −0.13 |
+| **`superflip` 3** | 540 | 1.26 | +0.15 | 746 | 1.39 | +0.18 | +0.10 |
+| `average` 20 | 26 | 0.50 | −0.32 | 225 | 1.54 | +0.08 | −0.02 |
+
+For comparison, the main settings of the earlier rounds: `channel` 1.34, `drift` 1.39, `dip` 1.60, `squeeze` 1.24, Chandelier with
+ZLSMA 0.88 (A) and 1.67 (B).
+
+- **The high profit factors are a few lucky trades.** Without their five best trades the daily strategies earn nothing.
+  They also have fewer than 60 trades, so by the rules above there is no conclusion, except for `average`.
+- `average`: variant A has 26 trades, no conclusion. Variant B is positive in all three settings, but not without its five
+  best trades.
+- **`superflip` variant A meets every rule and goes on**: 540 trades; factor 2, 3 and 4 give +0.02, +0.15 and +0.09 R; halves
+  +0.12 and +0.17; LONG +0.21, SHORT +0.06; better than any moment in all settings (+0.17 with factor 3). Its 95% interval
+  by week is 0.00 to +0.30 R. Factor 2 earns almost nothing, so it is sensitive to that setting.
+- Variant B of `superflip` earns a little more, but needs other take-profit settings (the owner's decision).
+
+## From quick calculation to the bot (rules fixed before any result, 2026-12-22)
+`drift` (round 1) and `superflip` (round 3) are now strategies of the bot, version 1.0.0, not approved. The bot adds what the quick
+calculation leaves out: 5M confirmation, BTC influence, no trade against a 4H trend regime, at most two positions and
+three trades a day, and its own sizes. The refusal without room to the next 1H or 30M level is off for both: such
+levels lie within their stop distance.
+
+1. **First again on 2020-2021, with the real Risk Engine and paper engine.** Only a strategy that is still positive after
+   costs there goes on. No setting is changed because of this run.
+2. **Then once on 2022-03-15 to 2026-06-24**, BTC, ETH, SOL and XRP, with every stage and limit of `[validation]` as it was
+   fixed in Phase 10.
+3. That period has now been looked at by five versions, and these are the sixth and the seventh. The verdict uses the
+   95% interval of the existing rules, as each is the first version of its strategy. The stricter interval for seven looks
+   (99.3%) is reported next to it.
+4. A failure is final for that version (D-097).

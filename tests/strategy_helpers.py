@@ -244,3 +244,26 @@ def trend_long() -> list[Bar]:
     rise = _rise(32, 96, 6, 14)
     p = rise[-1][3]
     return rise + moves([(0, p), (5, p + 2.6)]) + [(p + 2.6, p + 5.4, p + 2.5, p + 5.2, 20)]
+
+
+def drift_long() -> list[Bar]:
+    """Thirty days: down for three weeks, up in the last, and the 4H candle that has just closed
+    is the first above the price of four weeks ago."""
+    points = [(0, 1000.0), (576, 1000.0), (6000, 960.0), (8592, 992.0), (8640, 1006.0)]
+    out: list[Bar] = []
+    for i, (o, _, _, c, v) in enumerate(moves(points)):
+        a, b = (6 * math.sin(2 * math.pi * k / 48) for k in (i, i + 1))
+        out.append((o + a, max(o + a, c + b) + 0.4, min(o + a, c + b) - 0.4, c + b, v))
+    p = out[-1][3]
+    return [*out, (p, p + 0.5, p - 0.6, p - 0.4, 10), (p - 0.4, p + 1.6, p - 0.5, p + 1.5, 40)]
+
+
+def superflip_long() -> list[Bar]:
+    """Rising for eleven days, a setback that turns Supertrend on 1H, and an hour that turns it
+    back while the price is above the long average."""
+    out = _rise(27, 120, 6, 10)
+    p = out[-1][3]
+    out += moves([(0, p), (120, p - 38), (156, p - 36)])
+    out += moves([(0, p - 36), (12, p - 6)], volume=30)
+    q = out[-1][3]
+    return [*out, (q, q + 0.5, q - 0.6, q - 0.4, 10), (q - 0.4, q + 1.6, q - 0.5, q + 1.5, 60)]

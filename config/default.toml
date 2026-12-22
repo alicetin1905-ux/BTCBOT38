@@ -366,6 +366,19 @@ min_relative_volume = 1.5
 min_body_atr = 0.5
 max_extension_atr = 1.0
 
+# Chosen on 2020-2021 only (RESEARCH_LOG.md, round 1).
+[strategies.drift]
+version = "1.0.0"
+lookback_bars = 168                # 4H candles: 28 days; the last quarter of them must agree
+stop_atr = 2.25                    # from the 4H close; stop_buffer_atr comes on top
+
+# Chosen on 2020-2021 only (RESEARCH_LOG.md, round 3).
+[strategies.superflip]
+version = "1.0.0"
+atr_bars = 10                      # Supertrend on 1H
+factor = 3.0
+stop_atr = 2.75                    # from the 1H close; stop_buffer_atr comes on top
+
 [tournament]
 min_trades = 100                   # fewer closed trades: no rank and no conclusion
 min_trades_per_regime = 30

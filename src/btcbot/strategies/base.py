@@ -120,13 +120,14 @@ class Strategy(ABC):
     uses: ClassVar[frozenset[Module]]
     core: ClassVar[frozenset[Module]] = frozenset()  # without these there is no strategy left
     permitted: ClassVar[Permitted]
+    needs_room: ClassVar[bool] = True  # refuse without room to the next opposing level
 
     def __init__(self, cfg: AppConfig, without: Iterable[Module] = ()) -> None:
         self.cfg = cfg
         self.common = cfg.strategies.common
         self.without = frozenset(without)
         c = cfg.timeframes
-        self.tf_trend, self.tf_setup = c.trend, c.setup
+        self.tf_regime, self.tf_trend, self.tf_setup = c.regime, c.trend, c.setup
         self.tf_momentum, self.tf_entry = c.momentum, c.entry
         if self.without & self.core:
             raise ValueError(f"{self.id} cannot work without {sorted(self.without & self.core)}")
@@ -313,7 +314,7 @@ class Strategy(ABC):
         if cost_r > float(c.max_cost_r):
             return f"costs of {cost_r:.2f} R exceed {c.max_cost_r} R"
         room = self._room(ctx, d, float(entry), float(r))
-        if room is not None and room < float(c.min_room_r):
+        if self.needs_room and room is not None and room < float(c.min_room_r):
             return f"only {room:.2f} R of room to the next opposing level"
         assert ctx.regime is not None
         return StrategySignal(

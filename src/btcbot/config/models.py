@@ -646,12 +646,27 @@ class MomentumStrategyConfig(Contract):
     max_extension_atr: Decimal = Field(gt=0)
 
 
+class DriftStrategyConfig(Contract):
+    version: Version
+    lookback_bars: int = Field(ge=8, le=336)  # 4H; must fit in backtest.context_days
+    stop_atr: Decimal = Field(gt=0)  # before stop_buffer_atr
+
+
+class SuperflipStrategyConfig(Contract):
+    version: Version
+    atr_bars: int = Field(ge=2)
+    factor: Decimal = Field(gt=0)
+    stop_atr: Decimal = Field(gt=0)  # before stop_buffer_atr
+
+
 class StrategiesConfig(Contract):
     common: CommonStrategyConfig
     breakout: BreakoutStrategyConfig
     trend: TrendStrategyConfig
     sweep: SweepStrategyConfig
     momentum: MomentumStrategyConfig
+    drift: DriftStrategyConfig
+    superflip: SuperflipStrategyConfig
 
 
 class TournamentConfig(Contract):

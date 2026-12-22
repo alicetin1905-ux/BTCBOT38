@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from btcbot.strategies.base import Strategy
 from btcbot.strategies.breakout import Breakout
+from btcbot.strategies.drift import Drift
 from btcbot.strategies.momentum import MomentumContinuation
+from btcbot.strategies.superflip import SuperFlip
 from btcbot.strategies.sweep import SweepReversal
 from btcbot.strategies.trend import TrendFollowing
 
@@ -13,4 +15,6 @@ STRATEGIES: tuple[type[Strategy], ...] = (
     TrendFollowing,
     SweepReversal,
     MomentumContinuation,
+    Drift,
+    SuperFlip,
 )

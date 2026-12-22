@@ -1,4 +1,4 @@
-"""Phase 8: pullback math, the strategy interface and strategies A-D."""
+"""Phase 8: pullback math, the strategy interface and strategies A-F."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ import pytest
 from pydantic import ValidationError
 
 import btcbot.strategies
+from btcbot.backtest.signals import slots
 from btcbot.contracts.analysis import ConfirmationStatus as Status
 from btcbot.contracts.analysis import LiquidityKind, MicrostructureState, RegimeLabel
 from btcbot.contracts.analysis import StructureZoneKind as K
@@ -30,7 +31,9 @@ from btcbot.strategies.base import Module, Strategy
 from btcbot.strategies.breakout import Breakout
 from btcbot.strategies.catalog import STRATEGIES
 from btcbot.strategies.context import History, StrategyContext
+from btcbot.strategies.drift import Drift, drifting
 from btcbot.strategies.momentum import MomentumContinuation
+from btcbot.strategies.superflip import SuperFlip, supertrend
 from btcbot.strategies.sweep import SweepReversal
 from btcbot.strategies.trend import TrendFollowing
 from tests.committee_helpers import signal
@@ -45,21 +48,27 @@ from tests.strategy_helpers import (
     candles,
     cfg,
     context,
+    drift_long,
     flow,
     history,
     mirror,
     momentum_long,
+    moves,
+    superflip_long,
     sweep_long,
     trend_long,
 )
 
 L, S = Direction.LONG, Direction.SHORT
 M5, M15, M30, H1 = Timeframe.M5, Timeframe.M15, Timeframe.M30, Timeframe.H1
+H4 = Timeframe.H4
 CASES: dict[str, tuple[type[Strategy], Any, str]] = {
     "breakout": (Breakout, breakout_long, "RANGE"),
     "trend": (TrendFollowing, trend_long, "BULL_TREND"),
     "sweep": (SweepReversal, sweep_long, "RANGE"),
     "momentum": (MomentumContinuation, momentum_long, "BULL_TREND"),
+    "drift": (Drift, drift_long, "BULL_TREND"),
+    "superflip": (SuperFlip, superflip_long, "BULL_TREND"),
 }
 each = pytest.mark.parametrize("name", CASES)
 
@@ -114,7 +123,7 @@ def test_volatility_only_narrows_the_range(atr: float, expected: tuple[float, fl
     assert accepted_range(fixed, atr) == pytest.approx((0.15, 0.60))
 
 
-# ---------------------------------------------------------- the four strategies
+# --------------------------------------------------------------- the strategies
 @each
 def test_finds_its_setup(name: str) -> None:
     s = run(name)
@@ -193,14 +202,18 @@ def test_needs_a_convincing_5m_confirmation(name: str) -> None:
 @pytest.mark.parametrize(
     ("regime", "labels", "allowed"),
     [
-        ("BULL_TREND", (), {"breakout", "trend", "sweep", "momentum"}),
-        ("RANGE", (), {"breakout", "sweep"}),
+        ("BULL_TREND", (), {"breakout", "trend", "sweep", "momentum", "drift", "superflip"}),
+        ("RANGE", (), {"breakout", "sweep", "drift", "superflip"}),
         ("BEAR_TREND", (), set()),
         ("BEAR_TREND", ("TREND_EXHAUSTION",), {"sweep"}),
-        ("BULL_TREND", ("TREND_EXHAUSTION",), {"sweep"}),
-        ("BULL_TREND", ("VOLATILITY_EXPANSION",), {"breakout", "trend", "momentum"}),
+        ("BULL_TREND", ("TREND_EXHAUSTION",), {"sweep", "drift", "superflip"}),
+        (
+            "BULL_TREND",
+            ("VOLATILITY_EXPANSION",),
+            {"breakout", "trend", "momentum", "drift", "superflip"},
+        ),
         ("BULL_TREND", ("EVENT_DRIVEN",), set()),
-        ("RANGE", ("LOW_VOLATILITY",), {"breakout", "sweep"}),
+        ("RANGE", ("LOW_VOLATILITY",), {"breakout", "sweep", "drift", "superflip"}),
     ],
 )
 def test_only_in_permitted_regimes(
@@ -441,7 +454,7 @@ def test_flow_without_a_full_window_or_execution_is_no_support(name: str) -> Non
         run(name, without=only, microstructure=flow(t, mid, cvd=None)).action
         is SignalAction.NO_TRADE
     )
-    if name in ("trend", "sweep"):
+    if name in ("trend", "sweep", "drift", "superflip"):
         bad = flow(t, mid)
         poor = bad.model_copy(
             update={
@@ -558,7 +571,7 @@ def test_identical_input_for_all_and_no_side_effects() -> None:
 # ------------------------------------------------------------------- identity
 def test_parameter_hash_changes_with_anything_that_can_change_a_signal() -> None:
     base = {cls.id: cls(cfg()).parameter_hash() for cls in STRATEGIES}
-    assert len(set(base.values())) == 4
+    assert len(set(base.values())) == len(STRATEGIES) == 6
     assert {cls.id: cls(cfg()).parameter_hash() for cls in STRATEGIES} == base
     shared = cfg(strategies__common={"max_cost_r": Decimal("0.31")})
     assert all(cls(shared).parameter_hash() != base[cls.id] for cls in STRATEGIES)
@@ -574,6 +587,8 @@ GOLDEN = {
     ("trend", "1.0.0"): "1097.2 1090.99371338 9d5d1fc5a11c",
     ("sweep", "1.0.0"): "995.6 984.06440294 d7399ca1a1de",
     ("momentum", "1.0.0"): "1016.6 1008.88542664 dd5717af285c",
+    ("drift", "1.0.0"): "1007.5 974.31060405 32147e200551",
+    ("superflip", "1.0.0"): "1057.5 1040.97316089 9601b6fac45a",
 }
 
 
@@ -779,3 +794,108 @@ def test_setups_in_both_directions_are_no_direction() -> None:
 def test_contradictory_settings_are_refused(section: str, over: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
         cfg(**{section: over})
+
+
+# -------------------------------------------------- E and F: the slower strategies
+def test_drift_needs_both_returns_and_only_the_first_candle() -> None:
+    bars = drift_long()
+    close = context(bars).frames[H4].close
+    for back in (169, 43):  # four weeks ago, one week ago
+        higher = close.copy()
+        higher[-back] = 2000
+        assert "do not point this way" in refusal("drift", H4, close=higher)
+    few = Drift(cfg(strategies__drift={"lookback_bars": 180}), STUDY)
+    assert "fewer than 182 4H candles" in why(few.evaluate(context(bars, "BULL_TREND")))
+    p = bars[-1][3]
+    later = [*bars[:-2], *moves([(0, bars[-3][3]), (48, p + 8)])]
+    end = later[-1][3]
+    later += [
+        (end, end + 0.2, end - 0.6, end - 0.4, 9),
+        (end - 0.4, end + 2, end - 0.5, end + 1.9, 40),
+    ]
+    assert "started earlier" in why(run("drift", later))
+
+
+def test_drift_week_against_month() -> None:
+    f = SimpleNamespace(close=np.r_[np.full(118, 100.0), np.full(50, 120.0), 110.0])
+
+    class Fake:
+        close = f.close
+
+        def __len__(self) -> int:
+            return len(self.close)
+
+    x: Any = Fake()
+    assert drifting(x, L, 168) is False  # up in a month, down in the last week
+    assert drifting(x, S, 168) is False
+    assert drifting(x, L, 168, -2) is None  # one candle short
+    assert drifting(x, L, 160) is False
+    x.close = np.linspace(100, 110, 169)
+    assert drifting(x, L, 168) is True
+    assert drifting(x, S, 168) is False
+
+
+def test_supertrend_against_a_calculation_by_hand() -> None:
+    close = np.array([10, 11, 12, 13, 14, 9, 8, 9, 16.0])
+    side = supertrend(close + 1, close - 1, close, 2, 1.0)
+    # Bar 5 closes at 9: the line below was 14 - 2.25 = 11.75 (ATR 2.125, then 2.0625).
+    assert np.array_equal(side, [np.nan, np.nan, 1, 1, 1, -1, -1, -1, 1], equal_nan=True)
+    assert np.isnan(supertrend(close[:2], close[:2], close[:2], 2, 1.0)).all()
+
+
+def test_supertrend_never_changes_a_known_value() -> None:
+    x = np.cumsum(np.random.default_rng(3).normal(size=400)) + 500
+    whole = supertrend(x + 1, x - 1, x, 10, 3.0)
+    assert len(set(whole[20:])) == 2  # it does turn
+    for n in (11, 12, 57, 200, 399):
+        part = supertrend(x[:n] + 1, x[:n] - 1, x[:n], 10, 3.0)
+        assert np.array_equal(part, whole[:n], equal_nan=True)
+
+
+def test_superflip_needs_the_turn_and_the_long_average() -> None:
+    bars = superflip_long()
+    above = {"ema_trend": lambda x: x + 99}
+    assert "wrong side" in refusal("superflip", H1, ind=above)
+    assert "warm-up" in refusal("superflip", H1, ind={"ema_trend": lambda x: x * np.nan})
+    slow = SuperFlip(cfg(strategies__superflip={"factor": Decimal(30)}), STUDY)
+    assert "turned earlier" in why(slow.evaluate(context(bars, "BULL_TREND")))  # it never left
+    assert "on the other side" in why(run("superflip", bars[:-14]))
+
+
+def test_a_series_of_a_strategy_ends_with_the_frame_and_is_calculated_once() -> None:
+    h, calls = history(superflip_long()), []
+
+    def compute(high: Any, low: Any, close: Any) -> Any:
+        calls.append(len(close))
+        return close * 2
+
+    early = h.at(SYM, START + timedelta(days=5), lambda d: None).frames[H1]
+    late = h.at(SYM, START + timedelta(days=6), lambda d: None).frames[H1]
+    a, b = early.derived("x", compute), late.derived("x", compute)
+    assert (len(a), len(b)) == (len(early), len(late)) == (120, 144)
+    assert np.array_equal(b, late.close * 2)
+    assert len(calls) == 1
+    with pytest.raises(ValueError, match="read-only"):
+        a[0] = 1
+
+
+@pytest.mark.parametrize("name", ["drift", "superflip"])
+def test_slow_strategies_report_the_room_but_do_not_need_it(name: str) -> None:
+    far = cfg(strategies__common={"min_room_r": Decimal(99)})
+    cls, make, primary = CASES[name]
+    assert not cls.needs_room
+    ctx = context(make(), primary)
+    wall = SimpleNamespace(is_valid=True, price_low=float(make()[-1][3]) + 5, price_high=9999)
+    frames: Any = {**ctx.frames, M30: Shadow(ctx.frames[M30], zones=lambda *k: [wall])}
+    s = cls(far, STUDY).evaluate(replace(ctx, frames=frames))
+    assert s.action is SignalAction.LONG, s.evidence
+    assert s.risk is not None
+    assert s.risk.room_r is not None
+    assert 0 < s.risk.room_r < 1
+
+
+def test_neighbours_of_a_strategy_without_room_leave_that_setting_out() -> None:
+    names = slots(cfg())
+    assert not [k for k in names if k.startswith(("drift min_room", "superflip min_room"))]
+    assert sum(k.startswith("trend min_room") for k in names) == 2
+    assert sum(k.startswith("drift ") for k in names) == 8

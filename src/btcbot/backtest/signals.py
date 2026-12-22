@@ -52,6 +52,8 @@ OWN_CHANGES: dict[str, dict[str, tuple[Any, ...]]] = {
         "min_relative_volume": (1.25, 1.5, 1.75),
         "max_extension_atr": (0.75, 1.0, 1.25),
     },
+    "drift": {"lookback_bars": (120, 168, 240), "stop_atr": (1.75, 2.25, 2.75)},
+    "superflip": {"factor": (2.0, 3.0, 4.0), "stop_atr": (2.25, 2.75, 3.25)},
 }
 
 
@@ -90,6 +92,8 @@ def slots(cfg: AppConfig, neighbours: bool = True, only: str | None = None) -> d
             continue
         for section, changes in (("common", SHARED_CHANGES), (cls.id, OWN_CHANGES[cls.id])):
             for name, values in changes.items():
+                if name == "min_room_r" and not cls.needs_room:
+                    continue  # it changes nothing there, and would count as a stable setting
                 for v in values:
                     raw = cfg.model_dump()
                     if float(raw["strategies"][section][name]) == v:

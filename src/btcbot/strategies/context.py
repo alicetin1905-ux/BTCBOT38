@@ -85,6 +85,19 @@ class Frame:
     def ind(self, name: str) -> FloatArray:
         return self._cut(self._a.indicators.get(name))
 
+    def derived(
+        self, key: str, compute: Callable[[FloatArray, FloatArray, FloatArray], FloatArray]
+    ) -> FloatArray:
+        """A series of a strategy itself, from high, low and close of the whole stretch without
+        gaps, calculated once. ``compute`` may use only earlier bars for each value."""
+        known = self._series.derived.get((key, self._start))
+        if known is None:
+            b, end = self._a.bars, self._a.bars.segment_of(self._i).stop
+            known = compute(*(x[self._start : end] for x in (b.high, b.low, b.close)))
+            known.flags.writeable = False
+            self._series.derived[(key, self._start)] = known
+        return known[: len(self)]
+
     def opened(self, k: int) -> datetime:
         """Open time of bar ``k`` (0 = first bar of the frame, negative = from the end)."""
         n = len(self)
@@ -156,6 +169,7 @@ class _Series:
         }
         self.events = _Dated.of([e for _, e in a.structure.events])
         self.regimes: dict[int, RegimeResult] = {}
+        self.derived: dict[tuple[str, int], FloatArray] = {}
         b, h = a.bars, hashlib.sha256(f"{a.bars.symbol} {a.bars.timeframe.value}".encode())
         self.digests: list[str] = []
         for i in range(len(b)):
