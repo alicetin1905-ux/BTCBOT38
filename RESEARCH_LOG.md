@@ -1,0 +1,42 @@
+# RESEARCH LOG
+
+The search for a strategy that passes validation. Every idea is written down before its result, also the ones
+that fail. Strategies, versions and stages: [BACKTEST_SPECIFICATION.md](BACKTEST_SPECIFICATION.md).
+
+## Round 1 — slower strategies (started 2026-12-22)
+
+### Why
+Phase 10 rejected two of the four strategies. They hold for hours and pay a large part of the risk in costs, and
+their entries have no advantage even before costs. Other settings do not help (none of 22 neighbours makes money). So
+this round looks at another kind of idea: decisions on 4H candles, with a wider stop. Costs are then a small part of R.
+
+### Data, separated in time
+| Period | Use |
+|---|---|
+| 2020-04 to 2021-12, monthly export, 8 coins (BTC, ETH, XRP, SOL, LINK, LTC, ADA, BNB; as far as they exist) | Choosing. Never used by any study before |
+| 2022-03-15 to 2026-06-24, BTC, ETH, SOL, XRP | The complete validation, **once**, for at most one idea |
+| From 2026-06-24 | Closed, until every other stage has passed |
+
+### The four ideas, fixed before any result
+Common: decided at the close of a 4H candle, LONG and SHORT mirrored, stop at a multiple of ATR(14) on 4H,
+targets and stop moves as configured (1.5 / 2.5 / 3.5 R at 40 / 30 / 30%), one position per coin.
+
+| Id | Idea | Rule | Main setting | Neighbours |
+|---|---|---|---|---|
+| `channel` | A new extreme of many days continues | Close beyond the highest high (lowest low) of the N candles before, on the right side of EMA 200 | N 60, stop 2.5 ATR | N 40, 90; stop 2, 3 |
+| `drift` | Returns of the last weeks predict the next days | The returns over N and N/4 candles become both positive (negative) | N 168 (28 days), stop 2.5 ATR | N 120, 240; stop 2, 3 |
+| `dip` | A setback in a long trend is bought | EMA 50 above EMA 200 and close above EMA 200; RSI(14) was below L and closes above it again | L 40, stop 2.5 ATR | L 35, 45; stop 2, 3 |
+| `squeeze` | Quiet markets start moves | Bollinger bandwidth in the lowest Q% of 100 candles during the last 6, then a close beyond the 20-candle extreme | Q 20, stop 2.5 ATR | Q 10, 30; stop 2, 3 |
+
+### When an idea may go on
+Costs: 0.055% fee, 2 bps slippage and half a basis point of spread per fill, and 0.01% funding per 8 hours, always
+paid. All of these, for the choosing period:
+1. At least 60 trades with the main setting.
+2. The average result after costs is positive with the main setting, and in at least 4 of its 5 settings.
+3. It is positive in both halves of the trades, in order of time.
+4. It is better than entering at any moment in the same coin and direction (the period was a strong bull market, so a
+   profit alone proves little), in at least 4 of 5 settings.
+5. LONG and SHORT are reported apart. An idea that earns with LONG only is named as such.
+
+If several pass, the one with the highest average divided by its standard error, taken as the median over its settings,
+goes on. **If none passes, none is tested.** No fifth idea is added to this round.
