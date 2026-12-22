@@ -11,7 +11,7 @@ Liveness and mode information.
 ```json
 {
   "status": "ok",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "execution_mode": "paper",
   "paper_trading_only": true,
   "live_trading_available": false,
