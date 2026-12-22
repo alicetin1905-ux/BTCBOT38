@@ -153,3 +153,18 @@ levels lie within their stop distance.
    95% interval of the existing rules, as each is the first version of its strategy. The stricter interval for seven looks
    (99.3%) is reported next to it.
 4. A failure is final for that version (D-097).
+
+### Step 1: 2020-2021 with the real engine
+From 2020-06, eight coins, one account per setting, start balance 2,000 USDT.
+
+| Strategy | Trades | Average R | Its eight neighbours | LONG / SHORT | Largest drawdown | Goes on |
+|---|---:|---:|---|---|---:|---|
+| `drift` | 84 | +0.11 | all positive, +0.09 to +0.29 | +0.20 / −0.05 | 25% | **Yes** |
+| `superflip` | 215 | −0.10 | five negative, three positive (−0.16 to +0.10) | −0.09 / −0.12 | 61% | **No** |
+
+**Why `superflip` differs from the quick calculation.** Not by a mistake: for the same 215 trades both give −0.10 R (correlation
+0.99). The bot finds 544 setups, which would earn +0.06 R each, but with at most two positions it can take 215, and those
+happened to be the worse ones (−0.09 against +0.16 R for the refused ones). The entries refused by regime, BTC influence
+and 5M confirmation were better than average as well (+0.29 R, 133 entries). An advantage that depends on which
+of its trades are taken is too weak to trade. Factor 2 is positive here (+0.10 R), but it was the weakest in the quick
+calculation; choosing it now would be picking the lucky one. `superflip 1.0.0` stops here and is not tested on 2022-2026.
