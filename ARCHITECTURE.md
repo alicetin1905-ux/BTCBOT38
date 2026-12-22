@@ -94,7 +94,7 @@ rank. `tests/test_architecture.py` enforces this and also checks that:
 | 7 | `microstructure` | Order book, trade flow, CVD, walls, slippage | 5 | **Implemented** |
 | 7 | `events` | News/calendar ingestion, dedup, verification, event risk score, reactions | 6 | **Implemented**; official sources only (D-048) |
 | 8 | `strategies` | Strategy interface and strategies A–D | 8 | **Implemented**; none validated |
-| 8 | `committee` | Five-agent committee, debate, scoring | 7 | **Implemented**; no real model has answered yet |
+| 8 | `committee` | Five-agent committee, debate, scoring | 7 | **Implemented**; the real model has answered round one only |
 | 9 | `supervisor` | Trade Supervisor review | 11 | **Implemented**; no real model has answered yet |
 | 10 | `account` | Account Engine: balance, equity, margin, PnL | 9 | **Implemented** |
 | 11 | `risk` | Risk Engine: sizing, limits, daily lock, portfolio exposure | 9 | **Implemented** |
@@ -526,7 +526,7 @@ Balances are derived from the ledger.
 | api | A section fails | That section says why; the others go on (implemented) |
 | config | Invalid or contradictory | Process refuses to start (implemented) |
 
-## 12. AI integration (implemented in Phase 7; no real model has answered yet)
+## 12. AI integration (implemented in Phase 7; the real model has answered round one only)
 
 ```
 gather → build_snapshot → filters ──blocked──────────────► NO_TRADE (no request, no cost)

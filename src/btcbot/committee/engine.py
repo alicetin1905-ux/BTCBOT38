@@ -58,6 +58,7 @@ ANALYSTS = tuple(r for r in AgentRole if r is not AgentRole.HEAD_TRADER)
 #: Requests of a full meeting without retries: 5 + 5 + 4 + 1.
 FULL_MEETING_CALLS = 2 * len(AgentRole) + len(ANALYSTS) + 1
 T = TypeVar("T")
+REHEARSAL = "rehearsal: every round is held"
 
 
 @dataclass
@@ -114,13 +115,15 @@ class Committee:
 
     # ------------------------------------------------------------- meeting
     async def decide(
-        self, snapshot: MarketSnapshot, *, research: bool = False
+        self, snapshot: MarketSnapshot, *, research: bool = False, rehearse: bool = False
     ) -> CommitteeDecision:
         """Hold one meeting and store everything about it.
 
         ``research`` also studies a snapshot that is blocked or old. Its outcome is
-        always NO_TRADE; budget and limits apply as usual.
+        always NO_TRADE; budget and limits apply as usual. ``rehearse`` is research that
+        also holds the rounds after a veto or a unanimous "no trade", to try them out.
         """
+        research = research or rehearse
         now = ensure_utc(self._clock())
         if snapshot.as_of > now:
             raise ValueError("the snapshot is from the future")
@@ -132,6 +135,8 @@ class Committee:
             blockers.append(f"the snapshot is {age.total_seconds():.0f} seconds old")
         if research:
             blockers.append("research mode")
+        if rehearse:
+            blockers.append(REHEARSAL)
         if blockers and not research:
             return self._close(m, blockers, research, CommitteeOutcome.BLOCKED)
         if limit := self._limit(m, now):
@@ -139,7 +144,7 @@ class Committee:
             return self._close(m, blockers, research, CommitteeOutcome.UNAVAILABLE)
         try:
             async with asyncio.timeout(float(self.cfg.ai.decision_timeout_seconds)):
-                await self._rounds(m)
+                await self._rounds(m, rehearse)
         except TimeoutError:
             m.note(f"no decision within {self.cfg.ai.decision_timeout_seconds} seconds")
             return self._close(m, blockers, research, CommitteeOutcome.UNAVAILABLE)
@@ -169,13 +174,17 @@ class Committee:
             )
         return None
 
-    async def _rounds(self, m: _Meeting) -> None:
+    async def _rounds(self, m: _Meeting, every: bool) -> None:
         """Each round starts only when every answer of the previous one is usable."""
+
+        def vetoed(answers: Sequence[AgentAssessment]) -> bool:
+            return not every and any(a.veto for a in answers)
+
         first = await self._all(m, AgentRole, lambda r: self._assess(m, CallStage.INITIAL, r))
         m.initial.extend(first)
-        if m.missing or any(a.veto for a in first):
+        if m.missing or vetoed(first):
             return
-        if all(a.direction is SignalAction.NO_TRADE for a in first):
+        if not every and all(a.direction is SignalAction.NO_TRADE for a in first):
             return  # unanimous and independent: nothing to debate
         exchanged = await self._all(m, AgentRole, lambda r: self._challenge(m, r))
         m.debate.extend(e for group in exchanged for e in group)
@@ -183,7 +192,7 @@ class Committee:
             return
         second = await self._all(m, ANALYSTS, lambda r: self._assess(m, CallStage.REVISED, r))
         m.revised.extend(second)
-        if m.missing or any(a.veto for a in second):
+        if m.missing or vetoed(second):
             return
         m.revised.extend(
             await self._all(

@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from btcbot.committee.engine import Committee
+from btcbot.committee.engine import REHEARSAL, Committee
 from btcbot.committee.provider import AiAnswer, AiRequest, AiUsage, ProviderError
 from btcbot.config.models import CommitteeConfig
 from btcbot.contracts.committee import (
@@ -111,7 +111,7 @@ async def verify(repo: CommitteeRepository, decision_id: str) -> Verification:
             CommitteeRepository(conn),
             clock=lambda: calls[0].started_at,
             sleep=_no_wait,
-        ).decide(snapshot, research=decision.research)
+        ).decide(snapshot, research=decision.research, rehearse=REHEARSAL in decision.blockers)
     finally:
         conn.close()
     a, b = _comparable(decision), _comparable(again)
