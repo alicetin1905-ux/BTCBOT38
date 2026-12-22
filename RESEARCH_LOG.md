@@ -40,3 +40,36 @@ paid. All of these, for the choosing period:
 
 If several pass, the one with the highest average divided by its standard error, taken as the median over its settings,
 goes on. **If none passes, none is tested.** No fifth idea is added to this round.
+
+### Result of the choosing period
+Quick calculation on the 5M candles, apart from the bot's engine. R after costs, stop 2.5 ATR unless named.
+
+| Idea | Trades | Average R, main setting | Its neighbours | Two halves | Better than any moment | LONG / SHORT | Median t |
+|---|---:|---:|---|---|---:|---|---:|
+| `channel` | 178 | +0.18 | +0.15, +0.19, +0.09, +0.21 | +0.18, +0.18 | +0.15 | +0.39 / −0.18 | 1.70 |
+| **`drift`** | 172 | +0.21 | +0.09, +0.13, +0.33, +0.21 | +0.31, +0.11 | +0.21 | +0.29 / +0.10 | **1.72** |
+| `dip` | 116 | +0.31 | +0.27, +0.10, +0.10, +0.32 | +0.11, +0.50 | +0.29 | +0.39 / +0.18 | 1.46 |
+| `squeeze` | 204 | +0.13 | +0.17, +0.10, +0.07, +0.17 | +0.23, +0.03 | +0.12 | +0.15 / +0.11 | 1.39 |
+
+All four meet the rules. `drift` has the highest median and goes on; the lead over `channel` is negligible. This is weak
+evidence: the coins move together, so 172 trades are far fewer independent ones, and the period was a bull market.
+
+## Round 2 — Chandelier Exit with ZLSMA (idea of the owner, 2026-12-22)
+
+### The idea, fixed before any result
+Two public TradingView indicators, rebuilt from their published formulas:
+- **Chandelier Exit** (everget), ATR length 18, factor 4, on closes: a line that trails the highest close minus 4 ATR
+  (lowest close plus 4 ATR) and changes sides when the price closes through it.
+- **ZLSMA** 38: twice the linear regression value minus the regression of that value.
+
+| | Rule |
+|---|---|
+| Entry | 4H close at which Chandelier turns to LONG (SHORT), with the close above (below) ZLSMA |
+| Stop | The Chandelier line at that moment |
+| Variant A, the candidate | Targets and stop moves as configured |
+| Variant B, for information | No targets: the whole position leaves when Chandelier turns, with the line as trailing stop. It needs other take-profit settings, which only the owner decides |
+| Neighbours | ATR length 14, 22; factor 3, 5; ZLSMA 28, 50 |
+
+Data, costs and rules for going on are those of round 1, with "at least 4 of 5 settings" read as "at least 6 of 7".
+The timeframe is an assumption, because the owner named none. The choosing period has been used once before, so a pass
+here is worth a little less than in round 1.
