@@ -1,5 +1,18 @@
 # TEST REPORT
 
+## Research after Phase 13 — 2026-12-22
+
+| Check | Result |
+|---|---|
+| `pytest` on Python 3.13 and 3.12 | 1913 passed on each |
+| ruff, mypy --strict | clean |
+| `drift 1.0.0`, complete validation | **REJECTED**: 285 trades, +0.076 R, may be chance; drawdown 48% |
+| `chandelier 1.0.0`, complete validation | **REJECTED**: 286 trades, +0.161 R, 0.00 R without one trade; drawdown 64% |
+| `follow 1.0.0`, complete validation | **REJECTED**: 249 trades, −0.081 R; drawdown 54% |
+| `superflip 1.0.0` | Stopped after 2020-2021: 215 trades, −0.10 R |
+
+No strategy is approved. Rules, figures and the ideas that never reached the engine: [RESEARCH_LOG.md](RESEARCH_LOG.md).
+
 ## After 0.13.0 — the owner's computer (macOS) — 2026-12-22
 
 | Check | Result |

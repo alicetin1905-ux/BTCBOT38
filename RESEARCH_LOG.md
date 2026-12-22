@@ -367,3 +367,32 @@ Both halves are positive (+0.33, +0.46), and so are all eight neighbours. **It g
 - LONG only earns, in a period of mostly rising prices.
 - 56 of the 72 trades were in LINK, LTC, ADA and BNB. The validation has ETH, SOL and XRP to trade, as fixed for every idea, so there may be
   fewer than 100 trades. The four other coins after 2021 stay unseen.
+
+### Step 2: the complete validation of `follow` (run `bt-fb3f2b0091156051c1da`)
+2022-03-15 to 2026-06-24, once. Trades in ETH, SOL and XRP; Bitcoin is only the leader.
+
+| | |
+|---|---|
+| Trades | 249 |
+| Average after costs | **−0.081 R** (95% interval −0.255 to +0.093) |
+| Profit factor | 0.82 in USDT, 0.88 in R |
+| LONG / SHORT | −0.155 / +0.091 R: the reverse of 2020-2021 |
+| By year | 2022 −0.30, 2023 −0.07, 2024 +0.03, 2025 −0.02, 2026 −0.52 R (6 trades) |
+| Largest drawdown | 54% |
+
+Sample size passes. Backtest, walk-forward, costs, Monte Carlo and regimes **fail**, and none of the eight neighbours is positive.
+**`follow 1.0.0` is REJECTED.** Final for this version.
+
+## What the search says so far (2026-12-22)
+22 ideas on 2020-2021, three complete validations, none passed. The final test period has not been opened.
+
+| Strategy | 2020-2021, real engine | 2022-2026, complete validation |
+|---|---:|---:|
+| `drift` | +0.11 R | +0.076 R, may be chance |
+| `chandelier` | +0.40 R | +0.161 R, 0.00 without one trade |
+| `follow` | +0.39 R | −0.081 R |
+| `superflip` | −0.10 R | not tested |
+
+- A good result in the choosing period says little: the best looking idea became a loss.
+- 2020-2021 was a bull market with little data for most coins. More ideas on the same two years mostly find more luck.
+- The validation period has now been looked at by eight versions. Each further look makes a pass there less convincing.
