@@ -73,3 +73,45 @@ Two public TradingView indicators, rebuilt from their published formulas:
 Data, costs and rules for going on are those of round 1, with "at least 4 of 5 settings" read as "at least 6 of 7".
 The timeframe is an assumption, because the owner named none. The choosing period has been used once before, so a pass
 here is worth a little less than in round 1.
+
+### Result of the choosing period
+R after costs. Settings: ATR length, factor, ZLSMA.
+
+| Setting | A: trades | A: average R | B: trades | B: average R | B: LONG / SHORT |
+|---|---:|---:|---:|---:|---|
+| **18, 4, 38** | 77 | −0.08 | 192 | +0.23 | +0.50 / −0.02 |
+| 14, 4, 38 | 76 | −0.12 | 191 | +0.26 | +0.52 / +0.01 |
+| 22, 4, 38 | 87 | −0.09 | 202 | +0.14 | +0.36 / −0.05 |
+| 18, 3, 38 | 183 | −0.03 | 361 | −0.01 | +0.12 / −0.13 |
+| 18, 5, 38 | 38 | −0.25 | 127 | +0.23 | +0.54 / −0.05 |
+| 18, 4, 28 | 77 | −0.14 | 165 | +0.25 | +0.65 / −0.08 |
+| 18, 4, 50 | 81 | −0.08 | 203 | +0.17 | +0.45 / −0.06 |
+
+- **Variant A fails**: it loses in all seven settings. With a stop of about 4 ATR the targets are too far away.
+- **Variant B looks better**: positive in six of seven settings, and better than the average rise of the coins in the
+  same time (+0.25 R). But it earns with LONG only, in a bull market. The 95% interval (by week) of the main setting
+  is −0.03 to +0.54 R, and without its five best trades +0.03 R is left. That is no proof.
+- B cannot be tested by the bot yet. Its exit replaces the take-profit steps, and that is a decision of the owner.
+
+## Round 3 — five published strategies (asked by the owner, 2026-12-22)
+
+### The strategies, fixed before any result
+Rules as published, LONG and SHORT mirrored, decided at the close and entered at the next open.
+
+| Id | Source and claim | Entry | Own exit | Neighbours |
+|---|---|---|---|---|
+| `turtle` | [altFINS](https://altfins.com/knowledge-base/which-trading-strategy-works-crypto-stocks-forex-backtest), profit factor 1.44 | Daily close above the 20-day high | Close below the 10-day low | 15/7, 30/15 days |
+| `ema` | altFINS, profit factor 1.77 | Daily EMA 12 crosses EMA 50 | Crosses back | 10/40, 15/60 |
+| `midline` | Zarattini, Pagani, Barbon, "Catching Crypto Trends" ([summary](https://www.cxoadvisory.com/technical-trading/crypto-asset-trend-following-strategies/)), Sharpe above 1.5 for 20 coins | Daily close above the highest close of 30 days | Close below the trailing middle of the 30-day range of closes | 20, 60 days |
+| `superflip` | [TradingView](https://www.tradingview.com/script/NgSIfKQx-Bitcoin-SuperFlip-Supertrend-EMA-Trend-Following-Strategy/), no figures | 1H Supertrend turns, on the right side of EMA 200. Its settings are not stated: the usual 10 / 3 is used | Supertrend turns back | factor 2, 4 |
+| `average` | [Studies](https://link.springer.com/article/10.1007/s10479-019-03357-1) of moving averages of 5 to 100 days, no profit factor | Daily close crosses the 20-day average | Crosses back | 10, 50 days |
+
+- The sources name no stop. The bot does not trade without one: 3 ATR(14) of the same candles, never widened.
+- **Variant A:** the bot's own targets and stop moves. **Variant B:** the published exit, plus that stop.
+- Costs, data and rules as in round 1, with "all 3 settings positive". Daily rules trade seldom: **fewer than 60 trades is
+  no conclusion**, whatever the figures say.
+
+Left out: the [3Commas RSI strategy](https://cn.tradingview.com/script/eZsaqsZY-BTC-RSI-Strategy-3Commas/), claimed
+profit factor 4.03. It buys five more times while the price falls, 1.8 times as much each time, without a stop. That is
+averaging down and martingale, which the rules of this project forbid. The oversold and pullback rules of altFINS
+lose money in their own test (0.98 and 0.86).
