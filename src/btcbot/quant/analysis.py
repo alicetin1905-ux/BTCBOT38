@@ -9,8 +9,7 @@ check ``analyse(bars.head(k)).as_of(T) == analyse(bars).as_of(T)``.
 
 from __future__ import annotations
 
-from bisect import bisect_right
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 
 from btcbot.config.models import QuantConfig
@@ -70,11 +69,12 @@ class Analysis:
 
     def index_at(self, t: datetime) -> int | None:
         """Last bar closed at or before ``t``."""
-        closes = [self.bars.close_time(i) for i in range(len(self.bars))]
-        k = bisect_right(closes, t)
+        k = self.bars.closed_by(t)
         return k - 1 if k else None
 
-    def as_of(self, t: datetime) -> Snapshot | None:
+    def as_of(self, t: datetime, *, levels: bool = True) -> Snapshot | None:
+        """``levels=False`` leaves out swings, events, zones and liquidity, which take nearly
+        all of the time: for a reader of indicators and trend only."""
         i = self.index_at(t)
         if i is None:
             return None
@@ -82,7 +82,8 @@ class Analysis:
         seg = b.segment_of(i)
         hi = float(self.structure.intraday_high[i])
         lo = float(self.structure.intraday_low[i])
-        return Snapshot(
+        st = self.structure
+        seen = Snapshot(
             symbol=b.symbol,
             timeframe=b.timeframe,
             as_of=t,
@@ -93,11 +94,18 @@ class Analysis:
             intraday_high=hi if finite(hi) else None,
             intraday_low=lo if finite(lo) else None,
             trend=self.structure.trend[i],
-            swings=tuple(
-                s.contract(b) for s in self.structure.swings if b.close_time(s.confirmed_index) <= t
-            ),
-            events=tuple(e2 for _, e in self.structure.events if (e2 := e.as_of(t)) is not None),
-            zones=tuple(z2 for z in self.structure.zones if (z2 := z.as_of(t)) is not None),
+            swings=(),
+            events=(),
+            zones=(),
+            liquidity=(),
+        )
+        if not levels:
+            return seen
+        return replace(
+            seen,
+            swings=tuple(s.contract(b) for s in st.swings if s.confirmed_index <= i),
+            events=tuple(e2 for _, e in st.events if (e2 := e.as_of(t)) is not None),
+            zones=tuple(z2 for z in st.zones if (z2 := z.as_of(t)) is not None),
             liquidity=tuple(lv2 for lv in self.smc.levels if (lv2 := lv.as_of(t)) is not None),
         )
 
