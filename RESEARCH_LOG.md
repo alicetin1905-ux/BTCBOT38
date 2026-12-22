@@ -396,3 +396,19 @@ Sample size passes. Backtest, walk-forward, costs, Monte Carlo and regimes **fai
 - A good result in the choosing period says little: the best looking idea became a loss.
 - 2020-2021 was a bull market with little data for most coins. More ideas on the same two years mostly find more luck.
 - The validation period has now been looked at by eight versions. Each further look makes a pass there less convincing.
+
+## Watching along on live prices (rules fixed before any result, 2026-12-22)
+The owner asked to follow `drift 1.0.0` and `chandelier 1.0.0` on prices that nobody has seen yet. Both stay **REJECTED**. Nothing is traded, also
+not on the paper account: the program writes down what each trade would have earned.
+
+1. A watch starts at the moment the program first runs with it. Only signals after that moment count; nothing is filled in from before.
+2. The rules are those of the complete validation: the same signals, costs, contract steps, limits, stop before target, and one separate account of
+   2,000 USDT per strategy. Different on purpose: all ten coins may trade, so results come sooner, and are also given per coin.
+3. A signal is stored once and never changed. Results are calculated from the stored signals and candles, so a missing candle or funding rate
+   that is found later can still change a result. Both are counted.
+4. Another version, setting, limit or coin list is another watch, that starts at zero. The old one is kept.
+5. **Under 100 closed trades there is no conclusion**, whatever the average is. At the pace of the studies (about 65 trades a year in three coins) that takes
+   months, also with ten coins.
+6. A watch can never approve a strategy. With 100 trades, a 95% interval by week above zero, and a positive average without the five best trades, it is a
+   reason to propose a new version, which then needs the complete validation. A clear loss is a reason to stop watching.
+7. Prices that were watched are no longer unseen. The final test period of a later version of these two strategies may not count them as such.
