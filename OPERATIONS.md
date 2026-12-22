@@ -254,29 +254,27 @@ Without it there is no committee and no trade; everything else works.
 - The limits per five hours and per week are shared with your own use of Claude.
 - Use it only for yourself and never share the login or a token made with `claude setup-token`.
 
-**First live check** (one meeting on a stored real situation; nothing is billed). On a Mac, in
-Terminal, with git installed:
+**Check with the real model.** On a Mac, in Terminal, with the bot installed in `~/BTCBOT38`.
+Close Terminal and open it again after installing Claude Code.
 ```bash
-curl -LsSf https://astral.sh/uv/install.sh | sh     # only if uv is not installed
-curl -fsSL https://claude.ai/install.sh | bash      # only if Claude Code is not installed
-# Close Terminal and open it again after installing.
-
-claude update
-claude auth login                                   # choose the account with the subscription
-
-git clone -b claude/gifted-keller-4e9xfx https://github.com/alicetin1905-ux/BTCBOT38.git
-cd BTCBOT38
-uv sync
-mkdir -p data
-
-uv run python -m btcbot.committee --db data/btcbot.sqlite check     # must say "ready": true
-uv run python -m btcbot.committee --db data/btcbot.sqlite decide --research \
-  --file tests/fixtures/committee/ethusdt_2026-12-21T0000Z.json > data/live-check.json
-uv run python -m btcbot.committee --db data/btcbot.sqlite verify
+curl -fsSL https://claude.ai/install.sh | bash
+claude auth login
 ```
-The meeting shows nothing while it runs and stops by itself after five minutes at most. The
-result in `data/live-check.json` does not contain the login.
-Look at `usage` (`status`, `problems`, tokens) and `subscription_used`.
+Choose the account with the subscription. Then:
+```bash
+cd ~/BTCBOT38
+uv run python -m btcbot.committee --db data/real-model.sqlite check
+uv run python -m tests.real_model --db data/real-model.sqlite > data/real-model.json
+```
+`check` must say `"ready": true`. The second command holds all four rounds of a meeting on a stored
+real situation, also after a veto, and one supervisor review of an invented trade. It takes a few
+minutes and ends with `PASSED` or `NOT PASSED`. Nothing can lead to a trade, and the running bot is
+not touched: this is a separate database. The result does not contain the login. The same situation
+can be asked again after `min_minutes_between_decisions`, or with a new `--db` file.
+
+One normal meeting: `decide --research --file tests/fixtures/committee/ethusdt_2026-12-21T0000Z.json`.
+It ends after the first round when an agent uses its veto. Look at `usage` (`status`, `problems`,
+tokens) and `subscription_used`.
 
 **With an API key instead** (`provider = "anthropic"`, billed per use): create a key in the Claude
 Console and set `BTCBOT_ANTHROPIC_API_KEY` in the environment of the process, for example with
@@ -325,7 +323,8 @@ changes them.
   database file; the old one stays as it was.
 - After a crash or restart nothing has to be done: the engine continues from the database.
 - "the account was changed by another process": two programs use the same account. Stop one of them.
-- "every trade refused: the contract specifications are unknown" is expected until D-029 is solved.
+- "every trade refused: the contract specifications are unknown" means that Bybit's REST service did not
+  answer yet: run `python -m btcbot.data --db data/btcbot.sqlite discover`.
 
 ## Backtest CLI (Phase 10)
 `python -m btcbot.backtest --db PATH [--jobs 3] <command>`. Prints JSON; progress goes to the error output.

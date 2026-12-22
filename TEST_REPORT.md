@@ -1,5 +1,25 @@
 # TEST REPORT
 
+## After 0.13.0 — the owner's computer (macOS) — 2026-12-22
+
+| Check | Result |
+|---|---|
+| `pytest` on Python 3.13 and 3.12 | 1803 passed on 3.13 (13 new since 0.13.0); 3.12: see the pull request |
+| REST, WebSocket and archive (`probe`) | all three answer |
+| History over REST | ten coins, six timeframes, 300,890 candles. 19 days of BTC equal to the public archive: every price and volume |
+| Specifications | 842 contracts stored, after the fix |
+| Restart | 10 missing bars filled within 15 seconds, after the fix; every blocking check OK two minutes after the start |
+| First meeting with Claude Haiku 5.5, stored situation of 2026-12-21 | 5 questions, 5 usable answers at the first attempt, 85,361 input and 12,942 output tokens, about 18 seconds. 28 of 29 citations passed the evidence check. Result: veto on event risk, NO TRADE |
+
+Found there and fixed, each with a test that fails without the fix:
+- One contract with a one-character name ("4USDT") hid the specifications of all contracts.
+- The first repair of candles ran before it was known whether REST works.
+- **A market scan could disappear without a message.** The scan of 16:00 was missing. The inputs were computed a moment
+  after the time they were asked for; a message in between made the engine refuse. Found by reading the dashboard. That
+  this happened at 16:00 is inferred from the code and the stored data; the error text itself was not seen.
+
+Not verified: rounds two to four and the supervisor with the real model (D-136), a run of days or weeks.
+
 ## Phase 13 — Integration and certification (0.13.0) — 2026-12-22
 
 | Check | Result |

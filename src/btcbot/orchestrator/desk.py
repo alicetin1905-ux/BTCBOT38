@@ -192,27 +192,30 @@ class MarketDesk:
         have = all(x is not None and x >= close - M5.duration for x in newest)
         if not have and now - close < timedelta(seconds=self.cfg.desk.bar_wait_seconds):
             return
-        self._scanned = close
         if self._scanning is not None and not self._scanning.done():
+            self._scanned = close
             self.skipped += 1
             log.warning("scan skipped: the previous one still runs", extra={"close": close})
             return
-        self._scanning = asyncio.create_task(self._scan_all(now))
+        # Every coin is judged at this moment. Not in the task: a message that arrives before
+        # it starts is newer than ``now``, and the engine refuses to look back.
+        micro, stress = self._assess(now), self._engine.stress(BTC, now)
+        self._scanned = close  # after an error above, the next tick tries again
+        self._scanning = asyncio.create_task(self._scan_all(now, micro, stress))
 
-    async def _scan_all(self, t: datetime) -> None:
-        """All inputs are taken now, so every coin is judged at the same moment."""
-        micro, stress = self._assess(t), self._engine.stress(BTC, t)
-
+    async def _scan_all(
+        self, t: datetime, micro: Mapping[str, MicrostructureAssessment], stress: LiveStress
+    ) -> None:
         async def one(symbol: str) -> None:
             try:
                 scan, view, snapshot = await self._scan(symbol, t, micro[symbol], stress)
-            except Exception:  # the pool itself broke; the coin itself never raises
+                with self._views.together():
+                    self._views.add_scan(scan)
+                    if view is not None:
+                        self._views.put(VIEW, symbol, t, json.dumps(view))
+            except Exception:  # the pool or the database; the coin itself never raises
                 log.exception("scan failed", extra={"symbol": symbol})
                 return
-            with self._views.together():
-                self._views.add_scan(scan)
-                if view is not None:
-                    self._views.put(VIEW, symbol, t, json.dumps(view))
             if scan.error:
                 log.error("scan failed", extra={"symbol": symbol, "error": scan.error})
             if snapshot is not None and self._offer is not None:

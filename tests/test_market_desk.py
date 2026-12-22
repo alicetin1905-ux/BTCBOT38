@@ -46,7 +46,7 @@ class Rig:
         self.conn = connect(":memory:")
         self.market, self.views = MarketRepository(self.conn), LiveRepository(self.conn)
         topics = build_topics(COINS, [M5], 50)
-        engine = MicrostructureEngine(CFG.microstructure, CFG.data, COINS)
+        engine = self.engine = MicrostructureEngine(CFG.microstructure, CFG.data, COINS)
         self.live = LiveMarketData(
             CFG.data, self.market, topics, clock=lambda: self.now, observer=engine
         )
@@ -221,6 +221,64 @@ def test_a_slow_scan_is_not_started_twice(caplog: pytest.LogCaptureFixture) -> N
 
     asyncio.run(go())
     assert "scan skipped: the previous one still runs" in caplog.text
+
+
+def test_a_message_right_after_the_close_does_not_cost_the_scan() -> None:
+    """The inputs belong to the moment of the scan, whatever arrives before it starts."""
+
+    async def go() -> None:
+        r = Rig()
+        r.close_bars(CLOSE)
+        r.now = CLOSE + SEC
+        r.desk.tick()
+        for s in COINS:  # received before the task gets its turn
+            r.engine.on_lost("orderbook", s, r.now + timedelta(milliseconds=3))
+        await asyncio.sleep(0)
+        await r.desk.finish()
+        assert r.asked == [(s, CLOSE + SEC) for s in COINS]
+        assert r.desk.scans == 1
+
+    asyncio.run(go())
+
+
+def test_a_scan_without_inputs_is_tried_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def go() -> None:
+        r = Rig()
+        r.close_bars(CLOSE)
+        stress = r.engine.stress
+        monkeypatch.setattr(r.engine, "stress", lambda *_: 1 / 0)
+        with pytest.raises(ZeroDivisionError):  # logged by ``every``
+            await r.tick(CLOSE + SEC)
+        assert r.asked == []
+        monkeypatch.setattr(r.engine, "stress", stress)
+        await r.tick(CLOSE + 2 * SEC)
+        await r.desk.finish()
+        assert r.asked == [(s, CLOSE + 2 * SEC) for s in COINS]
+
+    asyncio.run(go())
+
+
+def test_a_judgement_that_cannot_be_stored_is_reported(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def go() -> None:
+        r = Rig()
+        add = LiveRepository.add_scan
+
+        def full(self: LiveRepository, found: CoinScan) -> None:
+            if found.symbol == BTC:
+                raise sqlite3.OperationalError("database is locked")
+            add(self, found)
+
+        monkeypatch.setattr(LiveRepository, "add_scan", full)
+        r.close_bars(CLOSE)
+        await r.tick(CLOSE + SEC)
+        await r.desk.finish()
+        assert set(r.views.newest_scans()) == {ETH, SOL}
+        assert r.desk.scans == 1
+
+    asyncio.run(go())
+    assert "database is locked" in caplog.text
 
 
 def test_one_coin_that_breaks_does_not_stop_the_others() -> None:

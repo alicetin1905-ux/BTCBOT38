@@ -6,6 +6,12 @@
   by `discover`, and never traded. A coin name of one character ("4USDT") can be read now.
 - The first repair of missing candles waits until it is known whether REST works. It started too early, so the bars
   just before a start were missing for an hour, and new positions were blocked.
+- A message that arrived just before a market scan started could cost the whole scan, without a word in the log.
+  The inputs are now taken at the moment of the scan itself. A scan that fails is logged, and tried again if its
+  inputs failed.
+### Added
+- `python -m tests.real_model`: asks the real model every kind of question once, committee and supervisor. It can
+  never lead to a trade. The committee has a rehearsal mode for it (`decide(rehearse=True)`).
 ### Documentation
 - Loading the first 65 days over REST, where Bybit's REST service answers: minutes instead of many gigabytes.
 

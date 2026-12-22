@@ -122,9 +122,10 @@ Current as of Phase 13 (2026-12-22). Only implemented behaviour is described as 
 - All `[events]` values except the 30 / 15-minute windows are unvalidated (D-033).
 
 ## AI committee (Phase 7)
-- **No real model has answered yet.** Everything was tested with scripted answers. Unknown until
-  the live check: how often Claude Haiku 5.5 gives usable answers, whether it accepts the answer
-  formats, real token use, duration, and what part of a Pro limit one meeting takes.
+- **The real model has answered only the first of four rounds** (2026-12-22, owner's computer, one
+  meeting): five of five answers usable, then a veto ended the meeting. Debate, revision, final
+  answer and supervisor were tried with scripted answers only, until `python -m tests.real_model`
+  has run there. One meeting does not show how often answers are usable.
 - **Use of the subscription is a grey area** (D-070). The consumer terms restrict automated use and
   reliance on advice about derivatives. Anthropic can limit or stop it. The bot then has no
   committee, and so no trades.
@@ -177,8 +178,8 @@ Current as of Phase 13 (2026-12-22). Only implemented behaviour is described as 
 - Nothing evaluates the strategies on a schedule yet (orchestrator).
 
 ## Risk and paper execution (Phase 9)
-- **No paper trade can happen yet.** No strategy is approved, contract specifications are unknown
-  (D-029), and nothing connects live data to the engine (orchestrator).
+- **No paper trade can happen yet.** No strategy is approved. Where Bybit's REST service does not answer,
+  contract specifications are unknown too (D-029).
 - All tests and the check on real candles use **made-up contract specifications**. Real quantity steps
   and minimum sizes can make a trade smaller, or impossible to close in three parts.
 - Fills are a simulation. Queue position, order book depth, delay and Bybit's own order rules are not
@@ -210,7 +211,7 @@ Current as of Phase 13 (2026-12-22). Only implemented behaviour is described as 
 - A full study takes about an hour on four cores, most of it for the 42 neighbouring settings.
 
 ## Memory, supervisor and challenger (Phase 11)
-- **No real model has reviewed a trade yet**, and nothing calls the supervisor on a schedule (orchestrator).
+- **No real model has reviewed a trade yet**.
 - **The memory holds only simulated history so far**: no committee, events, order book or spread. Such records
   are marked as incomplete decisions. Whether the supervisor or the similar setups improve results is unknown.
 - There is no committee score with a result yet, so nothing is calibrated. Confidence stays an opinion.
@@ -237,8 +238,8 @@ Current as of Phase 13 (2026-12-22). Only implemented behaviour is described as 
 - Committee scores and confidence are **not probabilities** until calibrated. The calculation exists since Phase 11; the data does not.
 
 - Instrument specifications (tick size, qty step, min/max qty, max leverage) are REST-only
-  and therefore unavailable. The Risk Engine refuses every trade without them; how to source them is
-  an open decision (D-029). They will never be guessed.
+  and unavailable where REST does not answer. The Risk Engine refuses every trade without them. They
+  will never be guessed (D-029).
 
 ## Risk configuration interaction
 - With 20% max margin and 5x max leverage, position size is capped at 100% of equity.

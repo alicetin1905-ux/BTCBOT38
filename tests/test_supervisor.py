@@ -8,6 +8,7 @@ import json
 from datetime import timedelta
 from decimal import Decimal
 from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -39,7 +40,7 @@ from btcbot.storage.memory_repo import MemoryRepository
 from btcbot.supervisor import prompts
 from btcbot.supervisor.engine import Supervisor
 from btcbot.supervisor.rules import RULES, Case, cost_r, examine
-from tests.committee_helpers import EVIDENCE, NOW, Room, Scripted, make_snapshot
+from tests.committee_helpers import EVIDENCE, NOW, Room, Scripted, answer, make_snapshot
 from tests.memory_helpers import V, review_of
 from tests.paper_helpers import proposal
 from tests.strategy_helpers import cfg
@@ -457,3 +458,38 @@ def test_the_review_must_fit_in_the_life_of_a_proposal() -> None:
 
 def test_the_supervisor_is_not_a_member_of_the_committee() -> None:
     assert "TRADE_SUPERVISOR" not in {r.value for r in AgentRole}
+
+
+# ------------------------------------------------ the check with the real model
+@pytest.mark.parametrize("fails", [None, CallStage.FINAL, CallStage.REVIEW])
+def test_the_check_with_the_real_model_asks_every_kind_of_question(
+    tmp_path: Path, fails: CallStage | None
+) -> None:
+    from tests.real_model import SITUATION, check
+
+    payload = json.loads(MarketSnapshot.model_validate_json(SITUATION.read_text()).payload)
+    trends = {
+        f"timeframes.{t}.trend": payload["timeframes"][t]["trend"] for t in ("15", "30", "240")
+    }
+    facts = [{"ref": k, "value": v, "claim": "the trend"} for k, v in trends.items()]
+
+    def script(q: AiRequest) -> Any:
+        if q.stage is fails:
+            return "no JSON"
+        if q.stage is CallStage.REVIEW:
+            return YES
+        if q.stage is CallStage.CHALLENGE:
+            return answer(q)
+        no: dict[str, Any] = {"direction": "NO_TRADE", "invalidation": None, "evidence": facts}
+        if q.stage is CallStage.FINAL:
+            no["strategy_id"] = None
+        if q.stage is CallStage.INITIAL and q.role is AgentRole.RISK_CONTRARIAN:
+            no |= {"veto": True, "veto_reason": "the calendar is unknown"}
+        return answer(q, **no)
+
+    ai = Scripted(script)
+    out = asyncio.run(check(cfg(), ai, str(tmp_path / "check.sqlite"), case()))
+    assert {q.stage for q in ai.requests} == set(CallStage)
+    assert out["passed"] is (fails is None)
+    assert out["committee"]["decision"]["final_action"] == "NO_TRADE"
+    json.dumps(out, default=str)

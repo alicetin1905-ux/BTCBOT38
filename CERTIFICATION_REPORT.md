@@ -164,6 +164,8 @@ and far fewer in practice, 100 trades can take much longer.
 ## 10. Next steps
 1. On the owner's computer: the check with the real model and the check whether Bybit's REST service answers there
    (OPERATIONS.md). This finishes Phase 7 and decides D-029.
+   *Added later that day: REST answers there and D-029 is closed. The model answered the first of four rounds, all five
+   answers usable; the rest follows with `python -m tests.real_model` (D-136).*
 2. Let the market process run there for a few weeks. It costs nothing, tests stability, and keeps news and
    one order-book measurement a minute, which no archive offers.
 3. Look for a better strategy with the challenger: one idea at a time, as a new version, through every stage. Every

@@ -23,15 +23,15 @@ replay. **Phase 6 of 13 (news and events) is complete**: four official calendars
 official press feeds, deduplication, verification, a risk score and block windows around major
 releases. By choice there is no crypto news and no exchange announcement feed.
 **Phase 7 of 13 (AI committee) is built and
-tested with scripted answers**, but no real AI model has answered yet. It uses the Claude
+tested with scripted answers**, and a real AI model has answered the first of four rounds. It uses the Claude
 subscription of the user through Claude Code.
 **Phase 8 of 13 (strategies and tournament) is complete**: four strategies with one interface,
 compared on the same data with separate journals. **No strategy is validated or approved, so the
 system answers NO TRADE.**
 **Phase 9 of 13 (risk, portfolio and paper execution) is complete**: a Risk Engine that decides every
 size, a simulated account with a daily loss lock, simulated orders, and recovery after a restart.
-**No paper trade is possible yet**: no strategy is approved, and Bybit's contract specifications are
-unknown because its REST service is blocked here (D-029). Nothing can place a real order.
+**No paper trade is possible yet**: no strategy is approved. Bybit's contract specifications are loaded
+where its REST service answers (D-029). Nothing can place a real order.
 **Phase 10 of 13 (backtesting and validation) is complete**: a simulation over four years with the same Risk
 Engine and paper engine. **The result is negative: no strategy shows an advantage after costs.** Two are
 rejected, two have too few trades. Figures: [TEST_REPORT.md](TEST_REPORT.md).

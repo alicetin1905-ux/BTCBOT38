@@ -386,6 +386,22 @@ def test_veto_is_final(stage: Any, requests: int) -> None:
     assert len(room.provider.requests) == requests  # nobody is asked to overrule it
 
 
+@pytest.mark.parametrize("why", ["veto", "unanimous"])
+def test_a_rehearsal_holds_every_round_and_never_trades(why: str) -> None:
+    veto = {(S.INITIAL, R.RISK_CONTRARIAN): {"veto": True, "veto_reason": "CPI in 5 min"}}
+    script = by(veto if why == "veto" else {(S.INITIAL, r): NO for r in R})
+    short, room = Room(script), Room(script)
+    short.decide(research=True)
+    assert {q.stage for q in short.provider.requests} == {S.INITIAL}
+    d = room.decide(rehearse=True)
+    assert [len(room.provider.of(s)) for s in (S.INITIAL, S.CHALLENGE, S.REVISED, S.FINAL)] == [
+        5, 5, 4, 1,
+    ]  # fmt: skip
+    assert (d.research, d.final_action) == (True, SignalAction.NO_TRADE)
+    assert d.outcome is (O.VETOED if why == "veto" else O.BLOCKED)
+    assert asyncio.run(verify(room.repo, d.decision_id)).reproduced is True
+
+
 def test_a_veto_needs_a_reason() -> None:
     d = Room(by({(S.INITIAL, R.RISK_CONTRARIAN): {"veto": True}})).decide()
     assert d.outcome is O.INCOMPLETE
