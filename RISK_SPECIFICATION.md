@@ -109,11 +109,11 @@ The causes and the 33% and 66% are unvalidated starting values (D-086).
 for exactly this coin view, strategy and direction, with a score of at least 75), `supervisor`, `events_allow`,
 `btc_allows`, `regime_known`, `day_open`, `daily_trades`, `positions`, `symbol_free`, `new_setup`,
 `values_current`, `correlation`, `tier`, `instrument`, `instrument_current` (at most 7 days old),
-`price_steps`, `stop_before_liquidation`, `size`, `system_healthy`.
+`price_steps`, `stop_before_liquidation`, `size`, `system_healthy`, `exit_supported`.
 
 All of them run every time. Missing information is a failure. A study account (simulated history) may
 waive `complete_strategy`, `strategy_approved`, `committee`, `supervisor`, `events_allow`,
-`btc_allows`, `regime_known` and `instrument_current`; the approval then names what was waived (D-087).
+`btc_allows`, `regime_known`, `instrument_current` and `exit_supported`; the approval then names what was waived (D-087).
 
 `supervisor` needs a review of exactly this proposal, made after it and before now, that allows the trade.
 With CONDITIONAL_APPROVAL the measured slippage may not be above the limit in the review. The supervisor can
@@ -122,6 +122,9 @@ refuse or lower the risk; it cannot raise a tier, a size or a limit, and an appr
 
 `system_healthy` needs the watchdog's answer of this moment, without a failed or unknown required check. A study
 account may waive it, because history has no running system; the paper account never.
+
+`exit_supported` refuses a trade without targets. Such a trade ends only at a stop that the strategy moves, and the
+live process cannot move it yet. Only a study account may waive this (D-141).
 
 **Audit.** `python -m btcbot.reporting audit` recalculates the rules of this document from the stored orders, fills
 and ledger, without any code of the Risk Engine or the paper engine (D-132).
@@ -137,6 +140,9 @@ quantity > 0, margin = notional / leverage, tier ≠ CRITICAL.
 | TP1 at 1.5R | close 40%; stop → breakeven (+ estimated round-trip fees where feasible) |
 | TP2 at 2.5R | close 30%; stop → TP1 price |
 | TP3 at 3.5R | close remaining 30% |
+
+Exception, in studies only and by decision of the owner: `chandelier` has no targets. Its stop follows the Chandelier
+line at each 4H close, only towards the price.
 
 Stops only ever move in the trade's favour. `PaperPosition` rejects any stop worse than
 the initial stop (implemented). The position can never grow after entry: open quantity

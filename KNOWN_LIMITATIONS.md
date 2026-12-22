@@ -4,7 +4,7 @@ Current as of Phase 13 (2026-12-22). Only implemented behaviour is described as 
 
 ## Scope
 - Implemented: market data, analysis, regime, BTC influence, microstructure, events, the AI
-  committee (tried with the real model on one situation), four strategies and their tournament, Risk Engine,
+  committee (tried with the real model on one situation), seven strategies and their tournament, Risk Engine,
   simulated account, paper execution, backtester, memory, supervisor, challenger, dashboard, reports,
   health checks, and the trading loop that takes a candidate to a paper trade.
 - No strategy is approved, so the system answers NO TRADE. No profitability is claimed or implied.
@@ -207,8 +207,12 @@ Current as of Phase 13 (2026-12-22). Only implemented behaviour is described as 
 - The last 60 days of the final test period were seen in Phase 8 and 9 for three coins, without changing anything.
 - Walk-forward windows overlap in training. Trades on several coins at once are treated as one week, not as
   independent, but dependence between weeks is not modelled.
-- Four strategies were tried. A new idea tested on the same history needs a higher bar each time; the number of
-  attempts is counted since Phase 11.
+- Four strategies were tried in Phase 10, and more ideas after Phase 13 (RESEARCH_LOG.md). A new idea tested on the
+  same history needs a higher bar each time. The research chooses on 2020-2021 and looks at 2022-2026 once per idea.
+- Published strategies were rebuilt from their descriptions. Where a page does not give every setting, the usual
+  value is used and named; the result may differ from the author's own script.
+- **A stop that a strategy moves exists in the backtest only.** Before such a strategy could trade on paper, the live
+  process has to learn it. Until then the Risk Engine refuses its trades. The signal replay skips it.
 - A full study takes about an hour on four cores, most of it for the 42 neighbouring settings.
 
 ## Memory, supervisor and challenger (Phase 11)

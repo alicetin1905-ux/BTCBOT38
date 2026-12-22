@@ -294,7 +294,7 @@ changes them.
 
 | Command | What it does |
 |---|---|
-| `strategies` | The four strategies, where they may operate, their status and passed stages |
+| `strategies` | The strategies, where they may operate, their status and passed stages |
 | `signals [--symbol S] [--at T]` | What each strategy says about one moment, with the reasons, and which signals may go to the committee |
 | `replay [--symbols …] [--start T] [--end T] [--jobs N]` | All strategies on stored candles, with journals and ablation. Stores the run |
 | `leaderboard [--run ID]` | A stored result (default: the newest) |

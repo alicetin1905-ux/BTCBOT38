@@ -42,7 +42,8 @@ every coin after each 5 minutes, a dashboard with live updates, 18 health checks
 something is wrong, daily, weekly and monthly reports in Brussels time, and Docker.
 **Phase 13 of 13 (integration and certification) is complete**: one loop from the market to a paper trade and its
 record, tested with every fault of the specification, and a risk audit. **It can trade on paper, and it does not,
-because no strategy is approved.** What is built, tested, proven and not proven:
+because no strategy is approved.** The search for a better strategy: [RESEARCH_LOG.md](RESEARCH_LOG.md).
+What is built, tested, proven and not proven:
 [CERTIFICATION_REPORT.md](CERTIFICATION_REPORT.md).
 See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for authoritative progress.
 

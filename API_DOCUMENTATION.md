@@ -34,7 +34,7 @@ strings so they round-trip exactly.
 ```
 
 ### `GET /api/v1/tournament`
-The four strategies with version, permitted regimes, status, passed stages and whether they may
+The strategies with version, permitted regimes, status, passed stages and whether they may
 give candidates, plus the newest stored replay (`TournamentRun`, see DATA_DICTIONARY.md). The
 database is opened read-only. Without a database or a run: `status` and `latest_run` are `null`.
 ```json

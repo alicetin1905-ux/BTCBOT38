@@ -304,7 +304,7 @@ source adapter ─▶ service (hosts, limits, back-off) ─▶ normalise ─▶ 
 closed bars, BTC influence, events, order book
         │  History.at(t): cut at the last closed bar, read-only, one snapshot id
         ▼
-  StrategyContext ──► breakout · trend · sweep · momentum   (cannot see each other)
+  StrategyContext ──► the seven strategies   (cannot see each other)
         │                     each: LONG, SHORT or NO TRADE, with reasons
         ├─ live ───► desk: approved versions only ──► committee snapshot
         └─ history ► replay: fills with one cost model ──► one ledger per strategy
@@ -316,6 +316,7 @@ closed bars, BTC influence, events, order book
 | `strategies/context` | What is known at one moment, the same for all strategies |
 | `strategies/base` | The interface and all shared checks (D-075) |
 | `strategies/breakout`, `trend`, `sweep`, `momentum` | Only the setup of each strategy |
+| `strategies/drift`, `superflip`, `chandelier` | Slower ideas of the research after Phase 13, on 4H and 1H candles (RESEARCH_LOG.md) |
 | `tournament/fills` | What a signal would have become on the following 5M bars (D-078) |
 | `tournament/replay` | Every strategy, and every variant without one module, on the same moments |
 | `tournament/performance` | Figures in R, confidence interval, ranking (D-079) |
@@ -326,6 +327,8 @@ closed bars, BTC influence, events, order book
 - A run has an id made from code version, settings, data, period and strategies. Running it again
   with another result is refused as not reproducible.
 - `strategies` and `tournament` cannot import account, risk, execution or state.
+- A strategy with `trails` has no targets. Its own line (`exit_line`) moves the stop at each close, only towards the
+  price. This exists in the backtest only; the Risk Engine refuses such a trade everywhere else (D-141).
 
 ## 9f. Risk, account, state and paper execution (implemented in Phase 9)
 

@@ -12,6 +12,14 @@
 ### Added
 - `python -m tests.real_model`: asks the real model every kind of question once, committee and supervisor. It can
   never lead to a trade. The committee has a rehearsal mode for it (`decide(rehearse=True)`).
+- Three strategies from the research, none approved: `drift`, `superflip` and `chandelier`.
+- A strategy can have its own exit instead of three targets: a stop that follows its line, only towards the price. In
+  studies only; the Risk Engine has a 23rd check, `exit_supported`, that refuses it elsewhere.
+- RESEARCH_LOG.md: every idea with its rules, written before the result, also the ones that failed.
+### Changed
+- The room to the next zone is not required for strategies that decide on 4H or 1H candles; it is still reported.
+- BTC influence is calculated about four times faster, with the same results.
+- Neighbours that change nothing for a strategy no longer count as proof of stability.
 ### Documentation
 - Loading the first 65 days over REST, where Bybit's REST service answers: minutes instead of many gigabytes.
 
