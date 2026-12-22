@@ -425,21 +425,36 @@ class DiscoveryReport:
     trading: list[str]
     new_symbols: list[str]
     changed: list[DataQualityEvent]
+    unreadable: list[str] = field(default_factory=list)  # contracts without a specification
 
 
 async def discover_instruments(
     rest: BybitRestClient, repo: MarketRepository, clock: Callable[[], datetime] = utc_now
 ) -> DiscoveryReport:
-    fresh = await rest.instruments()
+    unreadable: list[str] = []
+    fresh = await rest.instruments(unreadable)
     previous = repo.latest_instruments()
     events = detect_metadata_changes(previous, fresh, clock())
     repo.save_instruments(fresh)
     repo.record_quality_events(events)
+    if unreadable:
+        repo.record_quality_events(
+            [
+                DataQualityEvent(
+                    kind=QualityIssueKind.INVALID_RECORD,
+                    severity=QualitySeverity.INFO,  # such a contract is simply never traded
+                    detected_at=clock(),
+                    stream="bybit.rest",
+                    details=f"{len(unreadable)} contracts left out: {'; '.join(unreadable)}"[:500],
+                )
+            ]
+        )
     return DiscoveryReport(
         total=len(fresh),
         trading=sorted(i.symbol for i in fresh if i.is_trading),
         new_symbols=sorted({i.symbol for i in fresh} - set(previous)),
         changed=events,
+        unreadable=unreadable,
     )
 
 

@@ -27,6 +27,15 @@ for s in BTCUSDT ETHUSDT SOLUSDT; do    # every coin of [universe] in config/def
   uv run python -m btcbot.data backfill-archive --symbol $s --days 65 --jobs 3
 done
 ```
+Where `probe` says that REST is `ok`, this is much faster and gives the same candles (compared for 19 days of BTC on
+2026-12-22: every price and volume equal):
+```bash
+for s in BTCUSDT ETHUSDT SOLUSDT; do    # every coin of [universe]
+  for t in 5 15 30 60 240 D; do
+    uv run python -m btcbot.data backfill-rest --symbol $s --timeframe $t --days 65
+  done
+done
+```
 Then two programs, each in its own terminal:
 ```bash
 uv run python -m btcbot.orchestrator            # follows the market and trades on paper; Ctrl-C to stop

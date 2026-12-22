@@ -1,5 +1,14 @@
 # CHANGELOG
 
+## [Unreleased]
+### Fixed
+- One contract that cannot be read no longer hides the specifications of all other contracts. It is left out, listed
+  by `discover`, and never traded. A coin name of one character ("4USDT") can be read now.
+- The first repair of missing candles waits until it is known whether REST works. It started too early, so the bars
+  just before a start were missing for an hour, and new positions were blocked.
+### Documentation
+- Loading the first 65 days over REST, where Bybit's REST service answers: minutes instead of many gigabytes.
+
 ## [0.13.0] — 2026-12-22 — Phase 13: integration and certification
 ### Added
 - Trading loop: a candidate goes through committee, second look, supervisor, Risk Engine and paper engine to the

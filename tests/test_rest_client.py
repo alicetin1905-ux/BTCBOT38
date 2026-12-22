@@ -18,6 +18,7 @@ from btcbot.data.rest_client import (
     RateLimiter,
     RestAccessBlockedError,
     RestApiError,
+    RestError,
     RestUnavailableError,
 )
 
@@ -169,6 +170,23 @@ def test_instruments_cursor_pagination(rest_docs: dict[str, Any]) -> None:
     insts = run(client(rec).instruments())
     assert [i.symbol for i in insts] == ["BTCUSDT", "ETHUSDT"]
     assert dict(rec.requests[1].url.params)["cursor"] == "abc"
+
+
+def test_one_unreadable_contract_does_not_hide_the_others(rest_docs: dict[str, Any]) -> None:
+    item = rest_docs["instruments_linear"]["result"]["list"][0]
+    foreign = {**copy.deepcopy(item), "symbol": "\u5e01USDT", "baseCoin": "\u5e01"}
+    broken = {k: v for k, v in item.items() if k != "lotSizeFilter"} | {"symbol": "ETHUSDT"}
+    empty = {**copy.deepcopy(item), "symbol": "SOLUSDT", "fundingInterval": ""}
+    short = {**copy.deepcopy(item), "symbol": "4USDT", "baseCoin": "4"}  # a real one
+    listed = [foreign, broken, item, empty, short]
+    rec = Recorder(lambda r: ok({"list": listed, "nextPageCursor": ""}))
+    bad: list[str] = []
+    assert [i.symbol for i in run(client(rec).instruments(bad))] == ["BTCUSDT", "4USDT"]
+    assert [b.split(":")[0] for b in bad] == ["\u5e01USDT", "ETHUSDT", "SOLUSDT"]
+    assert all("\n" not in b and len(b) <= 200 for b in bad)
+    nothing = Recorder(lambda r: ok({"list": [foreign], "nextPageCursor": ""}))
+    with pytest.raises(RestError, match="no contract could be read"):
+        run(client(nothing).instruments())
 
 
 def test_funding_history_pages_backwards(rest_docs: dict[str, Any]) -> None:

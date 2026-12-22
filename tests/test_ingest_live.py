@@ -18,6 +18,7 @@ from btcbot.data.ingest import (
     CandleIngestor,
     backfill_archive,
     detect_metadata_changes,
+    discover_instruments,
     missing_ranges,
     recover_gaps_rest,
     rest_failure_event,
@@ -235,6 +236,29 @@ def test_metadata_change_detection(rest_docs: dict[str, Any]) -> None:
     assert event.severity is QualitySeverity.CRITICAL
     assert "tick_size" in event.details and "status" in event.details
     assert detect_metadata_changes({"BTCUSDT": old}, [old], T) == []
+
+
+def test_discovery_stores_what_it_can_read_and_says_what_not(
+    repo: MarketRepository, rest_docs: dict[str, Any]
+) -> None:
+    from btcbot.data.bybit_parse import parse_instrument
+
+    good = parse_instrument(rest_docs["instruments_linear"]["result"]["list"][0], T)
+
+    class Rest:
+        async def instruments(self, unreadable: list[str]) -> list[Any]:
+            unreadable.append("\u5e01USDT: ParseError: the name")
+            return [good]
+
+    rep = asyncio.run(discover_instruments(Rest(), repo, lambda: T))  # type: ignore[arg-type]
+    assert (rep.total, len(rep.unreadable)) == (1, 1)
+    assert list(repo.latest_instruments()) == ["BTCUSDT"]
+    (event,) = repo.quality_events()
+    assert (event.kind, event.severity) == (
+        QualityIssueKind.INVALID_RECORD,
+        QualitySeverity.INFO,  # no warning on the dashboard: such a contract is never traded
+    )
+    assert "\u5e01USDT" in event.details
 
 
 # ---------------------------------------------------------------- live service

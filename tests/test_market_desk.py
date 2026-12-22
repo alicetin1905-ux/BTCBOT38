@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import sqlite3
@@ -298,6 +299,36 @@ def test_repair_asks_only_for_days_with_a_hole(
     assert asked == [(ETH, [date(2026, 12, 21)])]  # SOL has no history: loaded by hand
     beat = LiveRepository(conn).beats()["repair"]
     assert beat.details == {"bars_added": 0, "holes_left": 1}
+
+
+@pytest.mark.parametrize("answer", [True, False, None])
+def test_the_first_repair_waits_until_rest_was_tried(
+    conn: sqlite3.Connection, monkeypatch: pytest.MonkeyPatch, answer: bool | None
+) -> None:
+    async def go() -> None:
+        u = Upkeep(CFG, conn, (ETH,))
+        asked: list[bool] = []
+
+        async def instruments() -> bool:
+            assert asked == []
+            if answer is None:
+                raise RuntimeError("planted")
+            return answer
+
+        async def repair(rest_works: bool) -> None:
+            asked.append(rest_works)
+
+        monkeypatch.setattr(u, "instruments", instruments)
+        monkeypatch.setattr(u, "repair", repair)
+        first = asyncio.create_task(u.fill_holes())
+        await asyncio.sleep(0)
+        assert asked == []
+        with contextlib.suppress(RuntimeError):
+            await u.specifications()
+        await asyncio.wait_for(first, 1)
+        assert asked == [bool(answer)]  # an error says nothing about REST: no guess
+
+    asyncio.run(go())
 
 
 def test_a_day_that_is_not_over_is_not_in_the_archive(conn: sqlite3.Connection) -> None:

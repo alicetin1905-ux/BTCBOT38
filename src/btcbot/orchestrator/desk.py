@@ -242,6 +242,7 @@ class Upkeep:
         self._events, self._views = EventRepository(conn), LiveRepository(conn)
         self.started = clock()
         self.last_health: SystemHealth | None = None
+        self._rest_works, self._rest_tried = False, asyncio.Event()
 
     def _beat(self, component: str, **details: int | str | bool | None) -> None:
         self._views.beat(
@@ -274,6 +275,17 @@ class Upkeep:
         finally:
             await http.aclose()
         self._beat("events", read=len(read), failed=sum(not f.ok for f in read))
+
+    async def specifications(self) -> None:
+        try:
+            self._rest_works = await self.instruments()
+        finally:
+            self._rest_tried.set()
+
+    async def fill_holes(self) -> None:
+        """At a start the last bars are missing. Only REST has them, so first hear if it works."""
+        await self._rest_tried.wait()
+        await self.repair(self._rest_works)
 
     async def instruments(self) -> bool:
         async with self._rest() as rest:
@@ -391,7 +403,6 @@ async def run(
     market = MarketRepository(conn)
     live = LiveMarketData(cfg.data, market, topics, observer=engine)
     upkeep, size = Upkeep(cfg, conn, symbols), largest_notional(cfg)
-    rest_works = False
 
     def book(s: str, now: datetime) -> MicrostructureAssessment:
         return engine.assess(s, now, size)
@@ -468,13 +479,6 @@ async def run(
             if trader is not None and follower is not None:
                 trader.beat(follower.holes)
 
-        async def specifications() -> None:
-            nonlocal rest_works
-            rest_works = await upkeep.instruments()
-
-        async def repair() -> None:
-            await upkeep.repair(rest_works)
-
         async def reports() -> None:
             made = await loop.run_in_executor(pool, make_due, db, cfg, utc_now())
             if made:
@@ -489,11 +493,11 @@ async def run(
             asyncio.create_task(every(60, stop, "health", upkeep.health)),
             asyncio.create_task(every(60, stop, "news and calendars", upkeep.poll_events)),
             asyncio.create_task(
-                every(d.instruments_hours * 3600, stop, "specifications", specifications)
+                every(d.instruments_hours * 3600, stop, "specifications", upkeep.specifications)
             ),
             asyncio.create_task(every(d.memory_minutes * 60, stop, "trade memory", remember)),
             asyncio.create_task(every(600, stop, "reports", reports)),
-            asyncio.create_task(every(d.repair_minutes * 60, stop, "repair", repair)),
+            asyncio.create_task(every(d.repair_minutes * 60, stop, "repair", upkeep.fill_holes)),
         ]
         await stop.wait()
         if trader is not None:

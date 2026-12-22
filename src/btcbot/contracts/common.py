@@ -41,7 +41,7 @@ NonNegativeDecimal = Annotated[
 Score = Annotated[float, Field(ge=0.0, le=100.0, allow_inf_nan=False)]
 UnitInterval = Annotated[float, Field(ge=0.0, le=1.0, allow_inf_nan=False)]
 SignedUnit = Annotated[float, Field(ge=-1.0, le=1.0, allow_inf_nan=False)]
-Symbol = Annotated[str, Field(pattern=r"^[A-Z0-9]{2,30}USDT$")]
+Symbol = Annotated[str, Field(pattern=r"^[A-Z0-9]{1,30}USDT$")]  # one: "4USDT"
 NonEmptyStr = Annotated[str, Field(min_length=1)]
 
 
