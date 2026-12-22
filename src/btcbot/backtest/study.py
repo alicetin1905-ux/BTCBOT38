@@ -154,11 +154,14 @@ def find_signals(
     cache: Path | None,
     jobs: int,
     say: Say,
+    only: str | None = None,
 ) -> Found:
     parts = windows(start, end, cfg.backtest.part_days)
-    out = Found({k: [] for k in slots(cfg, neighbours)})
+    out = Found({k: [] for k in slots(cfg, neighbours, only)})
     with ProcessPoolExecutor(max_workers=jobs) as pool:
-        waiting = [pool.submit(part, db, cfg, symbols, a, b, neighbours, cache) for a, b in parts]
+        waiting = [
+            pool.submit(part, db, cfg, symbols, a, b, neighbours, cache, only) for a, b in parts
+        ]
         for n, w in enumerate(waiting, 1):
             out.add(w.result())
             say(f"signals {n}/{len(parts)}: {sum(len(v) for v in out.ideas.values())} found")
@@ -189,9 +192,10 @@ def run_study(
     cache: Path | None = None,
     jobs: int = 1,
     say: Say = lambda _: None,
+    only: str | None = None,
 ) -> Outcome:
-    """``start``: first decision. The last ``holdout_days`` before ``data_end`` stay closed: no
-    candle of them is read here, except to count how many there are."""
+    """``only``: one strategy. ``start``: first decision. The last ``holdout_days`` before
+    ``data_end`` stay closed: no candle of them is read here."""
     b, names = cfg.backtest, tuple(sorted(set(symbols)))
     end = data_end - timedelta(days=b.holdout_days)
     if end - start < timedelta(days=b.training_days + b.validation_days + b.out_of_sample_days):
@@ -206,13 +210,15 @@ def run_study(
     finally:
         conn.close()
     notes, code = limitations(covered, cfg), f"{btcbot.__version__} {code_digest()[:16]}"
-    run_id = "bt-" + sha([code, data_id, fingerprint(cfg), names, start, data_end, neighbours])[:20]
+    what = [code, data_id, fingerprint(cfg), names, start, data_end, neighbours]
+    run_id = "bt-" + sha([*what, only] if only else what)[:20]
 
     found = find_signals(
-        db, cfg, names, start, end, neighbours=neighbours, cache=cache, jobs=jobs, say=say
-    )
+        db, cfg, names, start, end,
+        neighbours=neighbours, cache=cache, jobs=jobs, say=say, only=only,
+    )  # fmt: skip
     say(f"{found.evaluations} moments evaluated")
-    kinds = {cls.id: cls(cfg) for cls in STRATEGIES}
+    kinds = {cls.id: cls(cfg) for cls in STRATEGIES if only in (None, cls.id)}
     dear = {f"costs x{m}": dearer(cfg, m) for m in cfg.validation.cost_multipliers}
 
     def job(ideas: Sequence[Idea], c: AppConfig = cfg, o: OrderType = OrderType.MARKET) -> Job:
@@ -295,8 +301,9 @@ def final_test(
         repo = BacktestRepository(conn)
         earlier = repo.start_holdout(run.run_id, key, start, end, at)
         found = find_signals(
-            db, cfg, run.symbols, start, end, neighbours=False, cache=None, jobs=jobs, say=say
-        )
+            db, cfg, run.symbols, start, end,
+            neighbours=False, cache=None, jobs=jobs, say=say, only=strategy_id,
+        )  # fmt: skip
         sim = account(db, Job(tuple(found.ideas[strategy_id]), cfg, run.symbols, start, end))
         r = result(
             sim,

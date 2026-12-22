@@ -18,12 +18,14 @@ from btcbot.contracts.common import Direction
 from btcbot.contracts.events import EventRestriction, EventRiskAssessment
 from btcbot.contracts.paper import AccountKind
 from btcbot.contracts.research import StrategyStatus
+from btcbot.contracts.supervision import SupervisorVerdict
 from btcbot.contracts.trading import AccountSnapshot, RiskTier, TradeProposal, TradeState
 from btcbot.risk.engine import WAIVABLE
 from btcbot.risk.portfolio import Exposure
 from btcbot.risk.sizing import Costs, floor_to, largest, liquidation_distance, loss_per_unit, split
 from btcbot.storage.strategy_repo import StrategyRepository
 from tests.committee_helpers import Room
+from tests.memory_helpers import review_of
 from tests.paper_helpers import BTC, ETH, FREE, SOL, D, Desk, T, hourly, instrument, proposal
 from tests.strategy_helpers import cfg
 
@@ -426,7 +428,8 @@ def complete(**over: Any) -> tuple[TradeProposal, dict[str, Any]]:
         "regime": RegimeLabel.BULL_TREND,
         "instrument": instrument(retrieved_at=at),
     }
-    return proposal(**{**base, **over}), known
+    p = proposal(**{**base, **over})
+    return p, {**known, "review": review_of(p, p.created_at)}
 
 
 def paper(status: StrategyStatus = StrategyStatus.APPROVED) -> Desk:
@@ -462,6 +465,19 @@ def _faults() -> Iterator[Any]:
     yield "committee", {"strategy_id": "trend"}, {}
     yield "committee", {}, {"decision": d.model_copy(update={"final_action": "SHORT"})}
     yield "committee", {}, {"decision": d.model_copy(update={"completed_at": at + M})}
+    good = complete()[0]
+    yield "supervisor", {}, {"review": None}
+    for v in (SupervisorVerdict.REJECT, SupervisorVerdict.NO_TRADE):
+        yield "supervisor", {}, {"review": review_of(good, at, v)}
+    for wrong in (
+        {"proposal_id": "other"}, {"decision_id": None}, {"snapshot_id": "other"},
+        {"symbol": SOL}, {"direction": "SHORT"}, {"completed_at": at + M},
+        {"completed_at": at - M},
+    ):  # fmt: skip
+        yield "supervisor", {}, {"review": review_of(good, at, **wrong)}
+    condition = review_of(good, at, SupervisorVerdict.CONDITIONAL_APPROVAL)
+    yield "supervisor", {}, {"review": condition}  # the slippage is unknown
+    yield "supervisor", {}, {"review": condition, "slippage_bps": D("5.1")}
     yield "events_allow", {}, {"events": None}
     yield "events_allow", {}, {"events": event_view("BLOCK_NEW_ENTRIES", as_of=at)}
     yield "events_allow", {}, {"events": event_view("NO_TRADE", as_of=at)}
@@ -505,6 +521,32 @@ def test_only_an_approved_strategy_may_trade(status: StrategyStatus) -> None:
     assert a.rejection_reasons == ("the strategy version is not approved",)
 
 
+def test_the_supervisor_can_only_lower_the_risk() -> None:
+    p, known = complete(stop="92")  # wide enough for the risk to decide the size
+    normal = paper().submit(p, **known)
+    small = review_of(p, p.created_at, SupervisorVerdict.REDUCE_RISK)
+    a = paper().submit(p, **{**known, "review": small})
+    assert a.approved
+    assert (a.risk_tier, normal.risk_tier) == (RiskTier.ELEVATED, RiskTier.NORMAL)
+    assert 0 < a.quantity < normal.quantity
+    assert a.risk_budget == normal.risk_budget / 2
+    # A lower tier for another reason is not lifted by an approval.
+    fast = {**known, "regime": RegimeLabel.EVENT_DRIVEN}
+    assert paper().submit(p, **fast).risk_tier is RiskTier.SEVERE
+    b = paper().submit(p, **{**fast, "review": small})
+    assert b.risk_tier is RiskTier.SEVERE
+    ok = review_of(p, p.created_at, SupervisorVerdict.CONDITIONAL_APPROVAL)
+    assert paper().submit(p, **{**known, "review": ok, "slippage_bps": D(5)}).approved
+
+
+def test_a_refusal_of_the_supervisor_counts_in_a_study_too() -> None:
+    """No review can be waived in a study. A review that says no cannot."""
+    p = proposal()
+    a = Desk().submit(p, review=review_of(p, p.created_at, SupervisorVerdict.REJECT))
+    assert not a.approved
+    assert a.checks["tier"] is False
+
+
 def test_a_retired_strategy_was_approved_once_but_may_not_trade() -> None:
     p, known = complete()
     k = paper()
@@ -516,7 +558,8 @@ def test_a_retired_strategy_was_approved_once_but_may_not_trade() -> None:
 def test_a_study_names_what_it_waived_and_waives_nothing_else() -> None:
     a = Desk().submit(proposal())
     assert set(a.waived) == {
-        "strategy_approved", "committee", "events_allow", "btc_allows", "regime_known",
+        "strategy_approved", "committee", "supervisor", "events_allow", "btc_allows",
+        "regime_known",
     }  # fmt: skip
     k = Desk()
     k.submit(proposal(), instrument=None)

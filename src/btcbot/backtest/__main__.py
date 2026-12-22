@@ -17,17 +17,16 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from btcbot.backtest.recording import record
 from btcbot.backtest.report import html, write_csv
 from btcbot.backtest.study import PORTFOLIO, StudyError, coverage, final_test, leakage, run_study
 from btcbot.config.loader import load_config
-from btcbot.contracts.research import BacktestRun, Outcome
-from btcbot.contracts.tournament import ValidationRun
+from btcbot.contracts.research import BacktestRun
 from btcbot.core.time import ensure_utc, utc_now
 from btcbot.storage.backtest_repo import BacktestRepository, HoldoutUsedError
 from btcbot.storage.db import connect
 from btcbot.storage.strategy_repo import StrategyRepository
 from btcbot.strategies.catalog import STRATEGIES
-from btcbot.tournament.governance import GovernanceError, Registry
 
 
 def _dump(obj: Any) -> None:
@@ -95,44 +94,6 @@ def summary(run: BacktestRun) -> dict[str, Any]:
     }
 
 
-def record(repo: BacktestRepository, store: StrategyRepository, run: BacktestRun) -> dict[str, str]:
-    """Only PASS and FAIL are evidence. The register refuses evidence about other settings."""
-    cfg, registry, out = load_config().config, Registry(store), {}
-    for cls in STRATEGIES:
-        registry.register(cls(cfg))
-    for s in run.strategies:
-        use = repo.holdout(s.strategy_id, s.strategy_version, s.parameter_hash)
-        verdicts = [*s.verdicts, *([use.verdict] if use else [])]
-        # Passed stages first: the first failure closes the version.
-        known = {x.run_id for x in store.validations(s.strategy_id, s.strategy_version)}
-        judged = [
-            v
-            for v in verdicts
-            if v.outcome in (Outcome.PASS, Outcome.FAIL)
-            and f"{run.run_id} {s.strategy_id} {v.stage.value}" not in known
-        ]
-        status = "nothing to record"
-        for v in sorted(judged, key=lambda v: v.outcome is Outcome.FAIL):
-            try:
-                status = registry.record_validation(
-                    ValidationRun(
-                        run_id=f"{run.run_id} {s.strategy_id} {v.stage.value}",
-                        stage=v.stage,
-                        strategy_id=s.strategy_id,
-                        strategy_version=s.strategy_version,
-                        parameter_hash=s.parameter_hash,
-                        passed=v.outcome is Outcome.PASS,
-                        finished_at=utc_now(),
-                        summary=v.reason,
-                    )
-                ).status.value
-            except GovernanceError as e:
-                status = str(e)
-                break
-        out[f"{s.strategy_id} {s.strategy_version}"] = status
-    return out
-
-
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(
         prog="python -m btcbot.backtest",
@@ -196,7 +157,7 @@ def main(argv: list[str] | None = None) -> int:
             use, _ = final_test(a.db, cfg, run, a.strategy, utc_now(), a.jobs, _say)
             _dump({"files": write(repo, run, a.out), **use.model_dump(mode="json")})
         elif a.cmd == "record":
-            _dump(record(repo, StrategyRepository(conn), run))
+            _dump(record(repo, StrategyRepository(conn), run, cfg))
         else:
             _dump({"files": write(repo, run, a.out)})
         return 0

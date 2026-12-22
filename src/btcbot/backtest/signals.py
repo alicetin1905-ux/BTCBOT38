@@ -33,17 +33,25 @@ from btcbot.strategies.catalog import STRATEGIES
 from btcbot.strategies.context import History
 
 NOT_IN_HISTORY = frozenset({Module.MICROSTRUCTURE, Module.EVENT_RISK})
-#: Neighbours of the standard parameters, one change at a time. Fixed before the first result.
+#: The standard value of a parameter with one below and one above. A study changes one
+#: parameter at a time to the values it does not have. Fixed before the first result.
 SHARED_CHANGES: dict[str, tuple[Any, ...]] = {
-    "stop_buffer_atr": (0.15, 0.40),
-    "confirm_min_body": (0.4, 0.6),
-    "min_room_r": (1.0, 2.0),
+    "stop_buffer_atr": (0.15, 0.25, 0.40),
+    "confirm_min_body": (0.4, 0.5, 0.6),
+    "min_room_r": (1.0, 1.5, 2.0),
 }
 OWN_CHANGES: dict[str, dict[str, tuple[Any, ...]]] = {
-    "breakout": {"min_relative_volume": (1.25, 1.75), "min_body_atr": (0.4, 0.6)},
-    "trend": {"touch_bars": (3, 5), "rsi_min": (40.0, 50.0), "rsi_max": (70.0, 80.0)},
-    "sweep": {"min_rejection": (0.4, 0.6), "max_extension_atr": (1.0, 2.0)},
-    "momentum": {"min_relative_volume": (1.25, 1.75), "max_extension_atr": (0.75, 1.25)},
+    "breakout": {"min_relative_volume": (1.25, 1.5, 1.75), "min_body_atr": (0.4, 0.5, 0.6)},
+    "trend": {
+        "touch_bars": (3, 4, 5),
+        "rsi_min": (40.0, 45.0, 50.0),
+        "rsi_max": (70.0, 75.0, 80.0),
+    },
+    "sweep": {"min_rejection": (0.4, 0.5, 0.6), "max_extension_atr": (1.0, 1.5, 2.0)},
+    "momentum": {
+        "min_relative_volume": (1.25, 1.5, 1.75),
+        "max_extension_atr": (0.75, 1.0, 1.25),
+    },
 }
 
 
@@ -71,9 +79,12 @@ class Found:
         self.errors += other.errors
 
 
-def slots(cfg: AppConfig, neighbours: bool = True) -> dict[str, Strategy]:
+def slots(cfg: AppConfig, neighbours: bool = True, only: str | None = None) -> dict[str, Strategy]:
+    """``only``: one strategy instead of all."""
     out: dict[str, Strategy] = {}
     for cls in STRATEGIES:
+        if only not in (None, cls.id):
+            continue
         out[cls.id] = cls(cfg, NOT_IN_HISTORY)
         if not neighbours:
             continue
@@ -81,6 +92,8 @@ def slots(cfg: AppConfig, neighbours: bool = True) -> dict[str, Strategy]:
             for name, values in changes.items():
                 for v in values:
                     raw = cfg.model_dump()
+                    if float(raw["strategies"][section][name]) == v:
+                        continue
                     raw["strategies"][section][name] = v
                     changed = AppConfig.model_validate(raw)
                     out[f"{cls.id} {name}={v}"] = cls(changed, NOT_IN_HISTORY)
@@ -163,8 +176,9 @@ def part(
     end: datetime,
     neighbours: bool,
     cache: Path | None,
+    only: str | None = None,
 ) -> Found:
-    strategies = slots(cfg, neighbours)
+    strategies = slots(cfg, neighbours, only)
     first = start - timedelta(days=cfg.backtest.context_days)
     conn = connect(db)
     try:

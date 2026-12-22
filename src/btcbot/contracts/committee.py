@@ -38,6 +38,12 @@ class AgentRole(StrEnum):
     HEAD_TRADER = "HEAD_TRADER"
 
 
+class ReviewerRole(StrEnum):
+    """Asks through the same line as the committee, but is not a member of it."""
+
+    TRADE_SUPERVISOR = "TRADE_SUPERVISOR"
+
+
 #: Score component (configuration key) -> the agent that supplies it.
 COMPONENT_ROLES: dict[str, AgentRole] = {
     "trend": AgentRole.TREND,
@@ -92,6 +98,7 @@ class CallStage(StrEnum):
     CHALLENGE = "CHALLENGE"
     REVISED = "REVISED"
     FINAL = "FINAL"  # Head Trader synthesis
+    REVIEW = "REVIEW"  # Trade Supervisor, after the committee
 
 
 class CallStatus(StrEnum):
@@ -112,7 +119,7 @@ class AiCall(Contract):
     snapshot_id: NonEmptyStr
     symbol: Symbol
     stage: CallStage
-    role: AgentRole
+    role: AgentRole | ReviewerRole
     attempt: int = Field(ge=1)
     provider: NonEmptyStr
     model_id: NonEmptyStr

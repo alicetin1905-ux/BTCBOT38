@@ -8,7 +8,7 @@ from decimal import Decimal
 from typing import Any, Protocol
 
 from btcbot.config.models import PROMPT_OVERHEAD_TOKENS, AiPrice
-from btcbot.contracts.committee import AgentRole, CallStage, canonical_json
+from btcbot.contracts.committee import AgentRole, CallStage, ReviewerRole, canonical_json
 from btcbot.storage.committee_repo import text_id
 
 _MILLION = Decimal(1_000_000)
@@ -19,7 +19,7 @@ class AiRequest:
     """One question without tools, memory or access to anything but its own text."""
 
     stage: CallStage
-    role: AgentRole
+    role: AgentRole | ReviewerRole
     model: str
     effort: str
     max_output_tokens: int

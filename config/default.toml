@@ -372,5 +372,27 @@ min_trades_per_regime = 30
 confidence_z = 1.96
 calmar_min_days = 365
 
+# Can only lower the risk of a trade or stop it. Unvalidated values.
+[supervisor]
+ask_ai = true                      # a model gives a second opinion; no answer = no trade
+call_timeout_seconds = 45
+max_rejected_evidence = 0.25       # more quoted facts that do not match: less risk
+reject_at_opponents = 2            # one agent for the other direction: less risk
+comfortable_cost_r = 0.15          # dearer: approval only below a slippage limit
+
+[memory]
+min_analogues = 30                 # fewer comparable setups: no average is given
+max_analogues = 100
+max_distance = 1.0                 # average difference per feature, in units of its spread
+min_lesson_trades = 100
+pullback_wait_bars = 12
+confirmation_wait_bars = 3
+min_calibration_trades = 200       # fewer: a score is never called a probability
+min_bin_trades = 20
+max_calibration_error = 0.05
+
+[challenger]
+max_attempts = 10                  # per strategy on the same history; each needs more proof
+
 [reporting]
 timezone = "Europe/Brussels"

@@ -446,7 +446,7 @@ def test_the_cache_gives_back_exactly_what_was_found(
 ) -> None:
     from btcbot.backtest import signals
 
-    monkeypatch.setattr(signals, "slots", lambda c, n: {"loud": Loud(c)})
+    monkeypatch.setattr(signals, "slots", lambda c, n, only: {"loud": Loud(c)})
     db, c, cache = store(tmp_path / "a.sqlite"), cfg(), tmp_path / "cache"
     start = candles(breakout_long())[0].open_time
     a = part(db, c, (SYM,), start, start + DAY, False, cache)
@@ -520,7 +520,7 @@ def test_neighbours_differ_in_one_setting_only() -> None:
         assert base.parameter_hash() == cls(c).parameter_hash() or base.without
         near = {k: s for k, s in found.items() if k.startswith(cls.id + " ")}
         changes = SHARED_CHANGES | OWN_CHANGES[cls.id]
-        assert len(near) == sum(len(v) for v in changes.values())
+        assert len(near) == sum(len(v) - 1 for v in changes.values())
         for k, s in near.items():
             a, b = base.parameters(), s.parameters()
             different = [

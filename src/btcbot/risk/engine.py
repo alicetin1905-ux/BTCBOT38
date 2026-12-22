@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
+import btcbot
 from btcbot.config.loader import fingerprint
 from btcbot.config.models import AppConfig
 from btcbot.contracts.analysis import BTCInfluenceAssessment, BTCStance, RegimeLabel
@@ -23,6 +24,7 @@ from btcbot.contracts.common import Direction, SignalAction
 from btcbot.contracts.events import EventRestriction, EventRiskAssessment
 from btcbot.contracts.market import Instrument
 from btcbot.contracts.paper import AccountKind
+from btcbot.contracts.supervision import SupervisorReview
 from btcbot.contracts.trading import (
     AccountSnapshot,
     OrderType,
@@ -49,6 +51,7 @@ WAIVABLE = frozenset(
         "complete_strategy",
         "strategy_approved",
         "committee",
+        "supervisor",
         "events_allow",
         "btc_allows",
         "regime_known",
@@ -69,6 +72,7 @@ class Evidence:
     regime: RegimeLabel | None = None
     hourly: Mapping[str, Bars] = field(default_factory=dict)  # closed 1H bars per coin
     slippage_bps: Decimal | None = None  # measured in the order book
+    review: SupervisorReview | None = None  # can only stop a trade or lower its risk
 
 
 @dataclass(frozen=True)
@@ -122,6 +126,10 @@ class RiskEngine:
             lower(RiskTier.SEVERE, "BTC shock or high BTC risk")
         elif e.btc is not None and e.btc.requires_additional_confirmation:
             lower(RiskTier.ELEVATED, "BTC does not confirm the trade")
+        if e.review is not None and not e.review.verdict.allows:
+            lower(RiskTier.CRITICAL, f"the supervisor says {e.review.verdict.value}")
+        elif e.review is not None and e.review.least_tier is not RiskTier.NORMAL:
+            lower(e.review.least_tier, "the supervisor asks for less risk")
         worst = max((t for t, _ in found), key=_TIERS.index, default=RiskTier.NORMAL)
         return worst, [why for _, why in found]
 
@@ -151,6 +159,7 @@ class RiskEngine:
         check("complete_strategy", not p.without, "the strategy ran with checks switched off")
         check("strategy_approved", s.strategy_approved, "the strategy version is not approved")
         check(*self._committee(p, e.decision))
+        check(*self._supervisor(p, e, t))
         check(
             "events_allow",
             e.events is not None
@@ -223,7 +232,13 @@ class RiskEngine:
             "portfolio": assess(after, a, e.hourly, t, cfg).model_dump(mode="json"),
             "instrument": e.instrument.model_dump(mode="json") if e.instrument else None,
             "decision_id": e.decision.decision_id if e.decision else None,
+            "review_id": e.review.review_id if e.review else None,
             "slippage_bps": str(e.slippage_bps) if e.slippage_bps is not None else None,
+            # For the trade memory: what was known at this moment.
+            "code_version": btcbot.__version__,
+            "regime": e.regime.value if e.regime else None,
+            "btc": e.btc.model_dump(mode="json") if e.btc else None,
+            "events": e.events.model_dump(mode="json") if e.events else None,
         }
         return Judgement(approval, context)
 
@@ -248,6 +263,25 @@ class RiskEngine:
             and d.completed_at <= p.created_at
         )
         return "committee", ok, "no committee decision supports exactly this trade"
+
+    @staticmethod
+    def _supervisor(p: TradeProposal, e: Evidence, t: datetime) -> tuple[str, bool, str]:
+        r = e.review
+        if r is None:
+            return "supervisor", False, "the supervisor has not reviewed this trade"
+        same = (
+            (r.proposal_id, r.decision_id, r.snapshot_id, r.symbol, r.direction)
+            == (p.proposal_id, p.committee_decision_id, p.snapshot_id, p.symbol, p.direction)
+        ) and p.created_at <= r.completed_at <= t
+        if not same:
+            return "supervisor", False, "the review of the supervisor is about another trade"
+        if not r.verdict.allows:
+            why = "; ".join(f.reason for f in r.findings if f.verdict is r.verdict)
+            return "supervisor", False, f"the supervisor says {r.verdict.value}: {why}"
+        most = r.max_slippage_bps
+        if most is not None and (e.slippage_bps is None or e.slippage_bps > most):
+            return "supervisor", False, f"the slippage is unknown or above {most} basis points"
+        return "supervisor", True, ""
 
     def _correlation(
         self, p: TradeProposal, busy: Sequence[Exposure], e: Evidence, t: datetime

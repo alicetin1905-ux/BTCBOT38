@@ -19,6 +19,7 @@ import pytest
 
 from btcbot.backtest import __main__ as cli
 from btcbot.backtest import study as studies
+from btcbot.backtest.recording import record
 from btcbot.backtest.report import html, write_csv
 from btcbot.backtest.signals import Found, slots
 from btcbot.backtest.statistics import (
@@ -38,6 +39,7 @@ from btcbot.backtest.validation import (
     study,
     walk_forward,
 )
+from btcbot.config.loader import load_config
 from btcbot.config.models import AppConfig, ValidationConfig
 from btcbot.contracts.common import SignalAction, Timeframe
 from btcbot.contracts.research import (
@@ -534,7 +536,7 @@ def test_the_leakage_check_can_fail(db: str, monkeypatch: pytest.MonkeyPatch) ->
 
     def use(s: type[Loud]) -> None:
         for m in (signals, studies):
-            monkeypatch.setattr(m, "slots", lambda c, n: {"trend": s(c)})
+            monkeypatch.setattr(m, "slots", lambda c, n, only=None: {"trend": s(c)})
 
     use(Peeks)
     r = leakage(db, small(), [BTC], START, START + DAY, 4)
@@ -726,8 +728,8 @@ def test_commands(
         config = small()
 
     monkeypatch.setattr(cli, "load_config", lambda: Loaded)
-    monkeypatch.setattr(studies, "slots", lambda c, n: slots_(c, False))
-    monkeypatch.setattr("btcbot.backtest.signals.slots", lambda c, n: slots_(c, False))
+    monkeypatch.setattr(studies, "slots", lambda c, n, only=None: slots_(c, False))
+    monkeypatch.setattr("btcbot.backtest.signals.slots", lambda c, n, only=None: slots_(c, False))
     base = ["--db", path_of(conn), "--jobs", "2"]
     period = ["--symbols", BTC, "--start", START.isoformat(), "--end", END.isoformat()]
 
@@ -769,9 +771,9 @@ def test_a_failed_stage_rejects_the_version_and_a_pass_approves_nothing(
     run = run.model_copy(
         update={"strategies": (a.model_copy(update={"verdicts": failed}), b, *rest)}
     )
-    store = StrategyRepository(conn)
+    store, shipped = StrategyRepository(conn), load_config().config
     registry = Registry(store)
-    got = cli.record(BacktestRepository(conn), store, run)
+    got = record(BacktestRepository(conn), store, run, shipped)
     assert got[f"{a.strategy_id} {a.strategy_version}"] == "REJECTED"
     assert got[f"{b.strategy_id} {b.strategy_version}"] == "IN_VALIDATION"
     v = registry.get(a.strategy_id, a.strategy_version)
@@ -782,7 +784,9 @@ def test_a_failed_stage_rejects_the_version_and_a_pass_approves_nothing(
     # The same evidence again changes nothing.
     count = "SELECT count(*) FROM validation_runs"
     before = conn.execute(count).fetchone()[0]
-    assert set(cli.record(BacktestRepository(conn), store, run).values()) == {"nothing to record"}
+    assert set(record(BacktestRepository(conn), store, run, shipped).values()) == {
+        "nothing to record"
+    }
     assert conn.execute(count).fetchone()[0] == before == 24
 
 

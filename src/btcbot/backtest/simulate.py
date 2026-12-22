@@ -7,8 +7,9 @@ account: checks without historical data are waived and named in every approval.
 
 from __future__ import annotations
 
+import sqlite3
 from collections import Counter
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -72,9 +73,11 @@ def simulate(
     start: datetime,
     end: datetime,
     order_type: OrderType = OrderType.MARKET,
+    keep: Callable[[sqlite3.Connection], None] = lambda _: None,
 ) -> Simulation:
     """Signals from [start, end) on one new account. Positions that are still open at ``end``
-    are followed until they close or the tape ends, so that no result is cut off."""
+    are followed until they close or the tape ends, so that no result is cut off. ``keep`` may
+    read the account before it is thrown away."""
     out = Simulation(start, end)
     queue = sorted(
         (x for x in ideas if start <= x.signal.as_of < end),
@@ -163,6 +166,7 @@ def simulate(
     out.equity = [
         EquityPoint(day=d, equity=e, drawdown_pct=w) for d, (e, w) in sorted(curve.days.items())
     ]
+    keep(conn)
     conn.close()
     return out
 

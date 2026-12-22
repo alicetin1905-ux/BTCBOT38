@@ -97,6 +97,11 @@ class PaperRepository:
         ).fetchone()
         return TradeProposal.model_validate_json(r[0]) if r else None
 
+    def proposals(self) -> list[TradeProposal]:
+        """Oldest first."""
+        rows = self._c.execute("SELECT payload FROM trade_proposals ORDER BY rowid").fetchall()
+        return [TradeProposal.model_validate_json(r[0]) for r in rows]
+
     def setup_entered(self, strategy_id: str, setup_id: str) -> bool:
         r = self._c.execute(
             "SELECT 1 FROM trade_states WHERE strategy_id=? AND setup_id=? AND entered=1",

@@ -175,8 +175,7 @@ class CommitteeAiConfig(Contract):
 
     @model_validator(mode="after")
     def _check(self) -> Self:
-        for role in AgentRole:
-            model = self.model_for(role)
+        for model in (self.model, *self.role_models.values()):
             price = self.prices.get(model)
             if price is None:
                 raise ValueError(f"no price configured for model {model}")
@@ -662,6 +661,38 @@ class TournamentConfig(Contract):
     calmar_min_days: int = Field(ge=180)
 
 
+class SupervisorConfig(Contract):
+    """When the Trade Supervisor lowers the risk or stops a trade. It can do nothing else."""
+
+    ask_ai: bool  # False: the rules in code decide alone
+    call_timeout_seconds: Decimal = Field(gt=0, le=120)
+    max_rejected_evidence: Weight  # share of the quoted facts that did not match
+    reject_at_opponents: Annotated[int, Field(ge=1, le=5)]  # agents for the other direction
+    comfortable_cost_r: Decimal = Field(gt=0, lt=1)  # dearer: approval gets a slippage limit
+
+
+class MemoryConfig(Contract):
+    min_analogues: int = Field(ge=30)
+    max_analogues: int = Field(ge=30)
+    max_distance: Decimal = Field(gt=0, le=10)  # average difference per feature, in spreads
+    min_lesson_trades: int = Field(ge=100)
+    pullback_wait_bars: Annotated[int, Field(ge=1, le=288)]  # of 5M
+    confirmation_wait_bars: Annotated[int, Field(ge=1, le=288)]
+    min_calibration_trades: int = Field(ge=100)
+    min_bin_trades: int = Field(ge=20)
+    max_calibration_error: Decimal = Field(gt=0, le=Decimal("0.1"))
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        if self.max_analogues < self.min_analogues:
+            raise ValueError("max_analogues must not be below min_analogues")
+        return self
+
+
+class ChallengerConfig(Contract):
+    max_attempts: Annotated[int, Field(ge=2, le=50)]  # per strategy on the same history
+
+
 class ReportingConfig(Contract):
     timezone: str
 
@@ -698,10 +729,15 @@ class AppConfig(Contract):
     microstructure: MicrostructureConfig
     strategies: StrategiesConfig
     tournament: TournamentConfig
+    supervisor: SupervisorConfig
+    memory: MemoryConfig
+    challenger: ChallengerConfig
     reporting: ReportingConfig
 
     @model_validator(mode="after")
     def _liquidation(self) -> Self:
         if self.paper.maintenance_margin_pct * self.risk.max_leverage >= 100:
             raise ValueError("the maintenance margin leaves no room at the maximum leverage")
+        if self.supervisor.call_timeout_seconds >= self.paper.max_proposal_age_seconds:
+            raise ValueError("a review may not take longer than a proposal stays valid")
         return self

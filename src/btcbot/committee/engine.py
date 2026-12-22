@@ -14,8 +14,6 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Literal, TypeVar
 
-from pydantic import ValidationError
-
 from btcbot.committee.prompts import (
     PROMPT_VERSION,
     SYSTEM,
@@ -24,12 +22,8 @@ from btcbot.committee.prompts import (
     task_text,
 )
 from btcbot.committee.provider import (
-    AiAnswer,
     AiProvider,
     AiRequest,
-    AiUsage,
-    ProviderError,
-    cost_of,
     worst_cost,
 )
 from btcbot.committee.replies import (
@@ -41,14 +35,13 @@ from btcbot.committee.replies import (
     check_evidence,
     leaves,
 )
+from btcbot.committee.requests import AiLine, Subject, UnusableAnswerError
 from btcbot.committee.scoring import component_scores, disagreements, final_score, weights_of
 from btcbot.config.models import CommitteeConfig
 from btcbot.contracts.committee import (
     AgentAssessment,
     AgentRole,
-    AiCall,
     CallStage,
-    CallStatus,
     CommitteeDecision,
     CommitteeOutcome,
     DebateEntry,
@@ -57,31 +50,14 @@ from btcbot.contracts.committee import (
 from btcbot.contracts.common import SignalAction
 from btcbot.core.time import ensure_utc, from_epoch_ms, utc_now
 from btcbot.storage.committee_repo import (
-    BudgetExceededError,
     CommitteeRepository,
     month_of,
-    text_id,
 )
 
 ANALYSTS = tuple(r for r in AgentRole if r is not AgentRole.HEAD_TRADER)
 #: Requests of a full meeting without retries: 5 + 5 + 4 + 1.
 FULL_MEETING_CALLS = 2 * len(AgentRole) + len(ANALYSTS) + 1
-#: Longest wait before a retry; a provider asking for more is treated as unavailable.
-_MAX_WAIT_SECONDS = 30.0
-
 T = TypeVar("T")
-
-
-class UnusableAnswerError(ValueError):
-    """The model answered, but not with something that can count."""
-
-
-@dataclass(frozen=True)
-class _Sent[T]:
-    value: T | None
-    problem: str = ""
-    wait: float | None = None  # seconds before a retry; None = a retry is pointless
-    exhausted: bool = False
 
 
 @dataclass
@@ -134,8 +110,7 @@ class Committee:
         self.why_no_provider = why_no_provider
         self.repo = repo
         self._clock = clock
-        self._sleep = sleep
-        self._slots = asyncio.Semaphore(cfg.ai.max_concurrent_calls)
+        self._line = AiLine(cfg.ai, provider, repo, clock, sleep)
 
     # ------------------------------------------------------------- meeting
     async def decide(
@@ -345,131 +320,12 @@ class Committee:
             schema=answer_schema(stage, role, m.snapshot),
             timeout_seconds=float(ai.call_timeout_seconds),
         )
-        who = f"{role.value} {stage.value}"
-        if request.prompt_bytes > ai.max_prompt_bytes:
-            m.note(f"{who}: prompt of {request.prompt_bytes} bytes is too long", stage, role)
-            return None
-        for attempt in range(1, ai.max_attempts + 1):
-            async with self._slots:
-                try:
-                    call = self._reserve(m, request, attempt)
-                except BudgetExceededError as e:
-                    m.out_of_budget = True
-                    m.note(f"{who}: {e}", stage, role, attempt)
-                    return None
-                sent = await self._send(call, request, read)
-            if sent.value is not None:
-                return sent.value
-            m.out_of_budget = m.out_of_budget or sent.exhausted
-            m.note(f"{who} attempt {attempt}: {sent.problem}", stage, role, attempt)
-            if sent.wait is None or attempt == ai.max_attempts:
-                return None
-            await self._sleep(sent.wait)
-        return None
-
-    def _reserve(self, m: _Meeting, r: AiRequest, attempt: int) -> AiCall:
-        assert self.provider is not None
-        ai = self.cfg.ai
-        call = AiCall(
-            call_id=uuid.uuid4().hex,
-            decision_id=m.decision_id,
-            snapshot_id=m.snapshot.snapshot_id,
-            symbol=m.snapshot.symbol,
-            stage=r.stage,
-            role=r.role,
-            attempt=attempt,
-            provider=self.provider.name,
-            model_id=r.model,
-            prompt_version=PROMPT_VERSION,
-            request_id=r.request_id,
-            text_ids=tuple(text_id(t) for t in r.texts),
-            started_at=ensure_utc(self._clock()),
-            reserved_usd=worst_cost(r.prompt_bytes, r.max_output_tokens, ai.prices[r.model]),
-        )
-        self.repo.reserve(call, r.texts, ai.monthly_budget_usd)
-        return call
-
-    async def _send(self, call: AiCall, r: AiRequest, read: Callable[[str], T]) -> _Sent[T]:
-        """One request. Whatever happens, the call is settled with its real cost, or
-        with the full reservation when the real cost is unknown."""
-        assert self.provider is not None
-        try:
-            async with asyncio.timeout(r.timeout_seconds):
-                a = await self.provider.complete(r)
-        except asyncio.CancelledError:
-            self._settle(call, CallStatus.TIMEOUT, call.reserved_usd, "stopped: out of time")
-            raise
-        except TimeoutError:
-            return self._failed(call, ProviderError("timed out", retryable=True, timed_out=True))
-        except ProviderError as e:
-            return self._failed(call, e)
-        except Exception as e:  # a provider fault must never stop the system
-            return self._failed(call, ProviderError(f"{type(e).__name__}: {str(e)[:300]}"))
-
-        value: T | None = None
-        status, detail, again = CallStatus.OK, "", False
-        cost = call.reserved_usd
-        try:
-            cost = cost_of(a.usage, self.cfg.ai.prices[r.model])
-        except ValueError as e:
-            status, detail = CallStatus.ERROR, str(e)
-        if status is not CallStatus.OK:
-            pass
-        elif a.model != r.model:
-            status, detail = CallStatus.ERROR, f"answered by {a.model}, not {r.model}"
-        elif a.stop_reason == "refusal":
-            status, detail = CallStatus.REFUSED, "the model refused to answer"
-        elif a.stop_reason in ("max_tokens", "model_context_window_exceeded"):
-            status, detail, again = CallStatus.TRUNCATED, f"cut off: {a.stop_reason}", True
-        elif a.stop_reason != "end_turn":
-            status, detail, again = CallStatus.INVALID, f"stopped with {a.stop_reason}", True
-        else:
-            try:
-                value = read(a.text)
-            except ValidationError as e:
-                first = e.errors(include_url=False, include_input=False)[0]
-                where = ".".join(str(x) for x in first["loc"]) or "answer"
-                status, detail, again = CallStatus.INVALID, f"{where}: {first['msg']}", True
-            except UnusableAnswerError as e:
-                status, detail, again = CallStatus.INVALID, str(e), True
-        self._settle(call, status, cost, detail or None, a.usage, a)
-        return _Sent(value, f"{status.value}: {detail}", 0.0 if again else None)
-
-    def _failed(self, call: AiCall, e: ProviderError) -> _Sent[T]:
-        status = CallStatus.TIMEOUT if e.timed_out else CallStatus.ERROR
-        self._settle(call, status, call.reserved_usd if e.charged else Decimal(0), str(e))
-        wait = max(1.0, e.wait_seconds or 0.0)
-        again = e.retryable and wait <= _MAX_WAIT_SECONDS
-        return _Sent(None, f"{status.value}: {e}", wait if again else None, e.exhausted)
-
-    def _settle(
-        self,
-        call: AiCall,
-        status: CallStatus,
-        cost: Decimal,
-        detail: str | None,
-        usage: AiUsage | None = None,
-        answer: AiAnswer | None = None,
-    ) -> None:
-        u = usage or AiUsage()
-        self.repo.settle(
-            AiCall.model_validate(
-                {
-                    **call.model_dump(),
-                    "status": status,
-                    "cost_usd": cost,
-                    "finished_at": ensure_utc(self._clock()),
-                    "input_tokens": u.input_tokens,
-                    "output_tokens": u.output_tokens,
-                    "cache_read_tokens": u.cache_read_tokens,
-                    "cache_write_tokens": u.cache_write_tokens,
-                    "stop_reason": answer.stop_reason if answer else None,
-                    "provider_request_id": answer.request_id if answer else None,
-                    "raw_text": answer.text if answer else None,
-                    "detail": detail,
-                }
-            )
-        )
+        about = Subject(m.decision_id, m.snapshot.snapshot_id, m.snapshot.symbol, PROMPT_VERSION)
+        a = await self._line.ask(about, request, read)
+        m.out_of_budget = m.out_of_budget or a.out_of_budget
+        for n, text in a.problems:
+            m.note(text, stage, role, n)
+        return a.value
 
     # ------------------------------------------------------------ decision
     def _close(

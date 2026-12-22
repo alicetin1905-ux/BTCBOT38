@@ -35,14 +35,14 @@ LAYERS: dict[str, int] = {
     "risk": 11,
     "state": 12,
     "execution": 13,
-    "memory": 14,
+    "memory": 16,
     "tournament": 14,
     "backtest": 15,
-    "challenger": 16,
-    "reporting": 17,
-    "watchdog": 17,
-    "orchestrator": 18,
-    "api": 19,
+    "challenger": 17,
+    "reporting": 18,
+    "watchdog": 18,
+    "orchestrator": 19,
+    "api": 20,
 }
 
 AI_FACING = {"committee", "supervisor", "challenger", "strategies"}

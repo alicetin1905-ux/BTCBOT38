@@ -182,4 +182,4 @@ class Room:
 
 def by(spec: dict[tuple[CallStage, AgentRole], dict[str, Any]]) -> Script:
     """The standard answer, changed for some (stage, role) pairs."""
-    return lambda r: answer(r, **spec.get((r.stage, r.role), {}))
+    return lambda r: answer(r, **spec.get((r.stage, AgentRole(r.role)), {}))

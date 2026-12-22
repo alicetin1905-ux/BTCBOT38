@@ -88,7 +88,7 @@ def test_full_meeting_reaches_a_candidate() -> None:
 def test_first_round_is_independent_and_parallel() -> None:
     marks = {r: f"private thought of {r.value}" for r in R}
     room = Room(lambda q: answer(q, **({} if q.stage is S.CHALLENGE
-                else {"recommendation": marks[q.role]})), delay=0.01)  # fmt: skip
+                else {"recommendation": marks[R(q.role)]})), delay=0.01)  # fmt: skip
     room.decide()
     first = room.provider.of(S.INITIAL)
     assert {q.role for q in first} == set(R)
@@ -235,7 +235,7 @@ def test_evidence_must_point_at_a_single_value() -> None:
 
 # ------------------------------------------- 3. missing agent responses
 @pytest.mark.parametrize("role", list(R))
-@pytest.mark.parametrize("stage", list(S))
+@pytest.mark.parametrize("stage", [s for s in S if s is not S.REVIEW])
 def test_any_missing_answer_means_no_trade(stage: Any, role: Any) -> None:
     def script(q: AiRequest) -> Any:
         if (q.stage, q.role) == (stage, role):
@@ -370,7 +370,7 @@ def test_weights_per_agent() -> None:
     points = {R.TREND: 100, R.LIQUIDITY_SMC: 90, R.MOMENTUM_VOLUME: 80, R.RISK_CONTRARIAN: 60,
               R.HEAD_TRADER: 70}  # fmt: skip
     d = Room(
-        lambda q: answer(q, **({} if q.stage is S.CHALLENGE else {"score": points[q.role]}))
+        lambda q: answer(q, **({} if q.stage is S.CHALLENGE else {"score": points[R(q.role)]}))
     ).decide()
     # 25 + 22.5 + 16 + 10.5 (head, 15%) + 9 (risk, 15%)
     assert d.final_score == pytest.approx(83.0)
@@ -794,7 +794,7 @@ def test_the_order_in_which_answers_arrive_does_not_matter(usable: bool) -> None
     complete = room.provider.complete
 
     async def last_agent_first(request: AiRequest) -> AiAnswer:
-        await asyncio.sleep(0.01 * (len(R) - list(R).index(request.role)))
+        await asyncio.sleep(0.01 * (len(R) - list(R).index(R(request.role))))
         return await complete(request)
 
     room.provider.complete = last_agent_first  # type: ignore[method-assign]
@@ -856,7 +856,7 @@ def test_changed_instructions_need_a_new_version() -> None:
         S.FINAL: (d.initial_assessments, debate, d.revised_assessments),
     }
     parts = [prompts.SYSTEM, prompts.shared_text(snap)]
-    for stage in S:
+    for stage in told:
         for role in R:
             parts.append(prompts.task_text(stage, role, *told[stage]))
             parts.append(json.dumps(prompts.answer_schema(stage, role, snap)))

@@ -16,7 +16,13 @@ from typing import Any
 from btcbot.committee.engine import Committee
 from btcbot.committee.provider import AiAnswer, AiRequest, AiUsage, ProviderError
 from btcbot.config.models import CommitteeConfig
-from btcbot.contracts.committee import AiCall, CallStatus, CommitteeDecision, CommitteeOutcome
+from btcbot.contracts.committee import (
+    AiCall,
+    CallStage,
+    CallStatus,
+    CommitteeDecision,
+    CommitteeOutcome,
+)
 from btcbot.storage.committee_repo import CommitteeRepository, text_id
 from btcbot.storage.db import connect
 
@@ -79,7 +85,8 @@ async def verify(repo: CommitteeRepository, decision_id: str) -> Verification:
     snapshot = repo.snapshot(decision.snapshot_id)  # its id is checked against its content
     if snapshot is None:
         return Verification(False, ("the snapshot is not stored",))
-    calls = repo.calls(decision_id)
+    # The Trade Supervisor asks after the committee has finished.
+    calls = [c for c in repo.calls(decision_id) if c.stage is not CallStage.REVIEW]
     broken = [
         f"{c.role.value} {c.stage.value}: the stored request is incomplete or changed"
         for c in calls
