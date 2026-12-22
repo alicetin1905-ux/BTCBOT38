@@ -163,6 +163,35 @@ training_days = 90
 validation_days = 30
 out_of_sample_days = 30
 intrabar_assumption = "STOP_FIRST"
+holdout_days = 180                 # the newest part; used once, after all other stages passed
+context_days = 60                  # candles before the first decision of a part
+part_days = 60                     # decisions are calculated in parts of this length
+spread_bps = 1.0                   # ASSUMPTION; half of it is paid at every fill
+impact_coefficient = 1.0           # ASSUMPTION: impact = c x recent range x sqrt(size / volume)
+impact_bars = 12                   # 5M bars before the fill
+instrument_days = 30               # contract steps are read from the candles of this period
+min_notional = 5.0                 # ASSUMPTION
+adverse_funding_pct = 0.01         # per 8 hours, always paid: only in the cost scenarios
+
+# When a stage counts as passed. Fixed on 2026-12-22, before the first result (D-097).
+[validation]
+max_drawdown_pct = 30.0
+min_profit_factor = 1.0            # the lower confidence bound must be positive as well
+bootstrap_samples = 5000
+confidence_pct = 95.0              # two-sided interval, resampled per week
+min_windows_positive = 0.55        # of the out-of-sample windows with trades
+min_fold_trades = 10               # fewer in training: the standard parameters are used
+max_overfit_probability = 0.50     # from combinations of periods (CSCV)
+overfit_blocks = 10
+min_variants_positive = 0.70       # of the neighbouring parameter sets
+cost_multipliers = [1.5, 2.0]      # must stay profitable at the first, the second is reported
+monte_carlo_runs = 5000
+monte_carlo_max_drawdown_pct = 40.0  # 95th percentile
+ruin_loss_pct = 50.0
+max_ruin_probability = 0.01
+max_loss_probability = 0.05        # of ending below the start
+min_regimes = 2                    # with enough trades and a positive average
+min_holdout_trades = 30
 
 [data]
 # Public market data only. Hosts are validated against an allow-list of Bybit

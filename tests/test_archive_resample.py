@@ -47,9 +47,9 @@ def row(sec_offset: str, price: str, size: str, symbol: str = "BTCUSDT") -> str:
     return f"{ts},{symbol},Buy,{size},{price},PlusTick,id,0,{size},{quote},0"
 
 
-async def lines_of(rows: list[str]) -> AsyncIterator[str]:
+async def lines_of(rows: list[str]) -> AsyncIterator[list[str]]:
     for r in rows:
-        yield r
+        yield [r]
 
 
 def agg(rows: list[str], carry_in: str | None = "98") -> TradeAggregator:

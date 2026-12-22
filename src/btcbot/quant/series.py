@@ -132,7 +132,8 @@ class Bars:
         segments.append(Segment(start, len(candles)))
 
         def col(name: str) -> FloatArray:
-            return np.array([float(getattr(c, name)) for c in candles], dtype=np.float64)
+            values = [getattr(c, name) for c in candles]
+            return np.array([np.nan if v is None else float(v) for v in values], dtype=np.float64)
 
         return Bars(
             symbol=symbol,

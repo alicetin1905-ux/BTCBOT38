@@ -96,18 +96,18 @@ rank. `tests/test_architecture.py` enforces this and also checks that:
 | 8 | `strategies` | Strategy interface and strategies A–D | 8 | **Implemented**; none validated |
 | 8 | `committee` | Five-agent committee, debate, scoring | 7 | **Implemented**; no real model has answered yet |
 | 9 | `supervisor` | Trade Supervisor review | 11 | Planned |
-| 10 | `account` | Account Engine: balance, equity, margin, PnL | 9 | Planned |
-| 11 | `risk` | Risk Engine: sizing, limits, daily lock, portfolio exposure | 9 | Planned |
-| 12 | `state` | Trade state machine with persistence and audit | 9 | Planned |
-| 13 | `execution` | Paper execution: fills, fees, slippage, funding, TPs | 9 | Planned |
+| 10 | `account` | Account Engine: balance, equity, margin, PnL | 9 | **Implemented** |
+| 11 | `risk` | Risk Engine: sizing, limits, daily lock, portfolio exposure | 9 | **Implemented** |
+| 12 | `state` | Trade state machine with persistence and audit | 9 | **Implemented** |
+| 13 | `execution` | Paper execution: fills, fees, slippage, funding, TPs | 9 | **Implemented** |
 | 14 | `memory` | Trade memory, snapshots, similar setups, counterfactuals | 11 | Planned |
-| 14 | `backtest` | Event-driven backtester, walk-forward, Monte Carlo | 10 | Planned |
-| 15 | `tournament` | Strategy leaderboard, ablation, promotion governance | 8/10 | **Implemented**; validation runs in Phase 10 |
-| 15 | `challenger` | Strategy Challenger (writes proposals, never strategies) | 11 | Planned |
-| 16 | `reporting` | Daily/weekly/monthly reports (Brussels time) | 12 | Planned |
-| 16 | `watchdog` | Health monitoring, entry blocking | 2+/13 | Planned |
-| 17 | `orchestrator` | Live loop wiring modules together | 9+ | Planned |
-| 18 | `api` | FastAPI HTTP layer | 1 (min.) / 12 | **Implemented (health, config, tournament)** |
+| 14 | `tournament` | Strategy leaderboard, ablation, promotion governance | 8 | **Implemented** |
+| 15 | `backtest` | Historical simulation, validation, final test, report | 10 | **Implemented** |
+| 16 | `challenger` | Strategy Challenger (writes proposals, never strategies) | 11 | Planned |
+| 17 | `reporting` | Daily/weekly/monthly reports (Brussels time) | 12 | Planned |
+| 17 | `watchdog` | Health monitoring, entry blocking | 2+/13 | Planned |
+| 18 | `orchestrator` | Live loop wiring modules together | 9+ | Planned |
+| 19 | `api` | FastAPI HTTP layer | 1 (min.) / 12 | **Implemented (health, config, tournament)** |
 
 The frontend (`frontend/`, React + TypeScript) consumes only `api` and is planned for
 Phase 12.
@@ -115,8 +115,9 @@ Phase 12.
 Where the ranks put a module in order matters for two pairs:
 - `risk` (11) imports `account` (10). Equity comes from the Account Engine; sizing comes
   from the Risk Engine.
-- `backtest` (14) imports `risk` and `execution`, so backtests use the **same** risk and
-  execution code as paper trading. There is no separate copy that could drift.
+- `backtest` (15) imports `risk` and `execution`, so backtests use the **same** risk and
+  execution code as paper trading. There is no separate copy that could drift. It also imports
+  `tournament` (14) to hand its verdicts to the strategy register (D-104).
 
 ## 5. Contracts (implemented)
 
@@ -349,12 +350,42 @@ MarketStep (closed bar, or seconds of trades) ─► PaperEngine.step
 | `storage/paper_repo` | One transaction per change; refuses a process with old state |
 
 - The engine receives market data as `MarketStep` and cannot fetch any. History and live data use
-  the same code, so the backtester of Phase 10 can use this engine.
+  the same code: the backtester of Phase 10 uses this engine.
 - A database holds one account: `PAPER`, or `STUDY` for simulated history (D-087). It cannot change.
 - Whether a strategy is approved is read from the registry, not taken from the proposer.
 - Nothing connects live data, the committee and this engine yet (orchestrator).
 
-## 10. Database design (tables of Phases 2–9 implemented; rest planned)
+## 9g. Historical simulation and validation (implemented in Phase 10)
+
+```
+stored candles ─► signals (every strategy and 42 neighbours, every 5M close; parallel, cached)
+                      │
+                      ▼
+       propose ─► Risk Engine ─► paper engine on a STUDY account ◄── bars, slippage, contract steps
+                      │  one account per strategy, per neighbour, per cost scenario, and one for all
+                      ▼
+ figures ─► walk-forward, overfitting, costs, Monte Carlo, regimes ─► verdict per stage ─► report
+                      │ only if all of them pass
+                      ▼
+              final test period (once per version) ─► strategy register ─► a person decides
+```
+
+| Module | Role |
+|---|---|
+| `data/monthly` | 5M candles from Bybit's monthly export, 2020 to January 2025 (D-094) |
+| `backtest/signals` | Signals per part of the period, with a file cache keyed by code, data and settings |
+| `backtest/market` | Bars as `MarketStep`, slippage and contract steps from earlier candles only (D-099, D-100) |
+| `backtest/simulate` | One account in order of time, on the engine of Phase 9 (D-095) |
+| `backtest/metrics`, `statistics` | Figures, confidence intervals, Monte Carlo, overfitting (D-102) |
+| `backtest/validation` | Walk-forward and the verdict per stage, with the limits of `[validation]` (D-097) |
+| `backtest/study` | The complete run, the final test (D-098) and the leakage check |
+| `backtest/report` | One HTML page without outside files, and CSV |
+
+- The run id is a hash of code, data, settings, coins and period. The same id with another result
+  is an error, not a new row.
+- The simulated accounts live in memory. The paper account cannot be reached from here.
+
+## 10. Database design (tables of Phases 2–10 implemented; rest planned)
 
 SQLite (WAL mode) through a thin repository layer with numbered SQL migrations. Decimal
 values are stored as TEXT so they round-trip exactly. Timestamps are stored as INTEGER
@@ -389,7 +420,8 @@ tables. The tables of Phases 10 and 11 are still **design only**.
 | `paper_account`, `paper_orders`, `paper_positions`, `paper_fills`, `paper_marks` | ids | Paper execution; last price per coin | 9 (created) |
 | `account_ledger` | append-only | Every cash movement: PnL, fee, funding | 9 (created) |
 | `daily_risk_state` | trading_day (Brussels) | Start-of-day equity, trades, lock. Survives restarts; the database refuses a reset | 9 (created) |
-| `backtest_runs`, `backtest_trades` | run_id | Reproducible backtest output | 10 |
+| `backtest_runs`, `backtest_trades`, `backtest_equity` | run_id | Complete studies, their journals and daily curves. Append-only | 10 (created) |
+| `holdout_uses`, `holdout_results` | strategy, version, parameters | Every look at the final test period, once per version. Append-only | 10 (created) |
 | `research_proposals` | id | Challenger hypotheses (never applied automatically) | 11 |
 
 Order books and public trades go to recording files instead of tables (D-045).

@@ -326,6 +326,43 @@ class BacktestConfig(Contract):
     validation_days: int = Field(gt=0)
     out_of_sample_days: int = Field(gt=0)
     intrabar_assumption: Literal["STOP_FIRST"]
+    holdout_days: int = Field(ge=30)
+    context_days: int = Field(ge=45)  # 200 bars of 4H need 34 days
+    part_days: int = Field(ge=1)
+    spread_bps: Decimal = Field(ge=0, le=100)
+    impact_coefficient: Decimal = Field(ge=0, le=10)
+    impact_bars: int = Field(ge=1)
+    instrument_days: int = Field(ge=7)
+    min_notional: Decimal = Field(ge=0)
+    adverse_funding_pct: Decimal = Field(ge=0, le=1)
+
+
+class ValidationConfig(Contract):
+    max_drawdown_pct: Decimal = Field(gt=0, le=100)
+    min_profit_factor: Decimal = Field(ge=1)
+    bootstrap_samples: int = Field(ge=1000)
+    confidence_pct: Decimal = Field(ge=90, lt=100)
+    min_windows_positive: Decimal = Field(ge=Decimal("0.5"), le=1)
+    min_fold_trades: int = Field(ge=1)
+    max_overfit_probability: Decimal = Field(gt=0, le=Decimal("0.5"))
+    overfit_blocks: int = Field(ge=4, le=16)
+    min_variants_positive: Decimal = Field(ge=Decimal("0.5"), le=1)
+    cost_multipliers: tuple[Decimal, Decimal]
+    monte_carlo_runs: int = Field(ge=1000)
+    monte_carlo_max_drawdown_pct: Decimal = Field(gt=0, le=100)
+    ruin_loss_pct: Decimal = Field(gt=0, le=100)
+    max_ruin_probability: Decimal = Field(ge=0, le=Decimal("0.05"))
+    max_loss_probability: Decimal = Field(ge=0, le=Decimal("0.25"))
+    min_regimes: int = Field(ge=2)
+    min_holdout_trades: int = Field(ge=30)
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        if self.overfit_blocks % 2:
+            raise ValueError("overfit_blocks must be even")
+        if not 1 < self.cost_multipliers[0] <= self.cost_multipliers[1]:
+            raise ValueError("cost multipliers must make trading dearer, in rising order")
+        return self
 
 
 _PUBLIC_HOSTS = {
@@ -653,6 +690,7 @@ class AppConfig(Contract):
     portfolio: PortfolioConfig
     paper: PaperConfig
     backtest: BacktestConfig
+    validation: ValidationConfig
     data: DataConfig
     quant: QuantConfig
     regime: RegimeConfig

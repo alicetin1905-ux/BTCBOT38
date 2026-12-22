@@ -23,8 +23,9 @@ loudly instead of being misread.
 
 from __future__ import annotations
 
+import asyncio
 import zlib
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
@@ -111,6 +112,55 @@ class TradeAggregator:
         self.trades += 1
         return True
 
+    def add_rows(self, rows: Iterable[str], columns: Mapping[str, int]) -> None:
+        """The same as ``add`` for every CSV row; a row that cannot be read is rejected.
+
+        Archives hold millions of rows a day, so this loop avoids repeated conversions.
+        """
+        sym_at, ts_at = columns["symbol"], columns["timestamp"]
+        size_at, price_at = columns["size"], columns["price"]
+        quote_at, symbol = columns["foreignNotional"], self.symbol
+        zero = Decimal(0)
+        price_text, price = "", zero
+        bucket_end, bar = -1, None  # the current window; -1 = none yet
+        for row in rows:
+            if not row:
+                continue
+            cols = row.split(",")
+            try:
+                if cols[sym_at] != symbol:
+                    self.rejected += 1
+                    continue
+                ts_ms = parse_ts_ms(cols[ts_at])
+                if cols[price_at] != price_text:
+                    price, price_text = Decimal(cols[price_at]), cols[price_at]
+                size, quote = Decimal(cols[size_at]), Decimal(cols[quote_at])
+            except (IndexError, ValueError, InvalidOperation):
+                self.rejected += 1
+                price_text = ""
+                continue
+            if bar is None or not (
+                bucket_end - _BAR_MS <= ts_ms < bucket_end
+                and price > zero
+                and size > zero
+                and quote >= zero
+            ):
+                if self.add(ts_ms, price, size, quote):
+                    bucket_end = ts_ms - ts_ms % _BAR_MS + _BAR_MS
+                    bar = self.bars[bucket_end - _BAR_MS]
+                continue
+            self._seq += 1
+            key = (ts_ms, self._seq)
+            if key >= bar.close_key:
+                bar.close, bar.close_key = price, key
+            if price > bar.high:
+                bar.high = price
+            elif price < bar.low:
+                bar.low = price
+            bar.volume += size
+            bar.turnover += quote
+            self.trades += 1
+
     @property
     def last_price(self) -> Decimal | None:
         """Last trade price of the day (or the carry-in if there were no trades)."""
@@ -178,63 +228,51 @@ class ArchiveDay:
     undetermined_bars: int  # leading windows skipped for lack of a carry-in
 
 
-async def _lines(chunks: AsyncIterator[bytes]) -> AsyncIterator[str]:
+async def _lines(chunks: AsyncIterator[bytes]) -> AsyncIterator[Sequence[str]]:
+    """Complete lines, in the portions in which they arrive."""
     inflater = zlib.decompressobj(wbits=16 + zlib.MAX_WBITS)
     pending = b""
     async for chunk in chunks:
-        pending += inflater.decompress(chunk)
-        *complete, pending = pending.split(b"\n")
-        for line in complete:
-            yield line.decode("utf-8").rstrip("\r")
+        head, newline, tail = inflater.decompress(chunk).rpartition(b"\n")
+        if not newline:
+            pending += tail
+            continue
+        text = (pending + head).decode("utf-8").replace("\r", "")
+        pending = tail
+        yield text.split("\n")
     pending += inflater.flush()
     if pending.strip():
-        yield pending.decode("utf-8").rstrip("\r")
+        yield pending.decode("utf-8").replace("\r", "").split("\n")
 
 
 async def aggregate_lines(
-    symbol: str, day: date, lines: AsyncIterator[str], carry_in: Decimal | None = None
+    symbol: str,
+    day: date,
+    portions: AsyncIterator[Sequence[str]],
+    carry_in: Decimal | None = None,
 ) -> TradeAggregator:
     agg = TradeAggregator(symbol, day, carry_in)
     header: dict[str, int] | None = None
-    async for line in lines:
-        if not line:
-            continue
-        cols = line.split(",")
+    async for lines in portions:
+        rows = iter(lines)
         if header is None:
-            header = {name: i for i, name in enumerate(cols)}
+            first = next((x for x in rows if x), None)
+            if first is None:
+                continue
+            header = {name: i for i, name in enumerate(first.split(","))}
             missing = [c for c in REQUIRED_COLUMNS if c not in header]
             if missing:
                 raise ArchiveError(f"archive format changed; missing columns {missing}")
-            continue
-        try:
-            if cols[header["symbol"]] != symbol:
-                agg.rejected += 1
-                continue
-            agg.add(
-                parse_ts_ms(cols[header["timestamp"]]),
-                Decimal(cols[header["price"]]),
-                Decimal(cols[header["size"]]),
-                Decimal(cols[header["foreignNotional"]]),
-            )
-        except (IndexError, ValueError, InvalidOperation):
-            agg.rejected += 1
+        agg.add_rows(rows, header)
     if header is None:
         raise ArchiveError("archive file is empty")
     return agg
 
 
-async def fetch_day(
-    client: httpx2.AsyncClient,
-    base_url: str,
-    symbol: str,
-    day: date,
-    now: datetime,
-    carry_in: Decimal | None = None,
-) -> ArchiveDay:
-    """Download and aggregate one completed UTC day into 5M candles.
-
-    ``carry_in`` is the last trade price before the day (see module docstring).
-    """
+async def fetch_trades(
+    client: httpx2.AsyncClient, base_url: str, symbol: str, day: date, now: datetime
+) -> tuple[TradeAggregator, int]:
+    """Download and aggregate one completed UTC day. Also returns the compressed size."""
     day_end = datetime.combine(day + timedelta(days=1), time(0), tzinfo=UTC)
     if day_end > now:
         raise ArchiveError(f"{day} is not a completed UTC day yet")
@@ -253,12 +291,47 @@ async def fetch_day(
                 yield chunk
 
         try:
-            agg = await aggregate_lines(symbol, day, _lines(counted()), carry_in)
+            agg = await aggregate_lines(symbol, day, _lines(counted()))
         except zlib.error as exc:
             raise ArchiveError(f"{url}: corrupt gzip stream: {exc}") from exc
+    return agg, size
+
+
+def fetch_trades_alone(
+    base_url: str, symbol: str, day: date, now: datetime
+) -> tuple[TradeAggregator, int]:
+    """``fetch_trades`` for a worker process, with its own connection."""
+
+    async def run() -> tuple[TradeAggregator, int]:
+        async with httpx2.AsyncClient(timeout=120) as client:
+            return await fetch_trades(client, base_url, symbol, day, now)
+
+    return asyncio.run(run())
+
+
+async def fetch_day(
+    client: httpx2.AsyncClient,
+    base_url: str,
+    symbol: str,
+    day: date,
+    now: datetime,
+    carry_in: Decimal | None = None,
+) -> ArchiveDay:
+    """One completed UTC day as 5M candles.
+
+    ``carry_in`` is the last trade price before the day (see module docstring).
+    """
+    return finish_day(await fetch_trades(client, base_url, symbol, day, now), now, carry_in)
+
+
+def finish_day(
+    fetched: tuple[TradeAggregator, int], now: datetime, carry_in: Decimal | None
+) -> ArchiveDay:
+    agg, size = fetched
+    agg.carry_in = carry_in
     return ArchiveDay(
-        symbol,
-        day,
+        agg.symbol,
+        agg.day,
         agg.candles(now),
         agg.trades,
         agg.rejected,

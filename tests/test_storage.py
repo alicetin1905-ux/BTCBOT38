@@ -50,10 +50,10 @@ def repo() -> MarketRepository:
 def test_migrations_are_idempotent(tmp_path: Path) -> None:
     path = tmp_path / "t.sqlite"
     conn = db.connect(path)
-    assert db.applied_versions(conn) == [1, 2, 3, 4, 5, 6]
+    assert db.applied_versions(conn) == [1, 2, 3, 4, 5, 6, 7]
     assert db.migrate(conn) == []
     conn.close()
-    assert db.applied_versions(db.connect(path)) == [1, 2, 3, 4, 5, 6]
+    assert db.applied_versions(db.connect(path)) == [1, 2, 3, 4, 5, 6, 7]
 
 
 def test_unknown_migration_in_database_is_refused(tmp_path: Path) -> None:

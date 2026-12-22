@@ -29,7 +29,12 @@ from btcbot.contracts.market import (
 from btcbot.core.time import from_epoch_ms, to_epoch_ms
 
 #: Default preference when several sources hold the same bar.
-SOURCE_PREFERENCE: tuple[DataSource, ...] = ("bybit.rest", "bybit.ws", "bybit.archive")
+SOURCE_PREFERENCE: tuple[DataSource, ...] = (
+    "bybit.rest",
+    "bybit.ws",
+    "bybit.archive",
+    "bybit.monthly",
+)
 
 _VALUE_FIELDS = ("open", "high", "low", "close", "volume", "turnover")
 
@@ -111,6 +116,32 @@ class MarketRepository:
                 best[t] = c
         return [best[t] for t in sorted(best)]
 
+    def prices(
+        self, symbol: str, timeframe: Timeframe, start: datetime, end: datetime
+    ) -> dict[datetime, tuple[Decimal, Decimal, Decimal, Decimal, Decimal]]:
+        """(open, high, low, close, volume) per open time in [start, end): the same bars as
+        ``get_candles``, for simulations that read millions of them."""
+        rank = {s: i for i, s in enumerate(SOURCE_PREFERENCE)}
+        rows = self._conn.execute(
+            "SELECT open_time_ms, source, open, high, low, close, volume FROM candles"
+            " WHERE symbol=? AND timeframe=? AND open_time_ms>=? AND open_time_ms<?",
+            (symbol, timeframe.value, to_epoch_ms(start), to_epoch_ms(end)),
+        )
+        best: dict[int, sqlite3.Row] = {}
+        for r in rows:
+            if r[0] not in best or rank[r[1]] < rank[best[r[0]][1]]:
+                best[r[0]] = r
+        return {
+            from_epoch_ms(t): (
+                Decimal(r[2]),
+                Decimal(r[3]),
+                Decimal(r[4]),
+                Decimal(r[5]),
+                Decimal(r[6]),
+            )
+            for t, r in sorted(best.items())
+        }
+
     def last_open_time(
         self, symbol: str, timeframe: Timeframe, sources: Sequence[DataSource] = SOURCE_PREFERENCE
     ) -> datetime | None:
@@ -144,7 +175,7 @@ class MarketRepository:
                 low=Decimal(r["low"]),
                 close=Decimal(r["close"]),
                 volume=Decimal(r["volume"]),
-                turnover=Decimal(r["turnover"]),
+                turnover=Decimal(r["turnover"]) if r["turnover"] else None,
                 confirmed=True,
             )
 
@@ -313,7 +344,7 @@ def _candle_row(c: Candle) -> tuple[object, ...]:
         str(c.low),
         str(c.close),
         str(c.volume),
-        str(c.turnover),
+        "" if c.turnover is None else str(c.turnover),  # empty = unknown
         to_epoch_ms(c.source_ts),
         to_epoch_ms(c.ingest_ts),
     )

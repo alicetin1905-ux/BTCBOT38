@@ -3,7 +3,9 @@
 probe              check REST / WebSocket / archive reachability
 discover           fetch Bybit linear instruments (REST) and store them
 backfill-archive   build candles from public trade archives
+backfill-monthly   candles from the monthly kline export (2020 to 2025-01)
 backfill-rest      fetch klines via REST
+backfill-funding   fetch funding rates via REST
 live               run the live WebSocket service for N seconds
 quality            show recent data-quality events
 """
@@ -26,6 +28,8 @@ from btcbot.contracts.common import Timeframe
 from btcbot.core.time import utc_now
 from btcbot.data.ingest import (
     backfill_archive,
+    backfill_funding,
+    backfill_monthly,
     backfill_rest,
     discover_instruments,
     rest_failure_event,
@@ -113,7 +117,14 @@ async def cmd_backfill_archive(
 
     async with httpx2.AsyncClient(timeout=120) as http:
         reports = await backfill_archive(
-            http, cfg.archive_base_url, repo, a.symbol, days, _tfs(a.timeframes), on_day=progress
+            http,
+            cfg.archive_base_url,
+            repo,
+            a.symbol,
+            days,
+            _tfs(a.timeframes),
+            on_day=progress,
+            jobs=a.jobs,
         )
     _print(
         {
@@ -127,6 +138,54 @@ async def cmd_backfill_archive(
         }
     )
     return 0 if all(r.status == "ok" for r in reports) else 1
+
+
+def _months(first: str, last: str) -> list[date]:
+    a, b = date.fromisoformat(f"{first}-01"), date.fromisoformat(f"{last}-01")
+    n = (b.year - a.year) * 12 + b.month - a.month
+    count = [a.month - 1 + i for i in range(n + 1)]
+    return [date(a.year + m // 12, m % 12 + 1, 1) for m in count]
+
+
+async def cmd_backfill_monthly(
+    cfg: DataConfig, repo: MarketRepository, a: argparse.Namespace
+) -> int:
+    async with httpx2.AsyncClient(timeout=120) as http:
+        reports = await backfill_monthly(
+            http, cfg.archive_base_url, repo, a.symbol, _months(a.start, a.end), _tfs(a.timeframes)
+        )
+    _print(
+        {
+            "months": len(reports),
+            "ok": sum(r.status == "ok" for r in reports),
+            "bars": sum(r.bars for r in reports),
+            "conflicts": sum(r.ingest.conflicts for r in reports),
+            "not_ok": {
+                f"{r.month:%Y-%m}": r.error or f"{r.bars} bars" for r in reports if r.status != "ok"
+            },
+            "note": "fill incomplete months with backfill-archive",
+        }
+    )
+    return 0 if all(r.status == "ok" for r in reports) else 1
+
+
+async def cmd_backfill_funding(
+    cfg: DataConfig, repo: MarketRepository, a: argparse.Namespace
+) -> int:
+    end = utc_now()
+    async with _rest(cfg) as rest:
+        try:
+            got, new = await backfill_funding(
+                rest, repo, a.symbol, end - timedelta(days=a.days), end
+            )
+        except RestError as exc:
+            repo.record_quality_events(
+                [rest_failure_event(exc, "backfill-funding", symbol=a.symbol)]
+            )
+            _print({"ok": False, "error": str(exc)[:300], "recorded": "quality event"})
+            return 2
+    _print({"ok": True, "rates": got, "new": new})
+    return 0
 
 
 async def cmd_backfill_rest(cfg: DataConfig, repo: MarketRepository, a: argparse.Namespace) -> int:
@@ -212,6 +271,15 @@ def main(argv: list[str] | None = None) -> int:
     ba.add_argument("--days", type=int, default=1)
     ba.add_argument("--end", help="last UTC day (default: yesterday)")
     ba.add_argument("--timeframes", default="5,15,30,60,240,D")
+    ba.add_argument("--jobs", type=int, default=1, help="days read at the same time")
+    bm = sub.add_parser("backfill-monthly")
+    bm.add_argument("--symbol", default="BTCUSDT")
+    bm.add_argument("--start", required=True, help="first month, for example 2022-01")
+    bm.add_argument("--end", required=True, help="last month; the export ends in 2025-01")
+    bm.add_argument("--timeframes", default="5,15,30,60,240,D")
+    bf = sub.add_parser("backfill-funding")
+    bf.add_argument("--symbol", default="BTCUSDT")
+    bf.add_argument("--days", type=int, default=30)
     br = sub.add_parser("backfill-rest")
     br.add_argument("--symbol", default="BTCUSDT")
     br.add_argument("--timeframe", default="5")
@@ -233,7 +301,9 @@ def main(argv: list[str] | None = None) -> int:
     handlers = {
         "discover": cmd_discover,
         "backfill-archive": cmd_backfill_archive,
+        "backfill-monthly": cmd_backfill_monthly,
         "backfill-rest": cmd_backfill_rest,
+        "backfill-funding": cmd_backfill_funding,
         "live": cmd_live,
     }
     if a.cmd == "quality":

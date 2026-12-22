@@ -165,9 +165,10 @@ def vwap(open_time: tuple[datetime, ...], turnover: FloatArray, volume: FloatArr
     """Session VWAP anchored at 00:00 UTC: cumulative turnover / volume.
 
     Fail-closed: a day whose 00:00 bar is not in the segment (the segment
-    starts mid-day) gets NaN for that day. NaN until volume > 0.
+    starts mid-day) gets NaN for that day. NaN until volume > 0, and from the first bar
+    of a day whose turnover the source does not give.
     """
-    _check(turnover, 1)
+    _check(np.nan_to_num(turnover, nan=0.0, posinf=np.inf, neginf=-np.inf), 1)
     _check(volume, 1)
     if len(open_time) != len(volume):
         raise IndicatorError("length mismatch")

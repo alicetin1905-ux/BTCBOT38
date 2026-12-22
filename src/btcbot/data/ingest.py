@@ -6,7 +6,10 @@ revision, ordering and gap handling is identical for WS, REST and archive.
 
 from __future__ import annotations
 
+import asyncio
+from calendar import monthrange
 from collections.abc import Callable, Sequence
+from concurrent.futures import Future, ProcessPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
@@ -22,7 +25,16 @@ from btcbot.contracts.market import (
     QualitySeverity,
 )
 from btcbot.core.time import utc_now
-from btcbot.data.archive import ArchiveError, ArchiveMissingError, fetch_day
+from btcbot.data.archive import (
+    ArchiveError,
+    ArchiveMissingError,
+    TradeAggregator,
+    fetch_day,
+    fetch_trades,
+    fetch_trades_alone,
+    finish_day,
+)
+from btcbot.data.monthly import fetch_month
 from btcbot.data.quality import check_candle_series, find_gaps
 from btcbot.data.resample import resample
 from btcbot.data.rest_client import BybitRestClient, RestAccessBlockedError, RestError
@@ -166,16 +178,45 @@ async def backfill_archive(
     timeframes: Sequence[Timeframe],
     clock: Callable[[], datetime] = utc_now,
     on_day: Callable[[ArchiveDayReport], None] | None = None,
+    jobs: int = 1,
 ) -> list[ArchiveDayReport]:
     """Build 5M bars from archived trades and resample to the requested timeframes.
 
-    Days are processed in ascending order so each day's last price opens the
+    Days are stored in ascending order so each day's last price opens the
     next day's first bar (Bybit's kline convention, see ``data.archive``).
+    ``jobs`` days are downloaded and read at the same time; the result is the same.
     """
+    if jobs <= 1:
+        return await _store_days(http, base_url, repo, symbol, days, timeframes, clock, on_day)
+    with ProcessPoolExecutor(max_workers=jobs) as pool:
+        return await _store_days(
+            http, base_url, repo, symbol, days, timeframes, clock, on_day, (pool, 2 * jobs)
+        )
+
+
+async def _store_days(
+    http: httpx2.AsyncClient,
+    base_url: str,
+    repo: MarketRepository,
+    symbol: str,
+    days: Sequence[date],
+    timeframes: Sequence[Timeframe],
+    clock: Callable[[], datetime],
+    on_day: Callable[[ArchiveDayReport], None] | None,
+    ahead: tuple[ProcessPoolExecutor, int] | None = None,
+) -> list[ArchiveDayReport]:
+    todo = sorted(days)
+    running: dict[date, Future[tuple[TradeAggregator, int]]] = {}
     ingestor = CandleIngestor(repo, clock)
     reports = []
     carried: tuple[date, Decimal] | None = None  # (day it is valid for, price)
-    for day in sorted(days):
+    for n, day in enumerate(todo):
+        if ahead is not None:
+            for later in todo[n : n + ahead[1]]:
+                if later not in running:
+                    running[later] = ahead[0].submit(
+                        fetch_trades_alone, base_url, symbol, later, clock()
+                    )
         rep = ArchiveDayReport(day, "ok")
         day_start = datetime.combine(day, time(0), tzinfo=UTC)
         day_end = day_start + timedelta(days=1)
@@ -188,7 +229,12 @@ async def backfill_archive(
             )
         carried = None
         try:
-            archived = await fetch_day(http, base_url, symbol, day, clock(), carry_in)
+            fetched = (
+                await asyncio.wrap_future(running.pop(day))
+                if ahead is not None
+                else await fetch_trades(http, base_url, symbol, day, clock())
+            )
+            archived = finish_day(fetched, clock(), carry_in)
         except ArchiveMissingError as exc:
             rep.status, rep.error = "missing", str(exc)
             repo.record_quality_events([_window_event(symbol, day_start, day_end, str(exc))])
@@ -257,6 +303,64 @@ async def backfill_rest(
 ) -> IngestReport:
     candles = await rest.klines(symbol, timeframe, start, end)
     return CandleIngestor(repo, clock).ingest(candles)
+
+
+@dataclass
+class MonthReport:
+    month: date
+    status: str  # "ok" | "incomplete" | "missing" | "error"
+    bars: int = 0
+    ingest: IngestReport = field(default_factory=IngestReport)
+    error: str | None = None
+
+
+async def backfill_monthly(
+    http: httpx2.AsyncClient,
+    base_url: str,
+    repo: MarketRepository,
+    symbol: str,
+    months: Sequence[date],
+    timeframes: Sequence[Timeframe],
+    clock: Callable[[], datetime] = utc_now,
+    on_month: Callable[[MonthReport], None] | None = None,
+) -> list[MonthReport]:
+    """5M bars from the monthly kline export, with higher timeframes from complete windows."""
+    ingestor, reports = CandleIngestor(repo, clock), []
+    bars: list[Candle] = []
+    for month in sorted(months):
+        rep = MonthReport(month, "ok")
+        try:
+            found = await fetch_month(http, base_url, symbol, month, clock())
+        except ArchiveMissingError as exc:
+            rep.status, rep.error = "missing", str(exc)
+        except (ArchiveError, httpx2.HTTPError) as exc:
+            rep.status, rep.error = "error", f"{type(exc).__name__}: {exc}"
+        else:
+            rep.bars = len(found)
+            days = monthrange(month.year, month.month)[1]
+            if len(found) < days * (timedelta(days=1) // Timeframe.M5.duration):
+                rep.status = "incomplete"
+            rep.ingest.merge(ingestor.ingest(found))
+            bars += found
+        reports.append(rep)
+        if on_month:
+            on_month(rep)
+    # Files are cut at 21:00 UTC, so windows are formed over all of them together.
+    whole = {c.open_time: c for c in bars}
+    ordered = [whole[t] for t in sorted(whole)]
+    for tf in timeframes:
+        if tf is not Timeframe.M5 and ordered:
+            covered = ordered[-1].close_time
+            ingestor.ingest(resample(ordered, tf, covered, clock()))
+    return reports
+
+
+async def backfill_funding(
+    rest: BybitRestClient, repo: MarketRepository, symbol: str, start: datetime, end: datetime
+) -> tuple[int, int]:
+    """(rates received, rates that were new). Only from REST: funding is never estimated."""
+    found = await rest.funding_history(symbol, start, end)
+    return len(found), repo.save_funding(found)
 
 
 def missing_ranges(

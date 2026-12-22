@@ -28,8 +28,9 @@ from btcbot.contracts.common import (
 from btcbot.core.time import to_epoch_ms
 
 #: Where a record originated. ``bybit.archive`` = public.bybit.com /
-#: quote-saver historical dumps. There is deliberately no "synthetic" source.
-DataSource = Literal["bybit.rest", "bybit.ws", "bybit.archive"]
+#: quote-saver historical dumps. ``bybit.monthly`` = the monthly 5M kline export there.
+#: There is deliberately no "synthetic" source.
+DataSource = Literal["bybit.rest", "bybit.ws", "bybit.archive", "bybit.monthly"]
 
 
 class MarketRecord(Contract):
@@ -47,7 +48,7 @@ class Candle(MarketRecord):
     low: PositiveDecimal
     close: PositiveDecimal
     volume: NonNegativeDecimal  # base-asset quantity
-    turnover: NonNegativeDecimal  # quote (USDT) value
+    turnover: NonNegativeDecimal | None  # quote (USDT) value; None = the source has none
     confirmed: bool  # True only once the bar has closed
 
     @property

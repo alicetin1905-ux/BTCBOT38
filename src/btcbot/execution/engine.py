@@ -169,6 +169,11 @@ class PaperEngine:
     def pending(self) -> tuple[PaperOrder, ...]:
         return tuple(self._b.entries.values())
 
+    @property
+    def equity(self) -> Decimal:
+        """At the last valuation."""
+        return self._b.equity
+
     def snapshot(self, at: datetime) -> AccountSnapshot:
         """The account at the last known prices."""
         return self._snapshot(self._b, at, self._reserved(self._b))

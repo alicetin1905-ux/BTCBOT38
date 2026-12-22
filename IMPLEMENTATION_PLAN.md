@@ -18,7 +18,7 @@ earlier claims.
 | 7 | AI trading committee | **TESTED** | 2026-12-21. All 8 criteria pass with scripted answers. Not COMPLETE: no real model has answered yet (the user runs the live check on their own computer) |
 | 8 | Strategy engine and tournament | **COMPLETE** | 2026-12-21. All 7 criteria pass. No strategy is validated or approved. Started at the user's request while the live check of Phase 7 is open |
 | 9 | Risk, portfolio, account, paper execution, state machine | **COMPLETE** | 2026-12-21. All 11 criteria pass in tests with made-up contract specifications. Without real ones (D-029) every proposal is refused |
-| 10 | Backtesting and statistical validation | NOT_STARTED | |
+| 10 | Backtesting and statistical validation | **IN_PROGRESS** | Started 2026-12-22 |
 | 11 | Trade memory, supervisor, challenger | NOT_STARTED | |
 | 12 | Dashboard, reporting, operations | NOT_STARTED | |
 | 13 | Integration and certification | NOT_STARTED | |
@@ -705,6 +705,42 @@ falling market, only SHORT, and unknown funding. The settings were not adjusted 
 ### Remaining after this phase
 - Real contract specifications (D-029): the `probe` on the owner's computer decides how.
 - The process that connects live data, committee and paper engine (orchestrator).
+
+---
+
+## Phase 10 — Backtesting and statistical validation — IN_PROGRESS
+
+### Analysis findings (step A, 2026-12-22)
+- `PaperEngine` takes the same `MarketStep` for history and live data and has a STUDY account.
+- Signals do not depend on the account, so the slow part (analysis) is needed once for all scenarios.
+- Trade files are about 30 GB a year for BTC. Bybit's monthly 5M export covers 2020 to January 2025 and
+  is small. 11,421 of 11,422 overlapping BTC candles are identical; the other one is the last candle of
+  a file that stops halfway, which had not finished.
+- Not in history: order book, trade flow, events as they were known, funding (REST only), contract
+  specifications, and answers of the committee. None of it may be invented.
+
+### Plan
+1. Data: monthly export as a source, faster reading of the trade files, funding by REST, audit.
+2. `backtest` (rank 15): signals, market steps, simulation, figures.
+3. Limits for passing in `[validation]`, committed before the first real run.
+4. Validation: walk-forward, overfitting, neighbours, costs, Monte Carlo, regimes, final test period.
+5. Migration 0007, HTML and CSV report, CLI, evidence for the strategy register.
+6. Tests for the ten criteria, planted mistakes, leakage check, real run over about 5 years with BTC,
+   ETH, SOL and XRP, documentation.
+
+### Acceptance criteria (§42)
+| # | Criterion | Result |
+|---:|---|---|
+| 1 | No lookahead | open |
+| 2 | No future leakage | open |
+| 3 | Chronological execution | open |
+| 4 | Correct fees | open |
+| 5 | Correct funding | open |
+| 6 | Correct slippage | open |
+| 7 | Conservative intrabar assumptions | open |
+| 8 | Reproducibility | open |
+| 9 | Net performance metrics | open |
+| 10 | Consistent execution assumptions | open |
 
 ---
 

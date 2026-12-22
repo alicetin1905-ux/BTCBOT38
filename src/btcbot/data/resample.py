@@ -11,10 +11,17 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import datetime
+from decimal import Decimal
 
 from btcbot.contracts.common import Timeframe
 from btcbot.contracts.market import Candle
 from btcbot.data.bybit_parse import floor_time
+
+
+def _total(values: Sequence[Decimal | None]) -> Decimal | None:
+    """Unknown as soon as one part is unknown."""
+    known = [v for v in values if v is not None]
+    return sum(known, Decimal(0)) if len(known) == len(values) else None
 
 
 def resample(
@@ -60,7 +67,7 @@ def resample(
                 low=min(c.low for c in group),
                 close=group[-1].close,
                 volume=sum((c.volume for c in group), start=group[0].volume * 0),
-                turnover=sum((c.turnover for c in group), start=group[0].turnover * 0),
+                turnover=_total([c.turnover for c in group]),
                 confirmed=True,
             )
         )
