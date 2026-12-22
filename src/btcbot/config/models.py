@@ -667,6 +667,13 @@ class ChandelierStrategyConfig(Contract):
     max_stop_atr: Decimal = Field(gt=0)  # instead of the common one: the line is further away
 
 
+class FollowStrategyConfig(Contract):
+    version: Version
+    min_btc_atr: Decimal = Field(gt=0)  # one 1H candle of Bitcoin, close to close
+    max_share: Decimal = Field(gt=0, lt=1)  # of that, moved by the coin in its own ATR
+    stop_atr: Decimal = Field(gt=0)  # before stop_buffer_atr
+
+
 class StrategiesConfig(Contract):
     common: CommonStrategyConfig
     breakout: BreakoutStrategyConfig
@@ -676,6 +683,7 @@ class StrategiesConfig(Contract):
     drift: DriftStrategyConfig
     superflip: SuperflipStrategyConfig
     chandelier: ChandelierStrategyConfig
+    follow: FollowStrategyConfig
 
 
 class TournamentConfig(Contract):

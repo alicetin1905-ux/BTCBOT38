@@ -387,6 +387,13 @@ factor = 4.0
 zlsma_bars = 38
 max_stop_atr = 7.0                 # the line can be further away than max_stop_atr above
 
+# Chosen on 2020-2021 only (RESEARCH_LOG.md, round 5).
+[strategies.follow]
+version = "1.0.0"
+min_btc_atr = 2.0                  # 1H candle of Bitcoin
+max_share = 0.5                    # the coin moved less than this part of it, in its own ATR
+stop_atr = 1.75                    # from the 1H close; stop_buffer_atr comes on top
+
 [tournament]
 min_trades = 100                   # fewer closed trades: no rank and no conclusion
 min_trades_per_regime = 30

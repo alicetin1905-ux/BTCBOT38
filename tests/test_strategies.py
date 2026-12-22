@@ -33,6 +33,7 @@ from btcbot.strategies.catalog import STRATEGIES
 from btcbot.strategies.chandelier import Chandelier, chandelier, zlsma
 from btcbot.strategies.context import History, StrategyContext
 from btcbot.strategies.drift import Drift, drifting
+from btcbot.strategies.follow import Follow, last_move
 from btcbot.strategies.momentum import MomentumContinuation
 from btcbot.strategies.superflip import SuperFlip, supertrend
 from btcbot.strategies.sweep import SweepReversal
@@ -52,13 +53,16 @@ from tests.strategy_helpers import (
     context,
     drift_long,
     flow,
+    follow_long,
     history,
+    leader,
     mirror,
     momentum_long,
     moves,
     superflip_long,
     sweep_long,
     trend_long,
+    wave,
 )
 
 L, S = Direction.LONG, Direction.SHORT
@@ -72,6 +76,7 @@ CASES: dict[str, tuple[type[Strategy], Any, str]] = {
     "drift": (Drift, drift_long, "BULL_TREND"),
     "superflip": (SuperFlip, superflip_long, "BULL_TREND"),
     "chandelier": (Chandelier, chandelier_long, "BULL_TREND"),
+    "follow": (Follow, follow_long, "BULL_TREND"),
 }
 each = pytest.mark.parametrize("name", CASES)
 
@@ -211,17 +216,25 @@ def test_needs_a_convincing_5m_confirmation(name: str) -> None:
             (),
             set(CASES),
         ),
-        ("RANGE", (), {"breakout", "sweep", "drift", "superflip", "chandelier"}),
+        ("RANGE", (), {"breakout", "sweep", "drift", "superflip", "chandelier", "follow"}),
         ("BEAR_TREND", (), set()),
         ("BEAR_TREND", ("TREND_EXHAUSTION",), {"sweep"}),
-        ("BULL_TREND", ("TREND_EXHAUSTION",), {"sweep", "drift", "superflip", "chandelier"}),
+        (
+            "BULL_TREND",
+            ("TREND_EXHAUSTION",),
+            {"sweep", "drift", "superflip", "chandelier", "follow"},
+        ),
         (
             "BULL_TREND",
             ("VOLATILITY_EXPANSION",),
-            {"breakout", "trend", "momentum", "drift", "superflip", "chandelier"},
+            {"breakout", "trend", "momentum", "drift", "superflip", "chandelier", "follow"},
         ),
         ("BULL_TREND", ("EVENT_DRIVEN",), set()),
-        ("RANGE", ("LOW_VOLATILITY",), {"breakout", "sweep", "drift", "superflip", "chandelier"}),
+        (
+            "RANGE",
+            ("LOW_VOLATILITY",),
+            {"breakout", "sweep", "drift", "superflip", "chandelier", "follow"},
+        ),
     ],
 )
 def test_only_in_permitted_regimes(
@@ -462,7 +475,7 @@ def test_flow_without_a_full_window_or_execution_is_no_support(name: str) -> Non
         run(name, without=only, microstructure=flow(t, mid, cvd=None)).action
         is SignalAction.NO_TRADE
     )
-    if name in ("trend", "sweep", "drift", "superflip", "chandelier"):
+    if name in ("trend", "sweep", "drift", "superflip", "chandelier", "follow"):
         bad = flow(t, mid)
         poor = bad.model_copy(
             update={
@@ -511,7 +524,7 @@ def test_the_future_changes_nothing(name: str) -> None:
     after = [(p, p + 30, p - 30, p + 25, 500)] * 60
     longer = history([*bars, *after]).at(SYM, t, lambda d: btc_view(d, t))
     a = context(bars, regime)
-    b = replace(longer, regime=a.regime, missing=())
+    b = replace(longer, regime=a.regime, missing=(), leader=a.leader)  # it has its own test
     assert cls(cfg(), STUDY).evaluate(b) == cls(cfg(), STUDY).evaluate(a)
     assert a.snapshot_id == b.snapshot_id
     for tf, f in a.frames.items():
@@ -579,7 +592,7 @@ def test_identical_input_for_all_and_no_side_effects() -> None:
 # ------------------------------------------------------------------- identity
 def test_parameter_hash_changes_with_anything_that_can_change_a_signal() -> None:
     base = {cls.id: cls(cfg()).parameter_hash() for cls in STRATEGIES}
-    assert len(set(base.values())) == len(STRATEGIES) == 7
+    assert len(set(base.values())) == len(STRATEGIES) == 8
     assert {cls.id: cls(cfg()).parameter_hash() for cls in STRATEGIES} == base
     shared = cfg(strategies__common={"max_cost_r": Decimal("0.31")})
     assert all(cls(shared).parameter_hash() != base[cls.id] for cls in STRATEGIES)
@@ -597,6 +610,7 @@ GOLDEN = {
     ("momentum", "1.0.0"): "1016.6 1008.88542664 dd5717af285c",
     ("drift", "1.0.0"): "1007.5 974.31060405 32147e200551",
     ("superflip", "1.0.0"): "1057.5 1040.97316089 9601b6fac45a",
+    ("follow", "1.0.0"): "1003.0 993.73653472 cbc7cc325b7b",
     ("chandelier", "1.0.0"): "963.5 921.42311129 b384105800f0",
 }
 
@@ -888,7 +902,7 @@ def test_a_series_of_a_strategy_ends_with_the_frame_and_is_calculated_once() -> 
         a[0] = 1
 
 
-@pytest.mark.parametrize("name", ["drift", "superflip", "chandelier"])
+@pytest.mark.parametrize("name", ["drift", "superflip", "chandelier", "follow"])
 def test_slow_strategies_report_the_room_but_do_not_need_it(name: str) -> None:
     far = cfg(strategies__common={"min_room_r": Decimal(99)})
     cls, make, primary = CASES[name]
@@ -978,3 +992,49 @@ def test_chandelier_needs_the_turn_the_average_and_a_near_line() -> None:
     assert "outside 0.5-4" in why(near.evaluate(context(bars, "BULL_TREND")))
     slow = Chandelier(cfg(strategies__chandelier={"zlsma_bars": 90}), STUDY)
     assert "warm-up" in why(slow.evaluate(context(bars, "BULL_TREND")))
+
+
+# ---------------------------------------------------------- following Bitcoin
+def test_follow_needs_a_strong_bitcoin_and_a_coin_that_lags() -> None:
+    bars = follow_long()
+    own = last_move(context(bars).frames[H1])
+    assert own is not None
+    assert own == pytest.approx(0.3747, abs=1e-4)
+    assert "Bitcoin moved +1.90 ATR" in why(run("follow", leader=leader(bars, 1.9)))
+    assert "moved -4.00 ATR" in why(run("follow", leader=leader(bars, -4)))
+    lazy = cfg(strategies__follow={"max_share": Decimal("0.05")})  # it moved 9% of Bitcoin
+    assert "it has followed" in why(Follow(lazy, STUDY).evaluate(context(bars, "BULL_TREND")))
+    assert "Bitcoin itself" in why(run("follow", leader=None))
+    late = leader(bars[:-24])
+    assert "not of the same hour" in why(run("follow", leader=late))
+
+
+def test_a_move_is_measured_with_the_range_before_it() -> None:
+    f = context(follow_long()).frames[H1]
+    want = (f.close[-1] - f.close[-2]) / f.ind("atr")[-2]
+    assert last_move(f) == pytest.approx(float(want))
+
+
+def test_the_leader_is_the_last_closed_hour_of_bitcoin() -> None:
+    c = cfg()
+
+    def series(symbol: str, bars: list[Bar], tf: Timeframe) -> Any:
+        c5 = [x.model_copy(update={"symbol": symbol}) for x in candles(bars)]
+        end = c5[-1].close_time
+        return analyse(Bars.from_candles(resample(c5, tf, end, end) if tf != M5 else c5), c.quant)
+
+    waves = wave(600, 1000, 6, 96)
+    found = {("ETHUSDT", tf): series("ETHUSDT", waves, tf) for tf in (M5, M15, M30, H1, H4)}
+    found[SYM, H1] = series(SYM, wave(600, 2000, 9, 96), H1)
+    h = History(found, c)
+    t = START + timedelta(hours=40, minutes=35)
+    f = h.at("ETHUSDT", t, lambda d: None).leader
+    assert f is not None
+    assert f.closed_at == START + timedelta(hours=40)
+    assert float(f.close[-1]) > 1900  # of Bitcoin, not of the coin
+    assert h.at(SYM, t, lambda d: None).leader is None  # Bitcoin does not follow itself
+    # An hour without a new candle: stale, so no leader. The same without any candle.
+    cut = {**found, (SYM, H1): series(SYM, wave(456, 2000, 9, 96), H1)}
+    assert History(cut, c).at("ETHUSDT", t, lambda d: None).leader is None
+    del cut[SYM, H1]
+    assert History(cut, c).at("ETHUSDT", t, lambda d: None).leader is None

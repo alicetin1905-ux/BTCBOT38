@@ -32,7 +32,7 @@ from btcbot.contracts.analysis import (
 from btcbot.contracts.common import Bias, Direction, Timeframe
 from btcbot.contracts.events import EventRiskAssessment
 from btcbot.core.time import ensure_utc, floor
-from btcbot.events.risk import with_event_label
+from btcbot.events.risk import BTC, with_event_label
 from btcbot.microstructure.confirmation import candle_evidence, confirm
 from btcbot.quant.analysis import Analysis
 from btcbot.quant.series import FloatArray
@@ -191,6 +191,7 @@ class StrategyContext:
     regime_reasons: tuple[str, ...]  # why there is no regime
     events: EventRiskAssessment | None
     microstructure: MicrostructureAssessment | None
+    leader: Frame | None  # the trend candles of Bitcoin; None for Bitcoin itself or if stale
     _btc: BtcSource = field(repr=False, compare=False)
     _cfg: AppConfig = field(repr=False, compare=False)
 
@@ -279,9 +280,19 @@ class History:
             regime_reasons=reasons,
             events=events,
             microstructure=microstructure,
+            leader=self._leader(symbol, t),
             _btc=btc,
             _cfg=self.cfg,
         )
+
+    def _leader(self, symbol: str, t: datetime) -> Frame | None:
+        s = self._series.get((BTC, self.own[1]))
+        if symbol == BTC or s is None:
+            return None
+        n = s.a.bars.closed_by(t)
+        if n == 0 or t - s.a.bars.close_time(n - 1) >= self.own[1].duration:
+            return None
+        return Frame(s.a, n - 1, s)
 
     def _regime(
         self, symbol: str, f: Frame, events: EventRiskAssessment | None

@@ -59,6 +59,7 @@ OWN_CHANGES: dict[str, dict[str, tuple[Any, ...]]] = {
         "factor": (3.0, 4.0, 5.0),
         "zlsma_bars": (28, 38, 50),
     },
+    "follow": {"min_btc_atr": (1.5, 2.0, 3.0), "stop_atr": (1.25, 1.75, 2.25)},
 }
 
 

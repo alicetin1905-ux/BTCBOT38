@@ -6,6 +6,7 @@ from btcbot.strategies.base import Strategy
 from btcbot.strategies.breakout import Breakout
 from btcbot.strategies.chandelier import Chandelier
 from btcbot.strategies.drift import Drift
+from btcbot.strategies.follow import Follow
 from btcbot.strategies.momentum import MomentumContinuation
 from btcbot.strategies.superflip import SuperFlip
 from btcbot.strategies.sweep import SweepReversal
@@ -19,4 +20,5 @@ STRATEGIES: tuple[type[Strategy], ...] = (
     Drift,
     SuperFlip,
     Chandelier,
+    Follow,
 )

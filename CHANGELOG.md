@@ -12,7 +12,7 @@
 ### Added
 - `python -m tests.real_model`: asks the real model every kind of question once, committee and supervisor. It can
   never lead to a trade. The committee has a rehearsal mode for it (`decide(rehearse=True)`).
-- Three strategies from the research, none approved: `drift`, `superflip` and `chandelier`.
+- Four strategies from the research, none approved: `drift`, `superflip`, `chandelier` and `follow`.
 - A strategy can have its own exit instead of three targets: a stop that follows its line, only towards the price. In
   studies only; the Risk Engine has a 23rd check, `exit_supported`, that refuses it elsewhere.
 - RESEARCH_LOG.md: every idea with its rules, written before the result, also the ones that failed.
