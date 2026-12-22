@@ -18,7 +18,7 @@ earlier claims.
 | 7 | AI trading committee | **TESTED** | 2026-12-21. All 8 criteria pass with scripted answers. Not COMPLETE: no real model has answered yet (the user runs the live check on their own computer) |
 | 8 | Strategy engine and tournament | **COMPLETE** | 2026-12-21. All 7 criteria pass. No strategy is validated or approved. Started at the user's request while the live check of Phase 7 is open |
 | 9 | Risk, portfolio, account, paper execution, state machine | **COMPLETE** | 2026-12-21. All 11 criteria pass in tests with made-up contract specifications. Without real ones (D-029) every proposal is refused |
-| 10 | Backtesting and statistical validation | **IN_PROGRESS** | Started 2026-12-22 |
+| 10 | Backtesting and statistical validation | **COMPLETE** | 2026-12-22. All 10 criteria pass. The result is negative: no strategy passed; two are rejected, two have too few trades |
 | 11 | Trade memory, supervisor, challenger | NOT_STARTED | |
 | 12 | Dashboard, reporting, operations | NOT_STARTED | |
 | 13 | Integration and certification | NOT_STARTED | |
@@ -708,7 +708,7 @@ falling market, only SHORT, and unknown funding. The settings were not adjusted 
 
 ---
 
-## Phase 10 — Backtesting and statistical validation — IN_PROGRESS
+## Phase 10 — Backtesting and statistical validation — COMPLETE
 
 ### Analysis findings (step A, 2026-12-22)
 - `PaperEngine` takes the same `MarketStep` for history and live data and has a STUDY account.
@@ -731,16 +731,33 @@ falling market, only SHORT, and unknown funding. The settings were not adjusted 
 ### Acceptance criteria (§42)
 | # | Criterion | Result |
 |---:|---|---|
-| 1 | No lookahead | open |
-| 2 | No future leakage | open |
-| 3 | Chronological execution | open |
-| 4 | Correct fees | open |
-| 5 | Correct funding | open |
-| 6 | Correct slippage | open |
-| 7 | Conservative intrabar assumptions | open |
-| 8 | Reproducibility | open |
-| 9 | Net performance metrics | open |
-| 10 | Consistent execution assumptions | open |
+| 1 | No lookahead | Pass: every decision gets a view that ends at its last closed candle; decisions recalculated from shortened candles are the same, in tests and on three real periods |
+| 2 | No future leakage | Pass: slippage, contract steps and parameter choice use earlier data only; ruining every candle of the final test period changes nothing; a strategy that looks ahead is found |
+| 3 | Chronological execution | Pass: signals first, then the next five minutes; the order of the input does not matter; checked independently on 1,970 trades |
+| 4 | Correct fees | Pass: by hand in tests; recalculated from raw candles for 1,174 trades |
+| 5 | Correct funding | Pass in tests: sign, moment and size. Real rates are not available here, so unknown moments are counted and the unfavourable case is judged |
+| 6 | Correct slippage | Pass: by hand, from earlier candles only, grows with size, never better than the standard; recalculated for the same 1,174 trades |
+| 7 | Conservative intrabar assumptions | Pass: stop first, gaps at the open, targets must be traded through |
+| 8 | Reproducibility | Pass: the full run repeated is identical; another number of processes too; changed code, data or settings give another id |
+| 9 | Net performance metrics | Pass: by hand; the account total equals the sum of the trades |
+| 10 | Consistent execution assumptions | Pass: one engine, the one of paper trading, for all strategies, settings and scenarios |
+
+### Result of the full run
+| Strategy | Trades | Average result per trade (95% interval) | Before costs | Costs | Net | Largest drawdown | Verdict |
+|---|---:|---|---:|---:|---:|---:|---|
+| breakout 1.0.0 | 113 | −0.17 R (−0.38 to +0.04) | +79 | 293 | −214 USDT | 19% | **Fails** 5 of 6 stages |
+| trend 1.0.0 | 874 | −0.17 R (−0.26 to −0.08) | −136 | 1,396 | −1,533 USDT | 85% | **Fails** 5 of 6 stages |
+| sweep 1.0.0 | 2 | too few | +57 | 6 | +51 USDT | 2% | Inconclusive: too few trades |
+| momentum 1.0.0 | 33 | −0.29 R (−0.76 to +0.19) | −251 | 87 | −338 USDT | 19% | Inconclusive: too few trades |
+| All four on one account | 948 | −0.17 R (−0.25 to −0.08) | −149 | 1,434 | −1,583 USDT | 87% | Not approved |
+
+Details and checks: TEST_REPORT.md. What it means for the next phases: there is no strategy to approve. The
+Strategy Challenger (Phase 11) may propose new versions; each goes through all stages, with the number of
+attempts counted.
+
+### Remaining after this phase
+- Funding history, where REST works: `backfill-funding`, then run again.
+- The final test period is unused and stays closed until a version passes everything else.
 
 ---
 
@@ -765,7 +782,7 @@ round, debate round, scoring per config weights, veto, persistence. Deterministi
 use a recorded fake provider. Live AI calls only after a provider decision.
 
 **Phase 8 — Strategies A–D + tournament registry.** Implemented. **Phase 9 — Money.** Implemented.
-**Phase 10 — Backtester** reusing Phase 9 code.
+**Phase 10 — Backtester.** Implemented.
 **Phase 11 — Memory, supervisor, challenger.** **Phase 12 — Dashboard and reports.**
 **Phase 13 — Certification.**
 
@@ -950,3 +967,14 @@ use a recorded fake provider. Live AI calls only after a provider decision.
 - **Blockers:** none for Phase 10. Open: D-029, the live check of Phase 7, D-036.
 - **Exact next action:** Phase 10 step A: backtester and validation stages on top of the paper engine.
   When the owner sends the output of the live check or of `probe`, handle that first.
+
+### Session 13 — 2026-12-22 (Phase 10)
+- **Current phase:** Phase 10 → COMPLETE. Phase 7 stays TESTED. Version 0.10.0.
+- **Completed:** five years of candles for four coins, backtester, validation stages, final test lock, report,
+  migration 0007, CLI, tests, planted mistakes, full run, repeat, independent recalculation, documentation.
+- **Result:** no strategy passed. Nothing was adjusted afterwards (D-105).
+- **Remaining:** nothing in Phase 10.
+- **Tests:** 1375 passed on each (106 new); ruff and mypy clean.
+- **Blockers:** none for Phase 11. Open: D-029, the live check of Phase 7, D-036.
+- **Exact next action:** Phase 11 step A, on the owner's instruction: trade memory, similar setups,
+  counterfactuals, calibration, supervisor, challenger and learning governance.

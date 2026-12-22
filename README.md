@@ -32,8 +32,9 @@ system answers NO TRADE.**
 size, a simulated account with a daily loss lock, simulated orders, and recovery after a restart.
 **No paper trade is possible yet**: no strategy is approved, and Bybit's contract specifications are
 unknown because its REST service is blocked here (D-029). Nothing can place a real order.
-**Phase 10 of 13 (backtesting and validation) is in progress**: the backtester is built; the first full run over
-five years has not been judged yet.
+**Phase 10 of 13 (backtesting and validation) is complete**: a simulation over four years with the same Risk
+Engine and paper engine. **The result is negative: no strategy shows an advantage after costs.** Two are
+rejected, two have too few trades. Figures: [TEST_REPORT.md](TEST_REPORT.md).
 See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for authoritative progress.
 
 ## Quick start

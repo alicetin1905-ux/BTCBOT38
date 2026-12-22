@@ -1,6 +1,6 @@
 # BACKTEST SPECIFICATION
 
-Status: **implemented in Phase 10.** The results of the real run are in TEST_REPORT.md. A
+Status: **implemented in Phase 10.** The first full run is in TEST_REPORT.md: no strategy passed. A
 simulation of the past is no promise about the future.
 
 The **signal replay** of Phase 8 (`btcbot.tournament replay`) is something else: it has no account

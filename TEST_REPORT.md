@@ -1,5 +1,63 @@
 # TEST REPORT
 
+## Phase 10 — Backtesting and statistical validation (0.10.0) — 2026-12-22
+
+| Check | Result |
+|---|---|
+| `pytest` on Python 3.13 and 3.12 | 1375 passed on each (106 new) |
+| ruff, ruff format, mypy --strict | clean |
+| 132 planted mistakes in signals, simulation, costs, figures, statistics, verdicts, final test and data | 131 caught. The other one changes nothing: the paper engine refuses a repeated setup itself. The first round missed about 30, which led to 11 new tests and stricter existing ones |
+
+### The full run
+2022-03-15 to 2026-06-24, BTC, ETH, SOL and XRP, 1,799,424 moments, start balance 2,000 USDT, no AI committee.
+Report: [results/phase10-backtest.html](results/phase10-backtest.html). Run `bt-729dbeeb1b43eddd6545`, code of
+commit `cdef035`; the limits for passing were committed before it (`f88ccdb`).
+
+| Strategy | Trades | Average result per trade (95% interval) | Before costs | Costs | Net | Largest drawdown | Verdict |
+|---|---:|---|---:|---:|---:|---:|---|
+| breakout 1.0.0 | 113 | −0.17 R (−0.38 to +0.04) | +79 | 293 | −214 USDT | 19% | **Fails** 5 of 6 stages |
+| trend 1.0.0 | 874 | −0.17 R (−0.26 to −0.08) | −136 | 1,396 | −1,533 USDT | 85% | **Fails** 5 of 6 stages |
+| sweep 1.0.0 | 2 | too few | +57 | 6 | +51 USDT | 2% | Inconclusive: too few trades |
+| momentum 1.0.0 | 33 | −0.29 R (−0.76 to +0.19) | −251 | 87 | −338 USDT | 19% | Inconclusive: too few trades |
+| All four on one account | 948 | −0.17 R (−0.25 to −0.08) | −149 | 1,434 | −1,583 USDT | 87% | Not approved |
+
+**None of the four strategies shows an advantage. Two are rejected, two cannot be judged.**
+- The trend strategy makes nothing even before costs. Fees and slippage turn that into a loss.
+- It loses in every one of its 12 neighbouring settings, and breakout in all of its 10. Other settings of the
+  same idea do not save it.
+- Limit entries, dearer costs and unfavourable funding do not change any verdict.
+- The final test period (from 2026-06-24) was **not opened**, for any strategy. It is still unused.
+- No setting was changed after seeing this (D-105).
+
+### Data
+| | BTC | ETH | SOL | XRP |
+|---|---:|---:|---:|---:|
+| 5M candles from 2022-01-01 to 2026-12-20 | 522,720 | 522,720 | 522,720 | 522,720 |
+| Missing | 0 | 0 | 0 | 0 |
+
+50,794 candles exist in both sources: 50,791 are identical. The other three are the last, unfinished candle of
+a file that stops halfway; the code leaves those out. Funding rates: none, REST is blocked.
+
+### Checks on the full run
+- **Independent recalculation** with a separate script without any code of the bot: 1,970 trades (948 of them on
+  the shared account). Order of time, entry price, size, risk, number of positions, trades per day and account
+  totals: no difference. For the 1,174 trades that closed on the stop only, moment, price, gap, fee, slippage and
+  result were calculated again from the raw candles: no difference.
+- **Repeated** with another number of processes and four of the 27 signal parts calculated again from nothing:
+  identical to the stored run, every trade and every daily balance.
+- **Leakage** on three periods: 36 moments, 18 of them with a signal: no decision changes; 38 trades: the same when later candles do not exist.
+- A strategy that looks ahead on purpose is found by the same check (a test).
+
+### Found and fixed
+- Names in the report were not made safe for HTML.
+- Evidence of several stages of one run could not be stored.
+- The final test printed progress into its own output.
+- The last candle of a monthly file can be unfinished and was stored.
+- The axis of a small drawdown repeated its numbers.
+
+Not verified: real funding rates, the value of the AI committee and of the order-flow checks (no history),
+official contract specifications of the past, and coins outside these four.
+
 ## Phase 9 — Risk, account and paper execution (0.9.0) — 2026-12-21
 
 | Check | Result |

@@ -155,7 +155,7 @@ Current as of Phase 9 (2026-12-21). Only implemented behaviour is described as w
 - All `[committee.ai]` limits except the monthly maximum are unvalidated starting values (D-033).
 
 ## Strategies and tournament (Phase 8)
-- **There is no evidence that any strategy makes money.** 60 days of three coins gave 35 trades in
+- **There is evidence that two strategies lose money and none that any makes money** (Phase 10). 60 days of three coins gave 35 trades in
   total, 31 of them from one strategy, all SHORT in one falling market. None gets a rank.
 - **Signals are rare**: in those 60 days, breakout 1, momentum 3, sweep 0. The first 19 days are
   warm-up. At this rate 100 trades per strategy need years of data or many more coins.
@@ -192,6 +192,22 @@ Current as of Phase 9 (2026-12-21). Only implemented behaviour is described as w
   with less than 72 hours of data; such a coin is refused next to another position.
 - Correlation 0.70, the tier causes, the 10% stress move and all `[paper]` values are unvalidated (D-033).
 - One account per database. Two processes on it are safe, but the later one is refused and must load again.
+
+## Backtesting (Phase 10)
+- **No strategy passed.** Trend and breakout lose after costs over four years; sweep and momentum give too few
+  trades to say anything (2 and 33). Until a new version passes everything, the system answers NO TRADE.
+- The result is that of the signals alone. The AI committee, the order-flow checks and event risk have no
+  history. They can only refuse trades; whether they refuse the right ones is unknown.
+- Funding is unknown for every moment (1,057 on the shared account). The unfavourable assumption changes no verdict.
+- Spread and market impact are assumptions; so are the largest leverage and the minimum order value of the past.
+- Only four coins, all large today. Coins that failed are not in the test, which flatters the results.
+- Within a 5M candle the worse order is assumed. Real results could be a little better.
+- The last 60 days of the final test period were seen in Phase 8 and 9 for three coins, without changing anything.
+- Walk-forward windows overlap in training. Trades on several coins at once are treated as one week, not as
+  independent, but dependence between weeks is not modelled.
+- Four strategies were tried. A new idea tested on the same history needs a higher bar each time; the number of
+  attempts has to be counted (Phase 11).
+- A full study takes about an hour on four cores, most of it for the 42 neighbouring settings.
 
 ## Modelling assumptions (flagged)
 - Fee defaults (taker 0.055%, maker 0.020%) are assumptions to verify (D-011).
