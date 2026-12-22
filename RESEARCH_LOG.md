@@ -300,3 +300,22 @@ of the candles named. The numbers without a source are my own choice.
 - This is the fifth look at the same period, with 22 ideas in total. A pass earns the next test and nothing more.
 - Left out: funding rates as a signal (they are not in the stored history of this period), and the first day of the week (studies
   contradict each other). A true pair, LONG one coin and SHORT another as one trade, is something the bot cannot do.
+
+### Result of the choosing period
+R after costs, main settings. "Two at once" is the average with at most two positions over all coins.
+
+| Idea | A: trades | A: PF | A: average R | A: neighbours | A: two halves | A: without 5 | A: two at once | B: trades | B: PF | B: average R |
+|---|---:|---:|---:|---|---|---:|---:|---:|---:|---:|
+| `rotation` | 58 | 1.46 | +0.23 | +0.05, +0.10 | +0.21, +0.25 | +0.03 | +0.37 | 108 | 0.96 | −0.02 |
+| `ratio` | 102 | 1.14 | +0.09 | −0.02, +0.36 | +0.01, +0.16 | −0.03 | −0.03 | 121 | 1.22 | +0.12 |
+| `shock` | 192 | 0.63 | −0.26 | −0.32, −0.36 | −0.18, −0.34 | −0.33 | −0.24 | 197 | 0.78 | −0.14 |
+| **`follow`** | 162 | 1.20 | +0.11 | +0.06, +0.04 | +0.14, +0.08 | +0.04 | +0.17 | 182 | 1.02 | +0.01 |
+| `opening` | 1399 | 0.98 | −0.01 | −0.08, +0.06 | −0.05, +0.03 | −0.02 | −0.03 | 1488 | 0.98 | −0.01 |
+| `night` | 55 | 1.88 | +0.43 | +0.46, +0.25 | +0.71, +0.16 | +0.24 | +0.43 | 590 | 0.82 | −0.01 |
+
+- **`follow` variant A meets every rule and goes on**, the only one. It is weak: the 95% interval by week is −0.14 to +0.36 R, LONG earns
+  +0.20 and SHORT loses 0.25 (33 trades), and the settings 1.5 and 3 earn little. Better than any moment by +0.21.
+- `rotation` (58) and `night` (55) have fewer than 60 trades in variant A: no conclusion. `night` with the bot's targets holds
+  Bitcoin for ten days on average, LONG only, in a bull market: that is no night effect. The effect itself, two hours, costs more than it earns.
+- `ratio` earns with 2.5 deviations (+0.36) and not with 1.5. Choosing 2.5 now would be choosing after the result; it does not go on.
+- `shock` loses in every setting: a panic went on more often than it bounced.
