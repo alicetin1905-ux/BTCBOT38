@@ -19,6 +19,7 @@ import pytest
 from btcbot.backtest import __main__ as cli
 from btcbot.backtest import study as studies
 from btcbot.backtest.report import html, write_csv
+from btcbot.backtest.signals import Found, slots
 from btcbot.backtest.statistics import (
     deflated_sharpe,
     mean_interval,
@@ -48,6 +49,7 @@ from btcbot.contracts.research import (
     StrategyStudy,
     ValidationStage,
 )
+from btcbot.contracts.trading import OrderType
 from btcbot.data.resample import resample
 from btcbot.storage.backtest_repo import BacktestRepository, HoldoutUsedError
 from btcbot.storage.db import connect
@@ -55,7 +57,7 @@ from btcbot.storage.market_repo import MarketRepository
 from btcbot.storage.strategy_repo import NotReproducibleError, StrategyRepository
 from btcbot.strategies.catalog import STRATEGIES
 from btcbot.tournament.governance import Registry
-from tests.backtest_helpers import DAY, FREE, D, T, trade
+from tests.backtest_helpers import DAY, FREE, D, T, idea, trade
 from tests.quant_helpers import candle
 from tests.strategy_helpers import cfg, wave
 from tests.test_backtest import figure, hand
@@ -439,6 +441,48 @@ def test_a_complete_run(done: studies.Outcome, db: str) -> None:
         assert all(v.outcome in (Outcome.INCONCLUSIVE, Outcome.NOT_RUN) for v in s.verdicts)
         assert s.standard.config_fingerprint == run.portfolio.config_fingerprint
         assert s.costs["costs x1.5"].config_fingerprint != s.standard.config_fingerprint
+
+
+def test_every_figure_comes_from_its_own_account(db: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Which signals, costs and order type each account gets, and where its result ends up."""
+    c, ids = small(), [cls.id for cls in STRATEGIES]
+    near = [k for k in slots(c) if " " in k]
+    found = {k: [idea(at=START + n * DAY / 100)] for n, k in enumerate([*ids, *near])}
+    monkeypatch.setattr(studies, "find_signals", lambda *a, **k: Found(found))
+    jobs: dict[str, studies.Job] = {}
+
+    def accounts(_: str, wanted: Any, *__: Any) -> dict[str, Any]:
+        jobs.update(wanted)
+        # Every account gets a result that only it has.
+        sims = {k: hand([1 + n / 100]) for n, k in enumerate(wanted)}
+        for x in sims.values():
+            x.start, x.end = START, END - 30 * DAY
+        return sims
+
+    monkeypatch.setattr(studies, "_simulate_all", accounts)
+    run, _, _ = run_study(db, c, [BTC], START, END)
+    mine = {k: 1 + n / 100 for n, k in enumerate(jobs)}
+    others = ("limit", "costs x1.5", "costs x2.0")
+    assert set(jobs) == {*found, "portfolio", *(f"{k} {x}" for k in ids for x in others)}
+    assert jobs["portfolio"].ideas == tuple(found[k][0] for k in ids)  # no neighbours
+    for k in near:
+        assert jobs[k].ideas == tuple(found[k]) and jobs[k].cfg == c
+    for st in run.strategies:
+        k = st.strategy_id
+        assert jobs[k] == studies.Job(tuple(found[k]), c, (BTC,), START, END - 30 * DAY)
+        assert jobs[f"{k} limit"].order_type is OrderType.LIMIT
+        assert jobs[f"{k} costs x2.0"].cfg == studies.dearer(c, D(2))
+        assert jobs[f"{k} costs x1.5"].cfg == studies.dearer(c, D("1.5"))
+        for name in others:
+            assert jobs[f"{k} {name}"].ideas == tuple(found[k])
+        assert st.standard.expectancy_r == pytest.approx(mine[k])
+        assert st.limit_entry.expectancy_r == pytest.approx(mine[f"{k} limit"])
+        for name, r in st.costs.items():
+            assert r.expectancy_r == pytest.approx(mine[f"{k} {name}"])
+        assert {x: v.average_r for x, v in st.variants.items()} == pytest.approx(
+            {x: mine[x] for x in near if x.startswith(k + " ")}
+        )
+    assert run.portfolio.expectancy_r == pytest.approx(mine["portfolio"])
 
 
 def test_the_result_does_not_depend_on_the_number_of_processes(

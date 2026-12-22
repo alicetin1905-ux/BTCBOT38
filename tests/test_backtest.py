@@ -495,6 +495,18 @@ def test_an_analysis_holds_no_candle_that_closes_after_its_end(tmp_path: Path) -
         assert a.bars.close_time(len(a.bars) - 1) == end, tf
 
 
+def test_every_part_starts_with_the_same_length_of_history(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from btcbot.backtest import signals
+
+    asked = []
+    monkeypatch.setattr(signals, "analyses", lambda *a: asked.append(a[3:]))
+    monkeypatch.setattr(signals, "scan", lambda *a: signals.Found())
+    part(store(tmp_path / "a.sqlite"), cfg(), (SYM,), T, T + DAY, False, None)
+    assert asked == [(T - cfg().backtest.context_days * DAY, T + DAY)]
+
+
 def test_checks_without_history_are_named() -> None:
     for s in slots(cfg(), False).values():
         assert {x.value for x in s.without} == {"MICROSTRUCTURE", "EVENT_RISK"}
@@ -562,6 +574,8 @@ def test_prices_are_the_same_bars_as_candles() -> None:
 
 
 def test_the_tape_ends_where_it_says() -> None:
+    hours = Tape(market(after=2), cfg(), T).hourly(ETH)
+    assert hours is not None and hours.close_time(len(hours) - 1) == T
     tape = Tape(market(), cfg(), T)
     assert tape.bar(ETH, T - M5) is not None
     assert tape.bar(ETH, T) is None
