@@ -168,3 +168,45 @@ happened to be the worse ones (−0.09 against +0.16 R for the refused ones). Th
 and 5M confirmation were better than average as well (+0.29 R, 133 entries). An advantage that depends on which
 of its trades are taken is too weak to trade. Factor 2 is positive here (+0.10 R), but it was the weakest in the quick
 calculation; choosing it now would be picking the lucky one. `superflip 1.0.0` stops here and is not tested on 2022-2026.
+
+## Chandelier Exit with its own exit (decision of the owner, 2026-12-22)
+The owner chose to test variant B of round 2: for this strategy only, the Chandelier line replaces the three take-profit steps.
+Risk per trade, tiers, margin, leverage, number of trades and the daily loss limit stay as they are, and the line can only move
+towards the price, so a stop is never widened. The four existing strategies keep their targets.
+
+Variant B meets the rules of round 2: 192 trades, positive in six of seven settings and in both halves, better than the rise of the
+coins. Its steps, fixed before any result:
+1. **2020-2021 with the bot's own signals and limits, exit calculated apart from the engine:** 4H regime, BTC influence and 5M confirmation, one
+   position per coin, two in total, three a day, no two positions with a correlation above 0.70 in the same direction. It goes
+   on only if the average after costs is positive with the main setting and in at least four of its six neighbours. This is
+   done before the exit is built into the engine, because `superflip` failed exactly here.
+2. The exit in the paper engine, with tests, and step 1 again with the real engine.
+3. Once on 2022-03-15 to 2026-06-24, all stages, as for `drift`.
+
+## Round 4 — strategies of the TradingView community (asked by the owner, 2026-12-22)
+
+### The strategies, fixed before any result
+Six open-source scripts with rules that can be rebuilt, on 4H candles. Where a page states no value, the usual default of
+the indicator is used (marked *). LONG and SHORT mirrored unless named.
+
+| Id | Script | Entry | Stop | Own exit | Neighbours |
+|---|---|---|---|---|---|
+| `utbot` | [UT Bot, TradeIQ](https://www.tradingview.com/script/pWT8wmAC-UT-Bot-Strategy-with-Risk-Management-TradeIQ/) | Close crosses the UT line (3 × ATR 10), volume at least 1.2 × its average of 20 | 2 ATR | Opposite cross | key 2, 4 |
+| `lazybear` | [Squeeze Momentum, LazyBear + PineIndicators](https://www.tradingview.com/script/G40dtEbK-Squeeze-Momentum-Indicator-Strategy-LazyBear-PineIndicators/) | Squeeze (20 / 1.5*) ends, momentum positive and rising, close above EMA 100 and above the last close | 2.5 ATR* | Momentum falls | length 15, 25 |
+| `ichimoku` | [Ichimoku + RSI, exlux](https://in.tradingview.com/script/UorXzio2-Ichimoku-RSI-Crypto-trending-strategy/) | Lines 9/26/52* cross, price above all lines, RSI 14* above 50 | 2.5 ATR* | Opposite signal | 7/22/44, 12/30/60 |
+| `alligator` | [Momentum Alligator, Skyrexio](https://www.tradingview.com/script/u31hDmOU-Momentum-Alligator-4h-Bitcoin-Strategy/), claims 1.71 | LONG only: Stochastic RSI* crosses up, Awesome Oscillator rising and above its average of 5, price above the daily Alligator*; two signals skipped after a win | 2% | Close below the 4H jaw line | stop 1.5%, 3% |
+| `cryptopack` | [Full CRYPTO pack, SoftKill21](https://in.tradingview.com/script/DbRYTl6G-Full-CRYPTO-pack-macd-rsi-obv-ema-strategy/) | Rising candle above EMA 50*, MACD* positive, RSI below 70*, volume above its average of 20* | 2.5 ATR* | Opposite signal* | EMA 20, 100 |
+| `rangefilter` | [Range Filter, Forexbros22](https://www.tradingview.com/script/wfySsp6T-Range-Filter-Buy-and-Sell-5min/) | Close above a rising filter (100 / 3*), RSI above 50, ADX 14* above 25 | 1 ATR | 3 R, or ADX below 25 | factor 2, 4 |
+
+- An entry is the first candle at which all its conditions hold. Heikin Ashi candles are not used: their prices never traded.
+  The page of `lazybear` also asks for momentum at a low of 100 candles; that contradicts positive and rising, and is left out.
+- **Variant A:** the bot's own targets and stop moves with the stop above. **Variant B:** the published exit.
+- Costs, data and rules as in round 3, with two more, learned from the earlier rounds: still positive **without the five best
+  trades**, and still positive with **at most two positions at once** over all coins, first come first served.
+- This is the fourth look at the same period, with 16 ideas in total. One of them passing by luck is likely, so a pass only
+  earns the next test.
+- Only a passing variant A goes on by itself. A passing variant B needs another exit, which the owner decides for each strategy.
+
+Left out: scripts without visible code or with averaging down, grids or DCA; "7Years Backtest" (profit factor 8.0 from 24 trades,
+code hidden); Bitcoin Momentum Strategy (daily, LONG only, too few trades in this period to judge); scripts whose rules
+are not stated.
