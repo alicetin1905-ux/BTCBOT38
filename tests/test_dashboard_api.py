@@ -22,7 +22,7 @@ from starlette.websockets import WebSocketDisconnect
 from btcbot.api import sections as api_sections
 from btcbot.api.app import create_app
 from btcbot.api.sections import DEPENDS, PER_COIN, VIEWS, Sections
-from btcbot.contracts.operations import SystemHealth
+from btcbot.contracts.operations import CandidateStage, SystemHealth
 from btcbot.reporting.views import Source, View, risk, trading
 from btcbot.storage import db as database
 from btcbot.storage.db import connect
@@ -451,6 +451,13 @@ def test_a_signal_without_approval_is_no_trade(world: Path) -> None:
     assert eth["take_profits"] == ["103", "105", "107"]
     sol = next(r for r in rows if r["symbol"] == "SOLUSDT")
     assert "synthetic failure" in sol["reasons"]
+
+
+def test_what_became_of_every_candidate(world: Path, tmp_path: Path) -> None:
+    rows = ask(client(world), "scanner")["data"]["candidates"]
+    assert [r["stage"] for r in rows] == [x.value for x in reversed(CandidateStage)]  # newest first
+    assert rows[0]["reasons"] == ["synthetic reason"]
+    assert ask(client(tmp_path / "none.sqlite"), "scanner")["data"]["candidates"] == []
 
 
 def test_enough_trades_come_before_two_lucky_ones() -> None:

@@ -7,6 +7,7 @@ the report is the real program, except the model that answers for the committee.
 from __future__ import annotations
 
 import asyncio
+import itertools
 import json
 import shutil
 import sqlite3
@@ -24,6 +25,7 @@ from btcbot.btc_influence.engine import BTC
 from btcbot.committee.provider import AiRequest, ProviderError
 from btcbot.contracts.committee import CallStage, CommitteeOutcome
 from btcbot.contracts.common import Timeframe
+from btcbot.contracts.memory import DecisionKind, Gate
 from btcbot.contracts.operations import CandidateStage, PeriodKind
 from btcbot.contracts.paper import AccountKind
 from btcbot.contracts.supervision import SupervisorVerdict
@@ -84,6 +86,7 @@ def test_from_exchange_messages_to_the_report(tmp_path: Path) -> None:
     async def go() -> World:
         w = World(tmp_path, coins=COINS)
         await w.until_judged()
+        assert w.memory.records(w.now + SEC)  # remembered at once, not at the next round
         for _ in range(3):
             await w.second()
         await w.run(12)
@@ -93,7 +96,11 @@ def test_from_exchange_messages_to_the_report(tmp_path: Path) -> None:
     first, second = reversed(w.views.candidates())
     assert (first.stage, first.symbol) == (Stage.PLACED, BTC)
     assert second.symbol == ETH
-    assert first.finished_at <= second.finished_at  # one after the other
+    # One after the other, and the second is judged with the first one in the account.
+    asked = [r[0] for r in w.conn.execute("SELECT decision_id FROM ai_calls ORDER BY rowid")]
+    assert len([a for a, b in itertools.pairwise(asked) if a != b]) <= 1
+    assert second.stage is Stage.REFUSED
+    assert any("the same bet as BTCUSDT" in x for x in second.reasons)
 
     # The committee saw every part of the analysis, at one moment.
     repo = CommitteeRepository(w.conn)
@@ -440,6 +447,9 @@ def test_a_sudden_move_during_the_meeting(tmp_path: Path, factor: str, why: str)
     assert w.account.proposals() == []
     calls = {r.stage for r in w.provider.requests}  # type: ignore[attr-defined]
     assert CallStage.REVIEW not in calls  # no need to ask
+    (r,) = w.memory.records(w.now + SEC)
+    assert (r.kind, r.stopped_by) == (DecisionKind.REJECTED, Gate.TRADING_LOOP)
+    assert (r.strategy_id, r.reasons) == ("momentum", out.reasons)
 
 
 def test_a_crash_right_after_the_approval(tmp_path: Path) -> None:
@@ -526,6 +536,35 @@ def test_a_signal_is_judged_once(tmp_path: Path, opened: Opened) -> None:
     assert all("this setup was judged before" in x.reasons for x in again)
     assert w.provider.requests == []  # type: ignore[attr-defined]
     assert len(w.paper.positions) == 1
+
+
+def test_without_room_nothing_is_asked(tmp_path: Path, opened: Opened) -> None:
+    """Another setup of a coin that has a position already."""
+    w = opened.world(tmp_path)
+    s = CommitteeRepository(w.conn).snapshot(w.views.candidates()[0].snapshot_id)
+    assert s is not None
+    other = s.model_copy(
+        update={"candidates": (s.candidates[0].model_copy(update={"setup_id": "another"}),)}
+    )
+    w.news()
+    asyncio.run(w.run(5))
+    out = asyncio.run(w.trader.consider(other))
+    assert out.stage is Stage.NOT_ASKED
+    assert "BTCUSDT already has a position or a pending entry" in out.reasons
+    assert w.provider.requests == []  # type: ignore[attr-defined]
+
+
+def test_a_review_that_takes_time(tmp_path: Path) -> None:
+    """The Risk Engine judges with the time after the review, not before it."""
+
+    def slow(request: AiRequest) -> Any:
+        if request.stage is CallStage.REVIEW:
+            w.now += 3 * SEC
+        return meeting(request)
+
+    w = World(tmp_path, slow)
+    out = asyncio.run(w.until_judged())
+    assert out.stage is Stage.PLACED, out
 
 
 def test_a_study_account_never_trades_live(tmp_path: Path) -> None:

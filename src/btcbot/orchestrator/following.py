@@ -168,8 +168,7 @@ class Follower:
                 end = max(t[0] for t in c.trades) + MS
                 if end > c.cursor:
                     c.add(self._step, end, None, s)
-            c.trades.clear()
-            c.since = None
+            c.since = None  # a late trade that is still there counts in the next step
 
     # -------------------------------------------------------------- one look
     def tick(self, now: datetime) -> None:

@@ -31,6 +31,7 @@ from btcbot.contracts.supervision import SupervisorReview
 from btcbot.contracts.trading import RiskApproval, StrategySignal, TradeProposal, TradeState
 from btcbot.core.time import ensure_utc, to_epoch_ms
 from btcbot.storage.committee_repo import CommitteeRepository
+from btcbot.storage.live_repo import LiveRepository
 from btcbot.storage.memory_repo import ACCOUNT, MemoryRepository
 from btcbot.storage.paper_repo import PaperRepository
 
@@ -166,9 +167,15 @@ def _wanted(d: CommitteeDecision, s: MarketSnapshot) -> StrategySignal | None:
 
 
 def from_committee(
-    d: CommitteeDecision, settings: str, s: MarketSnapshot, cfg: AppConfig, source: str
+    d: CommitteeDecision,
+    settings: str,
+    s: MarketSnapshot,
+    cfg: AppConfig,
+    source: str,
+    changed: tuple[str, ...] = (),
 ) -> DecisionRecord:
-    """A decision of the committee that did not become a proposal."""
+    """A decision of the committee that did not become a proposal. ``changed``: the committee
+    said yes, and this is why the trading loop said no after it."""
     c = _wanted(d, s)
     direction = Direction(c.action.value) if c else None
     concrete: dict[str, Any] = {}
@@ -188,8 +195,8 @@ def from_committee(
         kind=DecisionKind.REJECTED if c else DecisionKind.NO_TRADE,
         symbol=s.symbol,
         as_of=d.completed_at,
-        stopped_by=Gate.COMMITTEE,
-        reasons=(f"{d.outcome.value}: {d.rationale}", *d.blockers),
+        stopped_by=Gate.TRADING_LOOP if changed else Gate.COMMITTEE,
+        reasons=changed or (f"{d.outcome.value}: {d.rationale}", *d.blockers),
         disagreements=tuple(x for x in d.disagreements if x),
         committee_score=d.final_score,
         features=features(s, cfg, direction, c.strategy_id if c else None),
@@ -238,6 +245,7 @@ def collect(
             review=reviews.review(p.proposal_id), seen=seen,
         )  # fmt: skip
         new += into.remember(r)
+    refused = LiveRepository(conn).refused_without_proposal()
     for did in committee.decision_ids(limit=-1):
         if did in used or into.knows(source, f"committee {did}"):
             continue
@@ -245,10 +253,11 @@ def collect(
         assert stored is not None
         d, settings = stored
         s = committee.snapshot(d.snapshot_id)
-        # A candidate without a proposal is still on its way to the Risk Engine.
-        if s is None or d.outcome is CommitteeOutcome.CANDIDATE:
+        changed = refused.get(did, ()) if d.outcome is CommitteeOutcome.CANDIDATE else ()
+        # Without either, a candidate is still on its way to the Risk Engine.
+        if s is None or (d.outcome is CommitteeOutcome.CANDIDATE and not changed):
             continue
-        new += into.remember(from_committee(d, settings, s, cfg, source))
+        new += into.remember(from_committee(d, settings, s, cfg, source, changed))
     return new
 
 

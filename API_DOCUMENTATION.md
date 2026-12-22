@@ -11,7 +11,7 @@ Liveness and mode information.
 ```json
 {
   "status": "ok",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "execution_mode": "paper",
   "paper_trading_only": true,
   "live_trading_available": false,
@@ -71,7 +71,7 @@ One part of the dashboard. `symbol` matters for `structure`, `liquidity`, `order
 | `structure`, `liquidity`, `orderflow`, `btc` | The analysis of one coin |
 | `events` | Event risk per coin, calendar, publications and the health of the sources |
 | `memory`, `supervisor` | Remembered decisions, lessons, experiments; reviews |
-| `system` | The 17 health checks, what blocks new entries, changes and data problems |
+| `system` | The 18 health checks, what blocks new entries, changes and data problems |
 | `reports` | The stored reports |
 
 Every answer has the same envelope:

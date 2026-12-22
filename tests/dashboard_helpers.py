@@ -24,6 +24,8 @@ from btcbot.contracts.common import SignalAction, Timeframe
 from btcbot.contracts.market import Candle, Ticker
 from btcbot.contracts.memory import Alternative
 from btcbot.contracts.operations import (
+    CandidateOutcome,
+    CandidateStage,
     CoinScan,
     Heartbeat,
     MarketSample,
@@ -278,6 +280,14 @@ def build_world(path: Path, now: datetime) -> None:
                 live.put(TICKER, s, at, ticker(s, at, "101.5").model_dump_json())
                 live.put(MICRO, s, at, book(s, at).model_dump_json())
                 live.add_scan(scan(s, last))
+            for n, stage in enumerate(CandidateStage):
+                live.add_candidate(
+                    CandidateOutcome(
+                        symbol=ETH, as_of=last, finished_at=last + timedelta(seconds=n),
+                        snapshot_id=f"synthetic {n}", strategies=("momentum",),
+                        setups=(f"synthetic {n}",), stage=stage, reasons=("synthetic reason",),
+                    )
+                )  # fmt: skip
             live.add_samples(
                 [
                     MarketSample.model_validate(

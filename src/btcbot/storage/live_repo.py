@@ -129,6 +129,16 @@ class LiveRepository:
         )
         return [CandidateOutcome.model_validate_json(r[0]) for r in rows]
 
+    def refused_without_proposal(self) -> dict[str, tuple[str, ...]]:
+        """Committee decision and reasons, where the market had changed before a proposal."""
+        rows = self._c.execute(
+            "SELECT payload FROM candidate_outcomes WHERE stage=?"
+            " AND json_extract(payload, '$.proposal_id') IS NULL",
+            (CandidateStage.REFUSED.value,),
+        )
+        found = [CandidateOutcome.model_validate_json(r[0]) for r in rows]
+        return {c.decision_id: c.reasons for c in found if c.decision_id}
+
     def judged(self, symbol: str, setup_id: str) -> bool:
         """Was this setup judged before? A second opinion on the same setup is not asked."""
         final = [s.value for s in CandidateStage if s.judged]

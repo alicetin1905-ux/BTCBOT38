@@ -148,6 +148,15 @@ def test_a_live_scan_runs_after_the_close_and_says_the_same(name: str) -> None:
         )  # fmt: skip
 
 
+def test_that_holds_for_the_breakout_without_pullback_too() -> None:
+    ctx = context(breakout_long()[:-5])
+    s = Breakout(cfg(), STUDY | {Module.PULLBACK})
+    assert s.evaluate(ctx).action is SignalAction.LONG
+    assert s.evaluate(replace(ctx, as_of=ctx.as_of + timedelta(seconds=40))).action is (
+        SignalAction.LONG
+    )
+
+
 @each
 def test_short_is_the_mirror_image(name: str) -> None:
     _, make, regime = CASES[name]

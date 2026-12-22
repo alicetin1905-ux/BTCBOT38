@@ -544,6 +544,9 @@ def test_room_is_told_in_advance_by_the_same_rules() -> None:
     k = paper()
     at = p.created_at
     assert k.engine.no_room(ETH, at) == ()
+    before = k.engine._b.account.day
+    assert k.engine.no_room(ETH, at + timedelta(days=1)) == ()
+    assert k.engine._b.account.day is before  # asking is not the start of a day
     k.submit(p, **known)
     assert k.engine.no_room(ETH, at) == ("ETHUSDT already has a position or a pending entry",)
     assert k.engine.no_room(SOL, at) == ()

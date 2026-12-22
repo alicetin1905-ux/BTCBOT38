@@ -44,6 +44,7 @@ class Gate(StrEnum):
     """Who stopped it: the first of these that said no."""
 
     COMMITTEE = "COMMITTEE"
+    TRADING_LOOP = "TRADING_LOOP"  # the market had changed when the committee was ready
     SUPERVISOR = "SUPERVISOR"
     RISK_ENGINE = "RISK_ENGINE"
 

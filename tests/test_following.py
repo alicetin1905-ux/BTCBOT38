@@ -112,6 +112,16 @@ def test_a_late_trade_counts_in_the_next_step() -> None:
     assert r.end() == "STOP@98"
 
 
+def test_a_late_trade_is_not_the_opening_price() -> None:
+    r = Rig()
+    r.trade(1, "100")
+    r.tick(7)
+    r.trade(4, "97.5")
+    r.trade(6, "100")
+    r.tick(12)
+    assert r.end() == "STOP@98"  # as an opening price it would have been 97.5
+
+
 def test_a_block_trade_is_not_a_price() -> None:
     r = Rig()
     r.trade(1, "100")
@@ -160,17 +170,45 @@ def test_a_complete_bar_counts_as_it_is() -> None:
     assert r.f.holes == 1
 
 
-@pytest.mark.parametrize(("high", "low", "end"), [(103.5, 99.5, ""), (100.5, 97.9, "STOP@98")])
-def test_a_partial_bar_only_counts_against_the_position(high: float, low: float, end: str) -> None:
+@pytest.mark.parametrize(
+    ("first", "high", "low", "end"),
+    [(100, 103.5, 99.5, ""), (100, 100.5, 97.9, "STOP@98"), (97, 100.5, 96.9, "STOP@98")],
+)
+def test_a_partial_bar_only_counts_against_the_position(
+    first: float, high: float, low: float, end: str
+) -> None:
     """The extreme may be from before the interruption. The doubt is never an advantage."""
     r = Rig()
-    r.bar(0, 100, high, low, 100)
+    r.bar(0, first, high, low, 100)
     r.forming[(ETH, Timeframe.M5)] = candle(1, 100, 100, 100, 100, start=T).model_copy(
         update={"symbol": ETH, "source_ts": T + 322 * SEC}
     )
     r.trade(320, "100")
     r.tick(321)
     assert r.end() == end
+
+
+def test_a_bar_that_goes_on_ends_with_the_first_trade_after_the_hole() -> None:
+    r, seen = Rig(), list[MarketStep]()
+    real = r.engine.step
+    r.engine.step = lambda m, rule, f=None: (seen.append(m), real(m, rule, f))[1]  # type: ignore
+    r.bar(0, 100, 101, 99, 100)
+    r.forming[(ETH, Timeframe.M5)] = candle(1, 100, 102, 99, 102, start=T).model_copy(
+        update={"symbol": ETH, "source_ts": T + 322 * SEC}
+    )
+    r.trade(320, "101")
+    r.trade(321, "102")
+    r.tick(321)
+    assert [(m.end, m.close) for m in seen] == [(T + M5, D(100)), (T + 320 * SEC, D(101))]
+
+
+def test_a_bar_may_come_a_little_later() -> None:
+    r = Rig()
+    r.trade(310, "100")
+    r.tick(311)
+    r.bar(0, 100, 100, 97, 100)
+    r.tick(331)
+    assert r.end() == "STOP@98"
 
 
 def test_a_hole_is_counted_and_the_first_price_decides() -> None:
@@ -207,6 +245,27 @@ def test_the_missing_bars_are_asked_once() -> None:
     r = asyncio.run(go())
     assert asked == [(ETH, T)]
     assert r.end() == "STOP@98"
+
+
+def test_a_question_without_an_answer_is_not_repeated() -> None:
+    asked = []
+
+    async def go() -> Rig:
+        async def fetch(s: str, a: Any, b: Any) -> None:
+            asked.append(s)
+
+        r = Rig(fetch=fetch)
+        r.trade(900, "100")
+        for at in range(901, 930):
+            r.trade(at, "100")
+            r.tick(at)
+            await asyncio.sleep(0)
+        return r
+
+    r = asyncio.run(go())
+    assert asked == [ETH]
+    assert r.held is not None
+    assert r.held.data_gaps == 1
 
 
 def test_a_lost_connection_keeps_what_was_received() -> None:
@@ -280,7 +339,11 @@ def test_a_failing_rule_blocks_the_entry_and_nothing_else() -> None:
 def test_the_last_announced_rate_is_paid() -> None:
     r = Rig()
     r.trade(1, "100")
-    for at, rate, moment in ((2, "0.0001", 3600), (3500, "0.001", 3600), (3601, "0.5", 32400)):
+    for at, rate, moment in (
+        (2, "0.0001", 3600),
+        (3500, "0.001", 3600),
+        (3601, "0.5", 3600),
+    ):  # late
         r.tickers[ETH] = quote(at, rate, moment)
         for s in range(int(at), int(at) + 90, 5):
             r.trade(s, "100")
