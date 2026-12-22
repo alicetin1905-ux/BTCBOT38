@@ -4,7 +4,7 @@ Current as of Phase 13 (2026-12-22). Only implemented behaviour is described as 
 
 ## Scope
 - Implemented: market data, analysis, regime, BTC influence, microstructure, events, the AI
-  committee (not yet tried with a real model), four strategies and their tournament, Risk Engine,
+  committee (tried with the real model on one situation), four strategies and their tournament, Risk Engine,
   simulated account, paper execution, backtester, memory, supervisor, challenger, dashboard, reports,
   health checks, and the trading loop that takes a candidate to a paper trade.
 - No strategy is approved, so the system answers NO TRADE. No profitability is claimed or implied.
@@ -122,10 +122,11 @@ Current as of Phase 13 (2026-12-22). Only implemented behaviour is described as 
 - All `[events]` values except the 30 / 15-minute windows are unvalidated (D-033).
 
 ## AI committee (Phase 7)
-- **The real model has answered only the first of four rounds** (2026-12-22, owner's computer, one
-  meeting): five of five answers usable, then a veto ended the meeting. Debate, revision, final
-  answer and supervisor were tried with scripted answers only, until `python -m tests.real_model`
-  has run there. One meeting does not show how often answers are usable.
+- **The real model was tried on one stored situation only** (2026-12-22, owner's computer): three meetings, one
+  of them through all four rounds, and one supervisor review. All 26 answers were usable at the first
+  attempt. That does not show how often answers fail over weeks, or in a fast market.
+- The model mixes up timeframes: in one meeting an agent presented 4H values as 1H. Four other agents noticed
+  it in the debate. The evidence check covers citations, not the free text.
 - **Use of the subscription is a grey area** (D-070). The consumer terms restrict automated use and
   reliance on advice about derivatives. Anthropic can limit or stop it. The bot then has no
   committee, and so no trades.
@@ -211,7 +212,8 @@ Current as of Phase 13 (2026-12-22). Only implemented behaviour is described as 
 - A full study takes about an hour on four cores, most of it for the 42 neighbouring settings.
 
 ## Memory, supervisor and challenger (Phase 11)
-- **No real model has reviewed a trade yet**.
+- The real model has reviewed one trade, an invented one from the tests. It rejected it, rightly: the prices did not
+  belong to the market it was shown.
 - **The memory holds only simulated history so far**: no committee, events, order book or spread. Such records
   are marked as incomplete decisions. Whether the supervisor or the similar setups improve results is unknown.
 - There is no committee score with a result yet, so nothing is calibrated. Confidence stays an opinion.

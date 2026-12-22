@@ -9,7 +9,12 @@
 | History over REST | ten coins, six timeframes, 300,890 candles. 19 days of BTC equal to the public archive: every price and volume |
 | Specifications | 842 contracts stored, after the fix |
 | Restart | 10 missing bars filled within 15 seconds, after the fix; every blocking check OK two minutes after the start |
-| First meeting with Claude Haiku 5.5, stored situation of 2026-12-21 | 5 questions, 5 usable answers at the first attempt, 85,361 input and 12,942 output tokens, about 18 seconds. 28 of 29 citations passed the evidence check. Result: veto on event risk, NO TRADE |
+| First meeting with Claude Haiku 5.5, stored situation of 2026-12-21 | 5 questions, 5 usable answers at the first attempt, 85,361 input and 12,942 output tokens, about 18 seconds. 28 of 29 citations passed the evidence check. Result: veto on event risk, NO TRADE. A second meeting on it gave the same outcome |
+| **Every kind of question** (`python -m tests.real_model`) | **PASSED.** 15 of 15 answers of the committee usable at the first attempt, four rounds in 66 seconds; the decision was rebuilt from the record. About 323,000 input and 55,000 output tokens. The 5-hour limit of the subscription went from 3% to 5%. Result: veto, NO TRADE |
+| Supervisor, one review of an invented trade | Usable answer. Verdict REJECT: the prices of the trade do not belong to the market shown, which is true |
+
+Seen in the debate: one agent had presented 4H values as 1H; four others corrected it with verified citations. After the
+debate one agent changed its opinion to SHORT; the veto stayed. This says nothing about profit.
 
 Found there and fixed, each with a test that fails without the fix:
 - One contract with a one-character name ("4USDT") hid the specifications of all contracts.
@@ -18,7 +23,7 @@ Found there and fixed, each with a test that fails without the fix:
   after the time they were asked for; a message in between made the engine refuse. Found by reading the dashboard. That
   this happened at 16:00 is inferred from the code and the stored data; the error text itself was not seen.
 
-Not verified: rounds two to four and the supervisor with the real model (D-136), a run of days or weeks.
+Not verified: the model in many different situations, a paper trade on live data, a run of days or weeks.
 
 ## Phase 13 — Integration and certification (0.13.0) — 2026-12-22
 

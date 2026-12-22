@@ -15,7 +15,7 @@ earlier claims.
 | 4 | BTC market influence engine | **COMPLETE** | 2026-12-21. All 7 criteria pass. BTC dominance not integrated: no reliable free source with history (D-036, open) |
 | 5 | Microstructure and liquidity intelligence | **COMPLETE** | 2026-12-21. All 8 criteria pass, incl. live verification. Nothing consumes it before Phase 8 |
 | 6 | News and event intelligence | **COMPLETE** | 2026-12-21. All 8 criteria pass, incl. live verification. Official sources only, by user choice (D-048): no exchange announcements and no crypto news |
-| 7 | AI trading committee | **TESTED** | 2026-12-21. All 8 criteria pass with scripted answers. Not COMPLETE: the real model answered round one of four on 2026-12-22 (5 of 5 usable, then a veto). The other rounds and the supervisor follow (D-136) |
+| 7 | AI trading committee | **COMPLETE** | 2026-12-22. All 8 criteria pass with scripted answers. The real model answered all four rounds and one supervisor review, every answer usable (D-136) |
 | 8 | Strategy engine and tournament | **COMPLETE** | 2026-12-21. All 7 criteria pass. No strategy is validated or approved. Started at the user's request while the live check of Phase 7 is open |
 | 9 | Risk, portfolio, account, paper execution, state machine | **COMPLETE** | 2026-12-21. All 11 criteria pass in tests with made-up contract specifications. Without real ones (D-029) every proposal is refused |
 | 10 | Backtesting and statistical validation | **COMPLETE** | 2026-12-22. All 10 criteria pass. The result is negative: no strategy passed; two are rejected, two have too few trades |
@@ -29,7 +29,7 @@ Postponed by the owner on 2026-12-21. Both run in the same folder, possible from
 
 | # | Action | Needed for | What to share |
 |---:|---|---|---|
-| 1 | OPERATIONS.md, "Check with the real model" (`tests.real_model`) | Phase 7 → COMPLETE | `data/real-model.json` |
+| 1 | OPERATIONS.md, "Check with the real model" (`tests.real_model`) | Phase 7 → COMPLETE | **Done 2026-12-22:** PASSED |
 | 2 | `probe` and `discover` | D-029 | **Done 2026-12-22:** REST answers there, 842 specifications stored |
 
 Phase order deviation (documented): the **Trade Supervisor** is placed in Phase 11 as the
@@ -532,7 +532,7 @@ source are a limitation (KNOWN_LIMITATIONS.md): a hack at an exchange is seen la
 
 ---
 
-## Phase 7 — AI trading committee — TESTED (live check open)
+## Phase 7 — AI trading committee — COMPLETE
 
 ### Analysis findings (step A, 2026-12-21)
 - `contracts/committee.py`, the weights and the 75 / 85 thresholds exist since Phase 1. A veto
@@ -590,10 +590,9 @@ figure can easily differ by a factor of two. "Month" is 10 decisions a day.
 | 7 | Deterministic quantitative inputs | PASS (real stored candles and synthetic data) |
 | 8 | Decision reconstruction | PASS (scripted) |
 
-Tests per criterion: TEST_REPORT.md. First live meeting with Claude Haiku 5.5: 2026-12-22, usable
-answers, tokens and use of the limit measured. A veto ended it after round one, so three kinds of
-question and the supervisor were not asked. The phase becomes COMPLETE when
-`python -m tests.real_model` says PASSED on the owner's computer (OPERATIONS.md, D-136).
+Tests per criterion: TEST_REPORT.md. The check with Claude Haiku 5.5 on the owner's computer passed on
+2026-12-22: 15 of 15 answers usable, four rounds in 66 seconds, decision rebuilt from the record, and one
+supervisor review (D-136).
 
 ---
 
@@ -797,7 +796,7 @@ costs per trade, second look at this history) is **inconclusive**: 27 trades rem
 strategy is approved, so the system still answers NO TRADE. Details: TEST_REPORT.md.
 
 ### Remaining after this phase
-- One review by the real model, together with the live check of Phase 7.
+- ~~One review by the real model.~~ Done on 2026-12-22.
 - The orchestrator has to call committee, supervisor, Risk Engine and `memory collect` in order (Phase 13).
 
 ---
@@ -865,7 +864,7 @@ strategy is approved, so the system still answers NO TRADE. Details: TEST_REPORT
 COMPLETE means that the work of this phase is done and tested. It does not mean that the system earns money.
 
 ### Remaining after this phase
-- Phase 7: the check with the real model, on the owner's computer. (D-029 was closed on 2026-12-22.)
+- Nothing. Phase 7 and D-029 were closed on 2026-12-22, on the owner's computer.
 - A run of weeks, a strategy that passes, and then 60 days of paper trading.
 
 ---
@@ -1120,10 +1119,10 @@ use a recorded fake provider. Live AI calls only after a provider decision.
   prompts or formats if needed, set Phase 7 to COMPLETE, and decide D-029.
 
 ### Session 17 — 2026-12-22 (installed on the owner's computer)
-- **Current phase:** all phases built. Phase 7 stays TESTED.
+- **Current phase:** all 13 phases COMPLETE. No strategy is approved, so the system answers NO TRADE.
 - **Completed:** installation, 65 days of candles over REST, market process and dashboard running. Three faults found
-  there and fixed: specifications not stored, bars before a start missing, a market scan lost. D-029 closed.
-- **First live meeting:** round one of four, 5 of 5 answers usable, then a veto on event risk.
-- **Remaining:** `python -m tests.real_model` on the owner's computer (D-136).
+  there and fixed: specifications not stored, bars before a start missing, a market scan lost. D-029 closed. The real
+  model answered every kind of question (D-136), Phase 7 → COMPLETE.
 - **Blockers:** none for the program. For a paper trade: an approved strategy (there is none). Open: D-036.
-- **Exact next action:** read `data/real-model.json`, correct prompts or formats if needed, set Phase 7 to COMPLETE.
+- **Exact next action:** let it run for weeks and look at the reports; then research for a better strategy with the
+  challenger, one idea at a time, through every stage.

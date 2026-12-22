@@ -14,7 +14,7 @@ Technical completion says nothing about profit. This table keeps the four apart.
 |---|---|---|---|---|
 | Market data, order book, news | Yes | Yes, and on live streams | Not applicable | Data only: runs of minutes |
 | Analysis, regime, BTC influence | Yes | Yes, and on real candles | **No.** The settings are unproven starting values | No |
-| AI committee and supervisor | Yes | With scripted answers only. **No real model has answered yet** | **No.** Their answers cannot be tested on the past | No |
+| AI committee and supervisor | Yes | With scripted answers, and every kind of question once with the real model (2026-12-22, after the certification) | **No.** Their answers cannot be tested on the past | No |
 | Strategies trend and breakout | Yes | Yes | **Tested and rejected** | No |
 | Strategies sweep and momentum | Yes | Yes | **Undecided:** 2 and 33 trades, 100 needed | No |
 | Risk Engine, account, paper engine | Yes | Yes, and recalculated independently | Not applicable | No |
@@ -42,11 +42,11 @@ Engine → paper engine → memory → reports
 | BTC influence | 4 | COMPLETE | BTC dominance is not used: no source chosen (D-036) |
 | Order book and trade flow | 5 | COMPLETE | Settings unproven |
 | News and calendars | 6 | COMPLETE | Official sources only; no exchange announcements |
-| AI committee | 7 | **TESTED** | The check with the real model, on the owner's computer |
+| AI committee | 7 | COMPLETE | Checked with the real model on the owner's computer, after the certification |
 | Strategies and tournament | 8 | COMPLETE | None approved |
 | Risk, account, paper execution | 9 | COMPLETE | Needs Bybit's contract specifications for a real paper trade |
 | Backtest and validation | 10 | COMPLETE | No funding rates of the past |
-| Memory, supervisor, challenger | 11 | COMPLETE | Supervisor: no real model has answered yet |
+| Memory, supervisor, challenger | 11 | COMPLETE | Supervisor: one review by the real model, of an invented trade |
 | Dashboard and reports | 12 | COMPLETE | |
 | Trading loop and certification | 13 | COMPLETE | |
 
@@ -151,7 +151,7 @@ and far fewer in practice, 100 trades can take much longer.
 | Coins that disappeared | The history holds coins that are large today, which flatters results |
 
 ## 9. Remaining technical risks
-- The real model has not been used. Its answers may be slower, in another form, or too often unusable. All of those
+- The real model has been used in three meetings on one stored situation. In other situations its answers may be slower, in another form, or too often unusable. All of those
   mean NO TRADE, so the risk is no trades, not bad ones.
 - The longest live run lasted minutes. Memory use, log size and database growth over weeks are unknown.
 - The committee uses a personal subscription, whose limits are shared and can change. The Docker image has no login for
@@ -164,8 +164,8 @@ and far fewer in practice, 100 trades can take much longer.
 ## 10. Next steps
 1. On the owner's computer: the check with the real model and the check whether Bybit's REST service answers there
    (OPERATIONS.md). This finishes Phase 7 and decides D-029.
-   *Added later that day: REST answers there and D-029 is closed. The model answered the first of four rounds, all five
-   answers usable; the rest follows with `python -m tests.real_model` (D-136).*
+   *Done later that day: REST answers there (D-029 closed), and the real model answered every kind of question
+   (`python -m tests.real_model`, TEST_REPORT.md).*
 2. Let the market process run there for a few weeks. It costs nothing, tests stability, and keeps news and
    one order-book measurement a minute, which no archive offers.
 3. Look for a better strategy with the challenger: one idea at a time, as a new version, through every stage. Every
