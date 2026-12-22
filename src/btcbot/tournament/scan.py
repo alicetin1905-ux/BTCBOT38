@@ -1,6 +1,6 @@
 """One coin at one moment, for the scanner: what every strategy says and what stands in the way.
 
-It shows the same view the committee would get. It creates no proposal.
+It gives the snapshot for the committee if there is a candidate. It creates no proposal.
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ from typing import Any
 
 from btcbot.config.models import AppConfig
 from btcbot.contracts.analysis import LiveStress, MicrostructureAssessment, RegimeLabel
+from btcbot.contracts.committee import MarketSnapshot
 from btcbot.contracts.common import SignalAction
 from btcbot.contracts.events import EventRestriction
 from btcbot.contracts.operations import CoinScan, StrategyNote
@@ -81,13 +82,15 @@ def scan_coin(
     t: datetime,
     microstructure: MicrostructureAssessment | None = None,
     btc_live: LiveStress | None = None,
-) -> tuple[CoinScan, View | None]:
-    """For a separate process. A coin that fails gives an answer that says so."""
+) -> tuple[CoinScan, View | None, MarketSnapshot | None]:
+    """For a separate process. A coin that fails gives an answer that says so. The snapshot
+    comes along only with a candidate: without one there is nothing to decide."""
     try:
         with closing(connect_read_only(db)) as conn:
             registry = Registry(StrategyRepository(conn))
             view = look(conn, cfg, registry, symbol, t, microstructure, btc_live)
-            return summarise(view, cfg, registry, symbol, t)
+            scan, full = summarise(view, cfg, registry, symbol, t)
+            return scan, full, view.snapshot if view.snapshot.candidates else None
     except Exception as e:  # one broken coin must not stop the others
         failed = CoinScan(
             symbol=symbol,
@@ -97,4 +100,4 @@ def scan_coin(
             blockers=("the scan of this coin failed",),
             error=f"{type(e).__name__}: {e}"[:500],
         )
-        return failed, None
+        return failed, None, None

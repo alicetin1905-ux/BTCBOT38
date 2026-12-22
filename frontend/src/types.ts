@@ -25,8 +25,9 @@ export interface ScanRow {
   microstructure: string | null; event_restriction: string | null; event_score: Num; reasons: string[];
   entry: Dec; stop_loss: Dec; take_profits: string[]; stop_distance_pct: Num; cost_r: Num; net_reward_r: Num;
 }
+export interface Judged { at: string; symbol: string; strategies: string[]; stage: string; reasons: string[] }
 export interface Scanner {
-  ranking: string; signals: number; rows: ScanRow[];
+  ranking: string; signals: number; rows: ScanRow[]; candidates: Judged[];
   counts: { LONG: number; SHORT: number; NO_TRADE: number };
 }
 

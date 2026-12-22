@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useSection } from "../api";
 import { sentence } from "../format";
 import type { ScanRow, Scanner as Data } from "../types";
-import { Badge, Choice, Facts, Lines, N, Panel, Side, T, Table, W } from "../ui";
+import { Badge, Choice, Facts, Lines, N, Panel, Side, T, Table, type Tone, W } from "../ui";
 
 export function Scanner() {
   const scan = useSection<Data>("scanner");
@@ -37,11 +37,30 @@ export function Scanner() {
                 { name: "Event risk", cell: (r) => <W v={r.event_restriction} /> },
               ]} />
             {open ? <Why r={open} /> : <p className="soft">Choose a coin to see why. Order: {d.ranking}</p>}
+            <h3>What became of the last candidates</h3>
+            <Table rows={d.candidates} id={(c) => c.symbol + c.at}
+              empty="No candidate yet: only a signal of an approved strategy becomes one" columns={[
+                { name: "Time", cell: (c) => <T v={c.at} /> },
+                { name: "Coin", cell: (c) => c.symbol },
+                { name: "Strategy", cell: (c) => c.strategies.join(", ") },
+                { name: "Ended at", cell: (c) => <Stage v={c.stage} /> },
+                { name: "Why", cell: (c) => c.reasons.map(sentence).join("; ") },
+              ]} />
           </>
         );
       }}
     </Panel>
   );
+}
+
+const STAGES: Record<string, [Tone, string]> = {
+  NOT_ASKED: ["plain", "before the committee"], UNANSWERED: ["warn", "no usable AI answer"],
+  COMMITTEE: ["plain", "the committee"], REFUSED: ["plain", "supervisor or Risk Engine"],
+  PLACED: ["good", "paper order"], ERROR: ["bad", "an error, no trade"],
+};
+function Stage({ v }: { v: string }) {
+  const [tone, text] = STAGES[v] ?? ["plain", v];
+  return <Badge tone={tone}>{text}</Badge>;
 }
 
 /** Without a signal there is no level; that is not missing data. */

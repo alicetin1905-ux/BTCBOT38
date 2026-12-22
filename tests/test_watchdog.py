@@ -59,7 +59,7 @@ def test_a_healthy_system_may_open_positions(conn: Conn) -> None:
     h = examine(conn, CFG, NOW)
     assert set(states(h).values()) == {"OK"}, [c for c in h.checks if c.state.value != "OK"]
     assert h.entries_allowed
-    assert len(h.checks) == 17
+    assert len(h.checks) == 18
 
 
 def test_an_empty_system_may_not() -> None:
@@ -147,11 +147,13 @@ def stray_money(c: Conn) -> None:
 M = to_epoch_ms(NOW)
 FAULTS: list[tuple[str, str, str, Callable[[Conn], None], str]] = [
     ("a missing migration", "database", "FAILED",
-     run("DELETE FROM schema_migrations WHERE version=9"), "needs 9"),
+     run("DELETE FROM schema_migrations WHERE version=10"), "needs 10"),
     ("a silent process", "application", "FAILED", silent, "silent for 16 s"),
     ("a silent process, seen from the streams", "websocket", "UNKNOWN", silent, "silent"),
     ("a report from the future", "application", "FAILED",
      lambda c: beat(c, NOW + 5 * SEC), "from the future"),
+    ("a silent trading loop", "trading loop", "FAILED",
+     run("DELETE FROM latest_views WHERE component LIKE '%trading'"), "does not run"),
     ("no connection yet", "websocket", "FAILED", lambda c: beat(c, connects=0), "no connection"),
     ("a stale stream", "websocket", "FAILED",
      lambda c: beat(c, streams_fresh=False, stale_count=1, stale_streams="tickers.BTCUSDT"),
@@ -344,7 +346,7 @@ def test_a_warning_does_not_block_and_unknown_does() -> None:
 
 def test_only_changes_are_stored(conn: Conn) -> None:
     live = LiveRepository(conn)
-    assert live.note_health(examine(conn, CFG, NOW)) == 17
+    assert live.note_health(examine(conn, CFG, NOW)) == 18
     assert live.note_health(examine(conn, CFG, NOW)) == 0
     rest_gone(conn)
     assert live.note_health(examine(conn, CFG, NOW)) == 1

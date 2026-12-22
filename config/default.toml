@@ -401,9 +401,13 @@ scan_jobs = 3                      # coins judged at the same time, each in its 
 repair_minutes = 60                # how often missing candles are looked for
 repair_days = 3                    # without REST: whole days are read from the public archive
 instruments_hours = 6              # how often contract specifications are asked (REST only)
+step_seconds = 5                   # open positions are followed in steps of this length
+step_delay_seconds = 2             # a step waits this long for trades that arrive late
+memory_minutes = 10                # how often results of decisions are remembered
 
 [watchdog]
 heartbeat_seconds = 15             # a running part must report within this time
+follow_seconds = 60                # the price of an open position must be younger
 scan_minutes = 12                  # the newest judgement of every coin must be younger
 history_days = 30                  # candles are checked for holes over this period
 max_missing_bars = 0               # 5M bars per coin in that period

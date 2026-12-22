@@ -15,6 +15,7 @@ from btcbot.config.models import AppConfig
 from btcbot.contracts.common import Timeframe
 from btcbot.contracts.events import EventRestriction
 from btcbot.contracts.market import Instrument
+from btcbot.contracts.operations import SystemHealth
 from btcbot.contracts.paper import AccountKind, LedgerKind, MarketStep
 from btcbot.contracts.trading import RiskApproval, TradeProposal, TradeState
 from btcbot.execution.engine import PaperEngine
@@ -52,6 +53,12 @@ def instrument(symbol: str = ETH, **over: Any) -> Instrument:
         "retrieved_at": T - timedelta(hours=1),
     }
     return Instrument.model_validate({**base, **over})
+
+
+def healthy(at: datetime, state: str = "OK", required: bool = True) -> SystemHealth:
+    """The answer of a watchdog with one check."""
+    check = {"name": "synthetic", "state": state, "detail": "synthetic", "required": required}
+    return SystemHealth.model_validate({"as_of": at, "checks": (check,)})
 
 
 def proposal(side: str = "LONG", stop: str | None = None, **over: Any) -> TradeProposal:

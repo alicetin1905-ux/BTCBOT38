@@ -1,8 +1,9 @@
 """Follow the market: ``python -m btcbot.orchestrator [--db PATH] [--seconds N]``.
 
 Stores candles, the last market state, one measurement per coin per minute, news and
-calendars, and what every strategy says about every coin after each 5M close. It makes no
-proposal and opens no position. Stop with Ctrl-C.
+calendars, and what every strategy says about every coin after each 5M close. A signal of an
+approved strategy goes to the committee, the supervisor and the Risk Engine, and only then to
+the simulated account. PAPER ONLY: there are no real orders. Stop with Ctrl-C.
 """
 
 from __future__ import annotations

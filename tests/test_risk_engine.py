@@ -26,7 +26,19 @@ from btcbot.risk.sizing import Costs, floor_to, largest, liquidation_distance, l
 from btcbot.storage.strategy_repo import StrategyRepository
 from tests.committee_helpers import Room
 from tests.memory_helpers import review_of
-from tests.paper_helpers import BTC, ETH, FREE, SOL, D, Desk, T, hourly, instrument, proposal
+from tests.paper_helpers import (
+    BTC,
+    ETH,
+    FREE,
+    SOL,
+    D,
+    Desk,
+    T,
+    healthy,
+    hourly,
+    instrument,
+    proposal,
+)
 from tests.strategy_helpers import cfg
 
 COSTLY = cfg()  # the default fees, slippage and funding reserve
@@ -427,6 +439,7 @@ def complete(**over: Any) -> tuple[TradeProposal, dict[str, Any]]:
         "btc": btc_view(as_of=at),
         "regime": RegimeLabel.BULL_TREND,
         "instrument": instrument(retrieved_at=at),
+        "system": healthy(at),
     }
     p = proposal(**{**base, **over})
     return p, {**known, "review": review_of(p, p.created_at)}
@@ -493,6 +506,11 @@ def _faults() -> Iterator[Any]:
     yield "regime_known", {}, {"regime": None}
     yield "instrument_current", {}, {"instrument": instrument(retrieved_at=at - 8 * 1440 * M)}
     yield "instrument_current", {}, {"instrument": instrument(retrieved_at=at + M)}
+    yield "system_healthy", {}, {"system": None}
+    yield "system_healthy", {}, {"system": healthy(at, "FAILED")}
+    yield "system_healthy", {}, {"system": healthy(at, "UNKNOWN")}
+    yield "system_healthy", {}, {"system": healthy(at - 2 * M)}
+    yield "system_healthy", {}, {"system": healthy(at + M)}
     yield "fresh", {"created_at": at - 2 * M}, {}
     yield "fresh", {"created_at": at + M}, {}
 
@@ -512,6 +530,23 @@ def test_one_missing_or_wrong_fact_is_enough_to_refuse(
     assert a.checks[name] is False
     assert k.state() is TradeState.REJECTED
     assert k.engine.pending == ()
+
+
+def test_a_check_that_is_not_required_does_not_block() -> None:
+    p, known = complete()
+    at = p.created_at
+    for h in (healthy(at, "WARNING"), healthy(at, "FAILED", required=False)):
+        assert paper().submit(p, **{**known, "system": h}).approved
+
+
+def test_room_is_told_in_advance_by_the_same_rules() -> None:
+    p, known = complete()
+    k = paper()
+    at = p.created_at
+    assert k.engine.no_room(ETH, at) == ()
+    k.submit(p, **known)
+    assert k.engine.no_room(ETH, at) == ("ETHUSDT already has a position or a pending entry",)
+    assert k.engine.no_room(SOL, at) == ()
 
 
 @pytest.mark.parametrize("status", [s for s in StrategyStatus if s is not StrategyStatus.APPROVED])
@@ -559,7 +594,7 @@ def test_a_study_names_what_it_waived_and_waives_nothing_else() -> None:
     a = Desk().submit(proposal())
     assert set(a.waived) == {
         "strategy_approved", "committee", "supervisor", "events_allow", "btc_allows",
-        "regime_known",
+        "regime_known", "system_healthy",
     }  # fmt: skip
     k = Desk()
     k.submit(proposal(), instrument=None)

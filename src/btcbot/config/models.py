@@ -694,7 +694,7 @@ class ChallengerConfig(Contract):
 
 
 class DeskConfig(Contract):
-    """The process that follows the market. Nothing here influences a decision."""
+    """The process that follows the market and runs the paper account. No limit is set here."""
 
     view_seconds: int = Field(ge=1, le=60)
     bar_wait_seconds: int = Field(ge=1, le=120)
@@ -702,10 +702,14 @@ class DeskConfig(Contract):
     repair_minutes: int = Field(ge=5)
     repair_days: int = Field(ge=1, le=60)
     instruments_hours: int = Field(ge=1)
+    step_seconds: int = Field(ge=1, le=60)
+    step_delay_seconds: int = Field(ge=1, le=10)
+    memory_minutes: int = Field(ge=1)
 
 
 class WatchdogConfig(Contract):
     heartbeat_seconds: int = Field(ge=2)
+    follow_seconds: int = Field(ge=10)
     scan_minutes: int = Field(ge=6)  # a scan every five minutes, plus its calculation
     history_days: int = Field(ge=1)
     max_missing_bars: int = Field(ge=0)

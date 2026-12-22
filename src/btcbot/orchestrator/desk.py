@@ -1,7 +1,7 @@
 """Follow the public streams, keep the last state, and judge every coin after each 5M close.
 
-One process and one writer. It shows and stores what the system sees; it makes no proposal
-and opens no position (the complete trading loop is Phase 13).
+One process and one writer. A judgement with a candidate goes to the trading loop
+(``trading``), and open positions are followed on every trade (``following``). PAPER ONLY.
 
 The parts are independent: a scan, a news source or a repair that fails is recorded and the
 rest goes on.
@@ -23,13 +23,20 @@ from multiprocessing import get_context
 import httpx2
 
 from btcbot.btc_influence.engine import BTC
+from btcbot.committee.gather import event_risk
+from btcbot.committee.providers import open_provider
 from btcbot.config.models import AppConfig
 from btcbot.contracts.analysis import LiveStress, MicrostructureAssessment
+from btcbot.contracts.committee import MarketSnapshot
 from btcbot.contracts.common import Timeframe
-from btcbot.contracts.operations import CoinScan, Heartbeat, MarketSample
-from btcbot.core.time import from_epoch_ms, to_epoch_ms, utc_now
+from btcbot.contracts.events import EventRestriction
+from btcbot.contracts.operations import CoinScan, Heartbeat, MarketSample, SystemHealth
+from btcbot.contracts.paper import AccountKind
+from btcbot.contracts.trading import StrategySignal
+from btcbot.core.time import floor, utc_now
 from btcbot.data.ingest import (
     backfill_archive,
+    backfill_funding,
     discover_instruments,
     missing_ranges,
     recover_gaps_rest,
@@ -39,11 +46,15 @@ from btcbot.data.live import LiveMarketData, build_topics
 from btcbot.data.rest_client import BybitRestClient, RestError
 from btcbot.events.registry import enabled_sources
 from btcbot.events.service import EventService, SourceHttp
+from btcbot.execution.engine import ExecutionError, PaperEngine
 from btcbot.microstructure.engine import MicrostructureEngine
+from btcbot.orchestrator.following import Follower, Tee
+from btcbot.orchestrator.trading import Seen, Trader, alternatives, look_again
 from btcbot.reporting.make import make_due
 from btcbot.storage.event_repo import EventRepository
 from btcbot.storage.live_repo import MICRO, TICKER, VIEW, LiveRepository
 from btcbot.storage.market_repo import MarketRepository
+from btcbot.storage.paper_repo import PaperRepository
 from btcbot.tournament.scan import View, scan_coin
 from btcbot.watchdog.checks import examine
 
@@ -53,13 +64,8 @@ _MINUTE = timedelta(minutes=1)
 WARM_UP = timedelta(seconds=30)  # streams need a moment before silence means something
 Scanner = Callable[
     [str, datetime, MicrostructureAssessment | None, LiveStress | None],
-    Awaitable[tuple[CoinScan, View | None]],
+    Awaitable[tuple[CoinScan, View | None, MarketSnapshot | None]],
 ]
-
-
-def floor(t: datetime, step: timedelta) -> datetime:
-    ms = int(step.total_seconds() * 1000)
-    return from_epoch_ms(to_epoch_ms(t) // ms * ms)
 
 
 def largest_notional(cfg: AppConfig) -> Decimal:
@@ -78,8 +84,9 @@ class MarketDesk:
         engine: MicrostructureEngine,
         scan: Scanner,
         clock: Callable[[], datetime] = utc_now,
+        offer: Callable[[MarketSnapshot], None] | None = None,
     ) -> None:
-        self.cfg, self.symbols = cfg, tuple(symbols)
+        self.cfg, self.symbols, self._offer = cfg, tuple(symbols), offer
         self._live, self._engine, self._scan, self._clock = live, engine, scan, clock
         self._market, self._views = MarketRepository(conn), LiveRepository(conn)
         self._notional = largest_notional(cfg)
@@ -198,7 +205,7 @@ class MarketDesk:
 
         async def one(symbol: str) -> None:
             try:
-                scan, view = await self._scan(symbol, t, micro[symbol], stress)
+                scan, view, snapshot = await self._scan(symbol, t, micro[symbol], stress)
             except Exception:  # the pool itself broke; the coin itself never raises
                 log.exception("scan failed", extra={"symbol": symbol})
                 return
@@ -208,6 +215,8 @@ class MarketDesk:
                     self._views.put(VIEW, symbol, t, json.dumps(view))
             if scan.error:
                 log.error("scan failed", extra={"symbol": symbol, "error": scan.error})
+            if snapshot is not None and self._offer is not None:
+                self._offer(snapshot)
 
         await asyncio.gather(*(one(s) for s in self.symbols))
         self.scans += 1
@@ -232,6 +241,7 @@ class Upkeep:
         self._market = MarketRepository(conn)
         self._events, self._views = EventRepository(conn), LiveRepository(conn)
         self.started = clock()
+        self.last_health: SystemHealth | None = None
 
     def _beat(self, component: str, **details: int | str | bool | None) -> None:
         self._views.beat(
@@ -242,7 +252,7 @@ class Upkeep:
 
     async def health(self) -> None:
         """Keep every change of a check, so that a report can say when something was wrong."""
-        h = examine(self._conn, self.cfg, self._clock())
+        h = self.last_health = examine(self._conn, self.cfg, self._clock())
         with self._views.together():
             changed = self._views.note_health(h)
         if changed:
@@ -290,6 +300,12 @@ class Upkeep:
     def holes(self, symbol: str, days: int) -> list[tuple[datetime, datetime]]:
         end = floor(self._clock(), M5.duration)
         return missing_ranges(self._market, symbol, M5, end - timedelta(days=days), end)
+
+    async def missed(self, symbol: str, start: datetime, end: datetime) -> None:
+        """Bars and funding of a time in which an open position was not followed."""
+        async with self._rest() as rest:
+            await recover_gaps_rest(rest, self._market, symbol, M5, start, end, self._clock)
+            await backfill_funding(rest, self._market, symbol, start, end)
 
     async def repair(self, rest_works: bool) -> None:
         """Fill holes from REST, else whole past days from the public archive. A coin without
@@ -342,29 +358,115 @@ async def every(
             await asyncio.wait_for(stop.wait(), seconds)
 
 
+def open_paper(cfg: AppConfig, conn: sqlite3.Connection, now: datetime) -> PaperEngine | None:
+    """The simulated account; a new one the first time. Entries that were waiting when the
+    program stopped are cancelled. ``None``: this database holds an account for studies."""
+    try:
+        if PaperRepository(conn).account() is None:
+            paper = PaperEngine.open_account(conn, cfg, AccountKind.PAPER, now)
+            log.info("paper account opened", extra={"usdt": str(cfg.account.starting_balance)})
+        else:
+            paper = PaperEngine(conn, cfg, AccountKind.PAPER)
+    except ExecutionError as e:
+        log.error("no paper trading", extra={"why": str(e)})
+        return None
+    for o in paper.pending:
+        paper.cancel(o.symbol, now, "the program was stopped while the entry was waiting")
+    if paper.positions:
+        held = ", ".join(p.symbol for p in paper.positions)
+        log.info("open positions found, they are followed again", extra={"coins": held})
+    return paper
+
+
 async def run(
     cfg: AppConfig, conn: sqlite3.Connection, db: str, symbols: Sequence[str], stop: asyncio.Event
 ) -> Mapping[str, object]:
-    tfs = cfg.timeframes
+    tfs, loop = cfg.timeframes, asyncio.get_running_loop()
+    paper = open_paper(cfg, conn, utc_now())
+    if paper is not None:  # a coin with an open position is always followed
+        symbols = list(dict.fromkeys([*symbols, *(p.symbol for p in paper.positions)]))
     frames = [tfs.entry, tfs.momentum, tfs.setup, tfs.trend, tfs.regime]
     topics = build_topics(symbols, frames, cfg.microstructure.orderbook_depth, liquidations=True)
     engine = MicrostructureEngine(cfg.microstructure, cfg.data, symbols)
-    live = LiveMarketData(cfg.data, MarketRepository(conn), topics, observer=engine)
-    upkeep, loop = Upkeep(cfg, conn, symbols), asyncio.get_running_loop()
+    market = MarketRepository(conn)
+    live = LiveMarketData(cfg.data, market, topics, observer=engine)
+    upkeep, size = Upkeep(cfg, conn, symbols), largest_notional(cfg)
     rest_works = False
+
+    def book(s: str, now: datetime) -> MicrostructureAssessment:
+        return engine.assess(s, now, size)
+
+    def slippage(s: str, now: datetime) -> Decimal | None:
+        found = book(s, now).est_slippage_bps
+        return None if found is None else Decimal(str(found))
+
+    def entry_rule(s: str, now: datetime) -> EventRestriction | None:
+        """What a waiting entry may do now. ``None``: something is not known, so nothing."""
+        h, (fresh, _) = upkeep.last_health, live.entries_allowed(now)
+        if not fresh or h is None or not h.entries_allowed or now - h.as_of > 2 * _MINUTE:
+            return None
+        return event_risk(conn, cfg, s, now).restriction
 
     # Fresh processes: a copy of this one would share its database connection.
     with ProcessPoolExecutor(cfg.desk.scan_jobs, mp_context=get_context("spawn")) as pool:
 
         async def scan(
             s: str, t: datetime, m: MicrostructureAssessment | None, b: LiveStress | None
-        ) -> tuple[CoinScan, View | None]:
+        ) -> tuple[CoinScan, View | None, MarketSnapshot | None]:
             return await loop.run_in_executor(pool, scan_coin, db, cfg, s, t, m, b)
 
-        desk = MarketDesk(cfg, conn, symbols, live, engine, scan)
+        async def look(
+            s: MarketSnapshot,
+            c: StrategySignal,
+            t: datetime,
+            b: LiveStress | None,
+            others: tuple[str, ...],
+        ) -> Seen:
+            return await loop.run_in_executor(pool, look_again, db, cfg, s, c, t, b, others)
 
-        async def look() -> None:
+        trader = follower = None
+        if paper is not None:
+            trader = Trader(
+                cfg,
+                conn,
+                paper,
+                look=look,
+                book=book,
+                stress=lambda now: engine.stress(BTC, now),
+                open_provider=lambda: open_provider(cfg.committee.ai),
+            )
+            follower = Follower(
+                cfg,
+                paper,
+                market,
+                symbols,
+                forming=live.forming,
+                tickers=live.latest_ticker,
+                slippage=slippage,
+                entry_rule=entry_rule,
+                fetch=upkeep.missed,
+            )
+            live.observe(Tee(engine, follower))
+        desk = MarketDesk(
+            cfg, conn, symbols, live, engine, scan, offer=trader.offer if trader else None
+        )
+
+        async def look_at_market() -> None:
             desk.tick()
+
+        async def follow() -> None:
+            if follower is not None:
+                follower.tick(utc_now())
+
+        async def remember() -> None:
+            if trader is not None:
+                trader.remember()
+                found = await loop.run_in_executor(pool, alternatives, db, cfg, utc_now())
+                trader.add_outcomes(found)
+
+        async def beat() -> None:
+            if trader is not None and follower is not None:
+                trader.beat(follower.holes)
 
         async def specifications() -> None:
             nonlocal rest_works
@@ -381,16 +483,21 @@ async def run(
         d = cfg.desk
         parts = [
             asyncio.create_task(live.run(stop)),
-            asyncio.create_task(every(1, stop, "market view", look)),
+            asyncio.create_task(every(1, stop, "market view", look_at_market)),
+            asyncio.create_task(every(1, stop, "open positions", follow)),
+            asyncio.create_task(every(5, stop, "trading state", beat)),
             asyncio.create_task(every(60, stop, "health", upkeep.health)),
             asyncio.create_task(every(60, stop, "news and calendars", upkeep.poll_events)),
             asyncio.create_task(
                 every(d.instruments_hours * 3600, stop, "specifications", specifications)
             ),
+            asyncio.create_task(every(d.memory_minutes * 60, stop, "trade memory", remember)),
             asyncio.create_task(every(600, stop, "reports", reports)),
             asyncio.create_task(every(d.repair_minutes * 60, stop, "repair", repair)),
         ]
         await stop.wait()
+        if trader is not None:
+            await trader.close()
         await asyncio.wait(parts, timeout=15)
         for p in parts:
             p.cancel()
@@ -403,4 +510,6 @@ async def run(
         "disconnects": live.ws.stats.disconnects,
         "bars_stored": live.stats.confirmed_bars_stored,
         "parse_errors": live.stats.parse_errors,
+        "candidates": sum(trader.counts.values()) if trader else 0,
+        "open_positions": len(paper.positions) if paper else 0,
     }

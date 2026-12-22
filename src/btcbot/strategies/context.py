@@ -31,7 +31,7 @@ from btcbot.contracts.analysis import (
 )
 from btcbot.contracts.common import Bias, Direction, Timeframe
 from btcbot.contracts.events import EventRiskAssessment
-from btcbot.core.time import ensure_utc
+from btcbot.core.time import ensure_utc, floor
 from btcbot.events.risk import with_event_label
 from btcbot.microstructure.confirmation import candle_evidence, confirm
 from btcbot.quant.analysis import Analysis
@@ -179,6 +179,12 @@ class StrategyContext:
     microstructure: MicrostructureAssessment | None
     _btc: BtcSource = field(repr=False, compare=False)
     _cfg: AppConfig = field(repr=False, compare=False)
+
+    @property
+    def closed_at(self) -> datetime:
+        """The last 5M close. In a replay this is ``as_of``; live, a scan runs a few seconds
+        after the close, so a rule about the close must not compare with ``as_of``."""
+        return floor(self.as_of, Timeframe.M5.duration)
 
     def btc(self, direction: Direction) -> BTCInfluenceAssessment | None:
         return self._btc(direction)

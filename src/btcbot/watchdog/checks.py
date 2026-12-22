@@ -79,6 +79,14 @@ class Watchdog:
             return FAILED, why
         return OK, f"running for {_age(self.now - h.started_at)}"
 
+    def trading(self) -> Answer:
+        """The part that judges candidates and follows open positions."""
+        h, why = self._beat("trading")
+        if h is None:
+            return FAILED, why.replace("the market process", "the trading loop")
+        busy = h.details.get("deciding")
+        return OK, f"running on paper{f', judging {busy}' if busy else ''}"
+
     def websocket(self) -> Answer:
         h, why = self._beat()
         if h is None:
@@ -281,7 +289,7 @@ class Watchdog:
         most = self.cfg.risk.max_simultaneous_positions
         if len(held) > most:
             return FAILED, f"{len(held)} open positions, {most} allowed"
-        limit = timedelta(minutes=self.cfg.watchdog.scan_minutes)
+        limit = timedelta(seconds=self.cfg.watchdog.follow_seconds)
         old = [p.symbol for p in held if self.now - marks[p.symbol][1] > limit]
         if old:
             return FAILED, f"open positions are not being followed: {_names(old)}"
@@ -304,6 +312,7 @@ class Watchdog:
 CHECKS: tuple[tuple[str, Callable[[Watchdog], Answer], bool], ...] = (
     ("database", Watchdog.database, True),
     ("application", Watchdog.application, True),
+    ("trading loop", Watchdog.trading, True),
     ("websocket", Watchdog.websocket, True),
     ("rest", Watchdog.rest, False),
     ("data freshness", Watchdog.freshness, True),

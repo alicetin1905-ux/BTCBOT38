@@ -76,6 +76,7 @@ PER_COIN = frozenset({"structure", "liquidity", "orderflow", "btc"})
 _MARKS = {
     "live": "SELECT MAX(at_ms) FROM latest_views WHERE component IN ('ticker', 'microstructure')",
     "scan": "SELECT MAX(as_of_ms) || '.' || COUNT(*) FROM coin_scans",
+    "candidates": "SELECT COUNT(*) FROM candidate_outcomes",
     "paper": "SELECT version || '.' || last_at_ms FROM paper_account",
     "committee": "SELECT COUNT(*) FROM committee_decisions",
     "reviews": "SELECT COUNT(*) FROM supervisor_reviews",
@@ -93,7 +94,7 @@ _MARKS = {
 #: What a section depends on, and after how many seconds it ages without any new data.
 DEPENDS: dict[str, tuple[tuple[str, ...], int]] = {
     "market": (("live", "scan"), 10),
-    "scanner": (("scan", "committee"), 15),
+    "scanner": (("scan", "committee", "candidates"), 15),
     "committee": (("committee",), 0),
     "strategies": (("study", "paper"), 0),
     "trading": (("paper",), 30),

@@ -155,6 +155,10 @@ class LiveMarketData:
             clock=clock,
         )
 
+    def observe(self, observer: MarketObserver) -> None:
+        """Set the observer before the first message."""
+        self._observer = observer
+
     async def run(self, stop: asyncio.Event) -> None:
         await self.ws.run(stop)
 

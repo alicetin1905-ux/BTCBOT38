@@ -37,13 +37,13 @@ class MomentumContinuation(Strategy):
     def find(self, ctx: StrategyContext, d: Direction) -> Setup | str:
         c, s = self.cfg.strategies.momentum, sign(d)
         t, m = ctx.frames[self.tf_trend], ctx.frames[self.tf_momentum]
-        if m.closed_at != ctx.as_of:
+        if m.closed_at != ctx.closed_at:
             return "only at the close of a 15M bar"
         close = float(m.close[-1])
         boxes = [
             z
             for z in m.zones(StructureZoneKind.CONSOLIDATION)
-            if z.invalidated_at == ctx.as_of
+            if z.invalidated_at == ctx.closed_at
             and s * (close - float(z.price_high if s > 0 else z.price_low)) > 0
         ]
         if not boxes:

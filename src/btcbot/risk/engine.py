@@ -23,6 +23,7 @@ from btcbot.contracts.committee import CommitteeDecision, CommitteeOutcome
 from btcbot.contracts.common import Direction, SignalAction
 from btcbot.contracts.events import EventRestriction, EventRiskAssessment
 from btcbot.contracts.market import Instrument
+from btcbot.contracts.operations import SystemHealth
 from btcbot.contracts.paper import AccountKind
 from btcbot.contracts.supervision import SupervisorReview
 from btcbot.contracts.trading import (
@@ -56,6 +57,7 @@ WAIVABLE = frozenset(
         "btc_allows",
         "regime_known",
         "instrument_current",
+        "system_healthy",
     }
 )
 _TIERS = list(RiskTier)
@@ -73,6 +75,7 @@ class Evidence:
     hourly: Mapping[str, Bars] = field(default_factory=dict)  # closed 1H bars per coin
     slippage_bps: Decimal | None = None  # measured in the order book
     review: SupervisorReview | None = None  # can only stop a trade or lower its risk
+    system: SystemHealth | None = None  # the watchdog, at the decision
 
 
 @dataclass(frozen=True)
@@ -178,26 +181,11 @@ class RiskEngine:
             "the BTC context is unknown, old, or against this trade",
         )
         check("regime_known", e.regime is not None, "the market regime is unknown")
-        check("day_open", not a.daily_loss_locked, "the daily loss limit is reached")
-        entries = a.trades_today + len(s.pending)
-        check(
-            "daily_trades",
-            entries < cfg.risk.max_new_trades_per_day,
-            f"{entries} of {cfg.risk.max_new_trades_per_day} trades of today are used or pending",
-        )
+        check(*self._system(e.system, t))
+        for name, ok, why in self.capacity(p.symbol, s):
+            check(name, ok, why)
         busy = [*s.held, *s.pending]
-        check(
-            "positions",
-            len(busy) < cfg.risk.max_simultaneous_positions,
-            f"{len(busy)} positions are open or pending",
-        )
-        check(
-            "symbol_free",
-            all(x.symbol != p.symbol for x in busy),
-            f"{p.symbol} already has a position or a pending entry",
-        )
         check("new_setup", not s.setup_used, "this setup was already entered")
-        check("values_current", s.values_current, "an open position has no recent price")
         check(*self._correlation(p, busy, e, t))
         tier, why_tier = self.tier(e, a)
         check("tier", tier is not RiskTier.CRITICAL, "critical risk: no trade")
@@ -247,6 +235,39 @@ class RiskEngine:
         return Exposure(
             p.symbol, p.direction, a.quantity, p.entry_price, p.stop_loss, a.required_margin
         )
+
+    def capacity(self, symbol: str, s: Situation) -> list[tuple[str, bool, str]]:
+        """Is there room for one more trade, whatever it is? (check, passed, why not)"""
+        a, r = s.account, self._cfg.risk
+        busy = [*s.held, *s.pending]
+        entries = a.trades_today + len(s.pending)
+        return [
+            ("day_open", not a.daily_loss_locked, "the daily loss limit is reached"),
+            (
+                "daily_trades",
+                entries < r.max_new_trades_per_day,
+                f"{entries} of {r.max_new_trades_per_day} trades of today are used or pending",
+            ),
+            (
+                "positions",
+                len(busy) < r.max_simultaneous_positions,
+                f"{len(busy)} positions are open or pending",
+            ),
+            (
+                "symbol_free",
+                all(x.symbol != symbol for x in busy),
+                f"{symbol} already has a position or a pending entry",
+            ),
+            ("values_current", s.values_current, "an open position has no recent price"),
+        ]
+
+    def _system(self, h: SystemHealth | None, t: datetime) -> tuple[str, bool, str]:
+        """The watchdog must allow new positions, and must have looked just now."""
+        limit = timedelta(seconds=self._cfg.paper.max_proposal_age_seconds)
+        if h is None or not timedelta(0) <= t - h.as_of <= limit:
+            return "system_healthy", False, "the state of the system is unknown or old"
+        why = ", ".join(c.name for c in h.blocking)
+        return "system_healthy", h.entries_allowed, f"the watchdog blocks new positions: {why}"
 
     def _committee(self, p: TradeProposal, d: CommitteeDecision | None) -> tuple[str, bool, str]:
         ok = (

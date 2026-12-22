@@ -135,6 +135,20 @@ def test_finds_its_setup(name: str) -> None:
 
 
 @each
+def test_a_live_scan_runs_after_the_close_and_says_the_same(name: str) -> None:
+    """A replay judges exactly at the close, the live scan some seconds later."""
+    cls, make, label = CASES[name]
+    ctx = context(make(), label)
+    seconds = [replace(ctx, as_of=ctx.as_of + timedelta(seconds=n)) for n in (1, 20, 299)]
+    exact = run(name)
+    for late in seconds:
+        s = cls(cfg(), STUDY).evaluate(late)
+        assert (s.action, s.setup_id, s.entry_price, s.stop_loss, s.evidence) == (
+            exact.action, exact.setup_id, exact.entry_price, exact.stop_loss, exact.evidence,
+        )  # fmt: skip
+
+
+@each
 def test_short_is_the_mirror_image(name: str) -> None:
     _, make, regime = CASES[name]
     up = run(name)

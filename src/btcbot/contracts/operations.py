@@ -97,6 +97,37 @@ class CoinScan(Contract):
         return self
 
 
+class CandidateStage(StrEnum):
+    """Where a candidate of the trading loop ended."""
+
+    NOT_ASKED = "NOT_ASKED"  # stopped before the committee, so no question to a model
+    UNANSWERED = "UNANSWERED"  # the committee could not decide; it may be asked again
+    COMMITTEE = "COMMITTEE"  # the committee said no
+    REFUSED = "REFUSED"  # by the supervisor or the Risk Engine
+    PLACED = "PLACED"  # a simulated entry order was placed
+    ERROR = "ERROR"  # something broke; there was no trade
+
+    @property
+    def judged(self) -> bool:
+        """The same setup is not offered again."""
+        return self in (CandidateStage.COMMITTEE, CandidateStage.REFUSED, CandidateStage.PLACED)
+
+
+class CandidateOutcome(Contract):
+    """One snapshot with candidates, and why it did or did not become a trade."""
+
+    symbol: Symbol
+    as_of: UtcDatetime  # of the snapshot
+    finished_at: UtcDatetime
+    snapshot_id: NonEmptyStr
+    strategies: tuple[NonEmptyStr, ...] = Field(min_length=1)
+    setups: tuple[NonEmptyStr, ...] = Field(min_length=1)
+    stage: CandidateStage
+    reasons: tuple[NonEmptyStr, ...] = Field(min_length=1)
+    decision_id: str | None = None
+    proposal_id: str | None = None
+
+
 # ------------------------------------------------------------------ health
 class CheckState(StrEnum):
     OK = "OK"

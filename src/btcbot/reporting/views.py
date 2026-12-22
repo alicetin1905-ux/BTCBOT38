@@ -312,6 +312,16 @@ def scanner(x: Source) -> View:
         "counts": {a.value: count[a.value] for a in SignalAction},
         "signals": sum(r["signal"] is not None for r in rows),
         "rows": rows,
+        "candidates": [
+            {
+                "at": c.finished_at.isoformat(),
+                "symbol": c.symbol,
+                "strategies": list(c.strategies),
+                "stage": c.stage.value,
+                "reasons": list(c.reasons),
+            }
+            for c in x.live.candidates(20)
+        ],
     }
     if rows and fresh and missing:
         status = ViewStatus.PARTIAL

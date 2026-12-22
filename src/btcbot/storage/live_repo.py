@@ -10,6 +10,8 @@ from datetime import datetime
 from typing import Any
 
 from btcbot.contracts.operations import (
+    CandidateOutcome,
+    CandidateStage,
     CoinScan,
     Heartbeat,
     MarketSample,
@@ -105,6 +107,38 @@ class LiveRepository:
         )
         found = [_scan(r[0]) for r in rows]
         return {s.symbol: s for s in found}
+
+    # ----------------------------------------------------------- candidates
+    def add_candidate(self, c: CandidateOutcome) -> None:
+        self._c.execute(
+            "INSERT INTO candidate_outcomes (symbol, as_of_ms, finished_ms, stage, payload)"
+            " VALUES (?,?,?,?,?)",
+            (
+                c.symbol,
+                to_epoch_ms(c.as_of),
+                to_epoch_ms(c.finished_at),
+                c.stage.value,
+                c.model_dump_json(),
+            ),
+        )
+
+    def candidates(self, limit: int = 50) -> list[CandidateOutcome]:
+        """Newest first."""
+        rows = self._c.execute(
+            "SELECT payload FROM candidate_outcomes ORDER BY seq DESC LIMIT ?", (limit,)
+        )
+        return [CandidateOutcome.model_validate_json(r[0]) for r in rows]
+
+    def judged(self, symbol: str, setup_id: str) -> bool:
+        """Was this setup judged before? A second opinion on the same setup is not asked."""
+        final = [s.value for s in CandidateStage if s.judged]
+        marks = ",".join("?" * len(final))
+        row = self._c.execute(
+            f"SELECT 1 FROM candidate_outcomes c, json_each(c.payload, '$.setups') s"  # noqa: S608
+            f" WHERE c.symbol=? AND c.stage IN ({marks}) AND s.value=? LIMIT 1",
+            (symbol, *final, setup_id),
+        ).fetchone()
+        return row is not None
 
     # --------------------------------------------------------------- health
     def note_health(self, h: SystemHealth) -> int:

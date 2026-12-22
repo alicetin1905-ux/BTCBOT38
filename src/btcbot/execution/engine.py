@@ -107,7 +107,8 @@ class PaperEngine:
             raise ExecutionError("there is no paper account yet: open one first")
         if found[0] is not kind:
             raise ExecutionError(f"this database holds a {found[0].value} account")
-        self._b = self._load()
+        self._book: _Book | None = None
+        _ = self._b
 
     @staticmethod
     def open_account(
@@ -130,6 +131,14 @@ class PaperEngine:
         return PaperEngine(conn, cfg, kind)
 
     # -------------------------------------------------------------- loading
+    @property
+    def _b(self) -> _Book:
+        """The state in memory. After a failure it is loaded again, also if that takes several
+        attempts because the database cannot be read either."""
+        if self._book is None:
+            self._book = self._load()
+        return self._book
+
     def _load(self) -> _Book:
         repo = self._repo
         found = repo.account()
@@ -164,6 +173,10 @@ class PaperEngine:
     @property
     def positions(self) -> tuple[PaperPosition, ...]:
         return tuple(self._b.positions.values())
+
+    def mark(self, symbol: str) -> tuple[Decimal, datetime] | None:
+        """The last price of this coin and the end of the market step it came from."""
+        return self._b.marks.get(symbol)
 
     @property
     def pending(self) -> tuple[PaperOrder, ...]:
@@ -225,28 +238,14 @@ class PaperEngine:
         try:
             return self._submit(p, e, at)
         except BaseException:
-            self._b = self._load()
+            self._book = None  # half changed: read again before the next use
             raise
 
     def _submit(self, p: TradeProposal, e: Evidence, at: datetime) -> RiskApproval:
         b, repo, go = self._b, self._repo, self._machine
         b.account.roll(at, b.equity)
-        fresh = timedelta(seconds=self._cfg.paper.max_proposal_age_seconds)
-        judged = self._risk.judge(
-            p,
-            e,
-            Situation(
-                account=self._snapshot(b, at, self._reserved(b)),
-                held=self._held(b),
-                pending=self._waiting(b),
-                strategy_approved=self._approved(p),
-                setup_used=repo.setup_entered(p.strategy_id, p.setup_id),
-                values_current=all(
-                    timedelta(0) <= at - b.marks[s][1] <= fresh for s in b.positions
-                ),
-            ),
-            at,
-        )
+        used = repo.setup_entered(p.strategy_id, p.setup_id)
+        judged = self._risk.judge(p, e, self._situation(at, self._approved(p), used), at)
         a = judged.approval
         with repo.change(b.version, b.equity, at):
             repo.save_day(b.account.today)
@@ -269,6 +268,30 @@ class PaperEngine:
                 self._place(b, p, a, e, at)
         b.version += 1
         return a
+
+    def _situation(self, at: datetime, approved: bool, setup_used: bool) -> Situation:
+        b, fresh = self._b, timedelta(seconds=self._cfg.paper.max_proposal_age_seconds)
+        return Situation(
+            account=self._snapshot(b, at, self._reserved(b)),
+            held=self._held(b),
+            pending=self._waiting(b),
+            strategy_approved=approved,
+            setup_used=setup_used,
+            values_current=all(timedelta(0) <= at - b.marks[s][1] <= fresh for s in b.positions),
+        )
+
+    def no_room(self, symbol: str, at: datetime) -> tuple[str, ...]:
+        """Why the Risk Engine would refuse any trade in this coin now. Empty = there is room.
+
+        To avoid useless work, not a permission: ``submit`` judges everything again."""
+        account = self._b.account
+        day = account.day
+        try:
+            account.roll(at, self._b.equity)  # judged as ``submit`` would, but nothing is kept
+            found = self._risk.capacity(symbol, self._situation(at, True, False))
+        finally:
+            account.day = day
+        return tuple(why for _, ok, why in found if not ok)
 
     def _approved(self, p: TradeProposal) -> bool:
         history = self._strategies.status_history(p.strategy_id, p.strategy_version)
@@ -315,7 +338,7 @@ class PaperEngine:
                 self._drop(b, symbol, at, OrderStatus.CANCELLED, reason)
             b.version += 1
         except BaseException:
-            self._b = self._load()
+            self._book = None  # half changed: read again before the next use
             raise
         return True
 
@@ -342,7 +365,7 @@ class PaperEngine:
         try:
             self._step(m, restriction, funding or {})
         except BaseException:
-            self._b = self._load()
+            self._book = None  # half changed: read again before the next use
             raise
 
     def _step(

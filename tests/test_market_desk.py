@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 
 from btcbot.contracts.analysis import LiveStress, MicrostructureAssessment
+from btcbot.contracts.committee import MarketSnapshot
 from btcbot.contracts.common import Timeframe
 from btcbot.contracts.operations import CoinScan
 from btcbot.core.logs import JsonFormatter, redact, setup
@@ -26,6 +27,7 @@ from btcbot.storage.db import connect
 from btcbot.storage.live_repo import MICRO, TICKER, VIEW, LiveRepository
 from btcbot.storage.market_repo import MarketRepository
 from btcbot.tournament.scan import View, scan_coin
+from tests.committee_helpers import make_snapshot
 from tests.dashboard_helpers import CFG, bars, scan, ticker
 
 START = datetime(2026, 12, 22, 10, 1, 30, tzinfo=UTC)
@@ -51,13 +53,16 @@ class Rig:
         self.gate.set()
         self.asked: list[tuple[str, datetime]] = []
         self.fail: str | None = None
+        self.snapshots: dict[str, MarketSnapshot] = {}
+        self.offered: list[MarketSnapshot] = []
         self.desk = MarketDesk(
-            CFG, self.conn, COINS, self.live, engine, self.scan, lambda: self.now
-        )
+            CFG, self.conn, COINS, self.live, engine, self.scan, lambda: self.now,
+            self.offered.append,
+        )  # fmt: skip
 
     async def scan(
         self, s: str, t: datetime, m: MicrostructureAssessment | None, b: LiveStress | None
-    ) -> tuple[CoinScan, View | None]:
+    ) -> tuple[CoinScan, View | None, MarketSnapshot | None]:
         assert m is not None
         assert m.symbol == s
         self.asked.append((s, t))
@@ -65,7 +70,7 @@ class Rig:
         if s == self.fail:
             raise RuntimeError("the pool broke")
         found = scan(s, t)
-        return found, None if found.error else {"view": s}
+        return found, None if found.error else {"view": s}, self.snapshots.get(s)
 
     def prices(self, **price: str) -> None:
         for s in COINS:
@@ -229,21 +234,35 @@ def test_one_coin_that_breaks_does_not_stop_the_others() -> None:
     asyncio.run(go())
 
 
+def test_only_a_snapshot_with_a_candidate_goes_to_the_trading_loop() -> None:
+    async def go() -> None:
+        r = Rig()
+        r.snapshots[ETH] = make_snapshot()
+        r.close_bars(CLOSE)
+        await r.tick(CLOSE + SEC)
+        await r.desk.finish()
+        assert r.offered == [r.snapshots[ETH]]
+
+    asyncio.run(go())
+
+
 def test_the_real_scan_of_a_coin_never_raises(tmp_path: Path) -> None:
     path = str(tmp_path / "desk.sqlite")
     with_bars = connect(path)
     MarketRepository(with_bars).upsert_candles(bars(ETH, M5, CLOSE, 300, 100))
     with_bars.close()
-    found, view = scan_coin(path, CFG, ETH, CLOSE + SEC)
+    found, view, snapshot = scan_coin(path, CFG, ETH, CLOSE + SEC)
     assert found.error is None
     assert found.candidates == ()
     assert found.blockers  # no context, no BTC, no order book: nothing may be traded
     assert view is not None
     json.dumps(view)
-    broken, nothing = scan_coin(str(tmp_path / "none.sqlite"), CFG, ETH, CLOSE)
+    assert snapshot is None  # no candidate, so nothing to decide
+    broken, nothing, none = scan_coin(str(tmp_path / "none.sqlite"), CFG, ETH, CLOSE)
     assert broken.error is not None
     assert "OperationalError" in broken.error
     assert nothing is None
+    assert none is None
 
 
 # ----------------------------------------------------------------- upkeep

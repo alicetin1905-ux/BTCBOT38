@@ -40,7 +40,7 @@ class SweepReversal(Strategy):
         c, s, k = self.cfg.strategies.sweep, sign(d), LiquidityKind
         long = d is Direction.LONG
         f, m = ctx.frames[self.tf_setup], ctx.frames[self.tf_momentum]
-        oldest = ctx.as_of - timedelta(minutes=c.max_age_minutes)
+        oldest = ctx.closed_at - timedelta(minutes=c.max_age_minutes)
         sweep = next(
             (
                 z

@@ -84,7 +84,7 @@ class Breakout(Strategy):
             anchor, note = worst(d, (level, found[0])), found[1]
             evidence.append(note)
         else:
-            if ctx.as_of != confirmed_at:
+            if ctx.closed_at != confirmed_at:
                 return "the breakout entry has been missed"
             anchor = worst(d, (level, float(adverse(m, d)[j])))
         weak = self.confirmed(e, d)

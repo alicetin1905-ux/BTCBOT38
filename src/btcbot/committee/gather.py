@@ -13,6 +13,7 @@ from btcbot.config.models import AppConfig
 from btcbot.contracts.analysis import LiveStress, MicrostructureAssessment
 from btcbot.contracts.committee import MarketSnapshot
 from btcbot.contracts.common import Direction, Timeframe
+from btcbot.contracts.events import EventRiskAssessment
 from btcbot.contracts.trading import StrategySignal
 from btcbot.events.registry import enabled_sources
 from btcbot.events.risk import EventRiskEngine, Known
@@ -20,6 +21,20 @@ from btcbot.quant.analysis import Analysis, analyse
 from btcbot.quant.series import Bars
 from btcbot.storage.event_repo import EventRepository
 from btcbot.storage.market_repo import MarketRepository
+
+
+def event_risk(
+    conn: sqlite3.Connection, cfg: AppConfig, symbol: str, t: datetime
+) -> EventRiskAssessment:
+    """What news and calendars, as known at ``t``, mean for this coin."""
+    events = EventRepository(conn)
+    specs = [s.spec for s in enabled_sources(cfg.events)]
+    known = Known(
+        reports=events.reports(t),
+        fetches={s.source_id: events.fetches(t, s.source_id) for s in specs},
+        releases=events.releases(t),
+    )
+    return EventRiskEngine(cfg.events, specs).assess(symbol, t, known)
 
 
 def gather_inputs(
@@ -48,19 +63,12 @@ def gather_inputs(
             found[(sym, tf)] = analyse(Bars.from_candles(candles), cfg.quant)
 
     engine = BtcInfluenceEngine(found, cfg.quant, cfg.regime, cfg.btc_influence)
-    events = EventRepository(conn)
-    specs = [s.spec for s in enabled_sources(cfg.events)]
-    known = Known(
-        reports=events.reports(t),
-        fetches={s.source_id: events.fetches(t, s.source_id) for s in specs},
-        releases=events.releases(t),
-    )
     inputs = SnapshotInputs(
         symbol=symbol,
         as_of=t,
         analyses={tf: found[(symbol, tf)] for tf in own if (symbol, tf) in found},
         btc={d: engine.assess(symbol, d, t, btc_live) for d in Direction},
-        events=EventRiskEngine(cfg.events, specs).assess(symbol, t, known),
+        events=event_risk(conn, cfg, symbol, t),
         microstructure=microstructure,
     )
     return inputs, found

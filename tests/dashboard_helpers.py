@@ -338,6 +338,7 @@ def heal(conn: sqlite3.Connection, now: datetime) -> None:
                "streams_fresh": True, "stale_count": 0, "stale_streams": None}  # fmt: skip
     live.beat(Heartbeat(component="market", at=at, started_at=at, details=details))
     live.beat(Heartbeat(component="rest", at=at, started_at=at, details={"reachable": True}))
+    live.beat(Heartbeat(component="trading", at=at, started_at=at, details={"mode": "PAPER"}))
     good = scan(BTC, floor5(now)).model_copy(update={"symbol": SOL, "as_of": at})
     live.add_scan(good)
 

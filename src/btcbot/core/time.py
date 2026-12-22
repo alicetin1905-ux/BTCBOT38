@@ -80,3 +80,9 @@ def from_local(day: date, at: time, tz_name: str) -> datetime:
     if first.utcoffset() != first.replace(fold=1).utcoffset():
         raise InvalidLocalTimeError(f"{day} {at} is skipped or repeated in {tz_name}")
     return first.astimezone(UTC)
+
+
+def floor(t: datetime, step: timedelta) -> datetime:
+    """The last whole multiple of ``step`` at or before ``t``, counted from 1970 in UTC."""
+    ms = int(step.total_seconds() * 1000)
+    return from_epoch_ms(to_epoch_ms(t) // ms * ms)
