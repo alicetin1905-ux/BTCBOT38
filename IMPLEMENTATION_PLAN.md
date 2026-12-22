@@ -714,7 +714,7 @@ falling market, only SHORT, and unknown funding. The settings were not adjusted 
 - `PaperEngine` takes the same `MarketStep` for history and live data and has a STUDY account.
 - Signals do not depend on the account, so the slow part (analysis) is needed once for all scenarios.
 - Trade files are about 30 GB a year for BTC. Bybit's monthly 5M export covers 2020 to January 2025 and
-  is small. 11,421 of 11,422 overlapping BTC candles are identical; the other one is the last candle of
+  is small. 50,791 of 50,794 overlapping candles are identical; the other three are the last candle of
   a file that stops halfway, which had not finished.
 - Not in history: order book, trade flow, events as they were known, funding (REST only), contract
   specifications, and answers of the committee. None of it may be invented.

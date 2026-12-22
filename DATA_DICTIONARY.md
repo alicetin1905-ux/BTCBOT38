@@ -10,14 +10,14 @@ Source of truth: `src/btcbot/contracts/`. All contracts are frozen and reject un
 - **Scores:** float in 0–100. They are analytical quality scores, **not** probabilities.
 - **Symbols:** `^[A-Z0-9]{2,30}USDT$`.
 - **Timeframe** values equal Bybit intervals: `5`, `15`, `30`, `60`, `240`, `D`.
-- **Market data sources:** `bybit.rest`, `bybit.ws` and `bybit.archive` only. There is no
-  synthetic source.
+- **Market data sources:** `bybit.rest`, `bybit.ws`, `bybit.archive` and
+  `bybit.monthly` only. There is no synthetic source.
 
 ## Market (`contracts/market.py`)
 | Contract | Key fields | Invariants |
 |---|---|---|
 | *MarketRecord* (base) | symbol, source, source_ts, ingest_ts | — |
-| Candle | timeframe, open_time, open/high/low/close, volume (base), turnover (USDT), confirmed | high ≥ max(o,c); low ≤ min(o,c); open_time on the timeframe grid (UTC); `close_time` = open_time + duration |
+| Candle | timeframe, open_time, open/high/low/close, volume (base), turnover (USDT; empty = unknown), confirmed | high ≥ max(o,c); low ≤ min(o,c); open_time on the timeframe grid (UTC); `close_time` = open_time + duration |
 | Ticker | last/mark/index price, bid1/ask1 price+size, 24h stats, funding_rate, next_funding_time, open_interest | bid1 < ask1 when both present |
 | Instrument | tick_size, qty_step, min/max_order_qty, min_notional (optional: Bybit does not document `minNotionalValue`), max_leverage, funding_interval_minutes, status, retrieved_at | min ≤ max qty; `is_trading` iff status = "Trading" |
 | OrderBookLevel | price, size | size 0 = delete (updates only) |
@@ -40,9 +40,12 @@ API_ERROR, ACCESS_BLOCKED (HTTP 403), MAINTENANCE, METADATA_CHANGED, CLOCK_SKEW.
   `open_time + duration ≤ server time`; a WS bar when Bybit sets `confirm=true`.
   Forming bars are kept in memory only.
 - `source` records where a bar came from. Stored rows are never overwritten. Reads choose
-  per bar in the order `bybit.rest` → `bybit.ws` → `bybit.archive`.
+  per bar in the order `bybit.rest` → `bybit.ws` → `bybit.archive` → `bybit.monthly`.
 - `bybit.archive` bars are aggregated from Bybit's public trade files; see the archive
   convention in DECISION_LOG.md (D-019).
+- `bybit.monthly` bars (Phase 10, D-094) come from Bybit's monthly 5M export. Its times are UTC+3 and are
+  converted. It has no turnover, which stays empty; VWAP is then not calculated for that day. The last
+  bar of a file can be unfinished and is not stored.
 
 ## Events (`contracts/events.py`)
 | Contract | Key fields | Invariants |
@@ -215,6 +218,16 @@ OPEN / PARTIAL_TP1 → CLOSED is allowed (stop-out or TP3/manual close).
 | StageResult | stage, passed, evidence_ref, evaluated_at | — |
 | StrategyVersion | strategy_id, semver version, hypothesis, parameters, parameter_hash, status, stage_results, approved_by/at | APPROVED ⇒ all 8 stages passed + approver + time |
 | BacktestResult | run/strategy/config/data/code ids, segment, period, balances, gross/net PnL, fees, funding, slippage, trade counts, drawdown, ratios, intrabar_assumption, data_limitations | net = gross − fees − funding − slippage; ending = starting + net |
+| BacktestTrade | One closed trade: signal, entry, stop, exits, costs, equity before, risk tier, what limited the size, unknown funding moments, missing candles | net = gross − costs; opened ≥ signal; closed ≥ opened |
+| EquityPoint | day (UTC), equity at the end of it, largest drawdown during it | — |
+| Sample | trades, average R, 95% interval | — |
+| StageVerdict | stage, outcome (PASS, FAIL, INCONCLUSIVE, NOT_RUN), reason | — |
+| Fold, WalkForward | Windows of a walk-forward test, the chosen parameters, all test windows together | training before validation before test |
+| MonteCarloSummary | runs, drawdowns, probability of ruin and of a loss, final balance | — |
+| StrategyStudy | Standard result, dearer costs, limit entry, adverse funding, regimes, neighbours, walk-forward, overfitting, verdicts | — |
+| Coverage | First and last bar, number, missing, longest gap, sources, funding rates | — |
+| BacktestRun | Coins, period, start of the final test period, coverage, four studies, one account with all, limitations | — |
+| HoldoutUse | One look at the final test period, with earlier uses, result and verdict | — |
 
 ## Tournament (`contracts/tournament.py`)
 All results are in R: profit or loss divided by the distance from the fill to the first stop.
@@ -295,6 +308,15 @@ transitions, fills and ledger entries.
 | `account_ledger` | seq; unique entry_id | at_ms, trading_day, kind, amount, position_id |
 | `daily_risk_state` | trading_day | start_of_day_equity, trades, locked_at_ms, lock_reason |
 | `paper_marks` | symbol | price, at_ms: the last known price, to value positions after a restart |
+
+Migration `0007_backtests.sql` (Phase 10). Triggers refuse any change or removal.
+| Table | Primary key | Columns |
+|---|---|---|
+| `backtest_runs` | run_id | created_at_ms, payload (BacktestRun JSON) |
+| `backtest_trades` | run_id, account, seq | payload (BacktestTrade JSON) |
+| `backtest_equity` | run_id, account, day | payload (EquityPoint JSON) |
+| `holdout_uses` | strategy_id, strategy_version, parameter_hash | run_id, started_at_ms, start_ms, end_ms. Written before the calculation |
+| `holdout_results` | strategy_id, strategy_version, parameter_hash | payload (HoldoutUse JSON) |
 
 Order books, public trades and liquidations are not stored in the database. They are recorded
 on request to gzip files (below, D-045).

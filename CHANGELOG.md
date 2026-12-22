@@ -1,5 +1,21 @@
 # CHANGELOG
 
+## [0.10.0] — 2026-12-22 — Phase 10: backtesting and statistical validation
+### Added
+- `backtest`: every strategy over years of history, through the same Risk Engine and paper engine as live
+  paper trading; one account per strategy and one with all four.
+- Slippage that grows with the size, dearer costs, limit entries, adverse funding.
+- Validation: walk-forward, 42 neighbouring parameter sets, probability of overfitting, Monte Carlo by
+  week, market regimes, and a final test period that opens once per version.
+- Limits for passing in `[validation]`, committed before the first full run.
+- HTML report (one file), CSV journal and equity curve, and `python -m btcbot.backtest`.
+- Data: `backfill-monthly`, `backfill-funding`, and `backfill-archive --jobs`.
+- Migration 0007 (five append-only tables).
+### Changed
+- `Candle.turnover` can be unknown. Candles have a fourth source, `bybit.monthly`.
+- Layers: `tournament` 14, `backtest` 15 and above moved up by one (D-104).
+
+
 ## [0.9.0] — 2026-12-21 — Phase 9: risk, portfolio, account and paper execution
 ### Added
 - `risk`: position size, 20 recorded checks, tiers that only go down, correlation, open risk, stress

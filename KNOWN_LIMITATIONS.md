@@ -5,8 +5,8 @@ Current as of Phase 9 (2026-12-21). Only implemented behaviour is described as w
 ## Scope
 - Implemented: market data, analysis, regime, BTC influence, microstructure, events, the AI
   committee (not yet tried with a real model), four strategies and their tournament, Risk Engine,
-  simulated account and paper execution. There is **no** backtester, dashboard, reporting or process
-  that runs all of this by itself.
+  simulated account, paper execution and backtester. There is **no** dashboard, periodic reporting or
+  process that runs all of this by itself.
 - No strategy is approved, so the system answers NO TRADE. No profitability is claimed or implied.
 
 ## Data access
@@ -69,8 +69,8 @@ Current as of Phase 9 (2026-12-21). Only implemented behaviour is described as w
 - A gap in BTC 5M data makes the context unavailable for 292 bars (≈ 24 h); a gap in 4H
   data for 113 bars (≈ 19 days). This is deliberate (fail-closed), but long gaps are costly.
 - A negative correlation counts as no coupling, not as an inverse relation.
-- One assessment takes about 60 ms on 60 days of data. That is fine live, but slow for
-  a long backtest (Phase 10).
+- One assessment takes about 60 ms on 60 days of data. That is fine live. A backtest of
+  years takes most of its time here.
 
 ## Microstructure (Phase 5)
 - All `[microstructure]` values are unvalidated (D-033). They were checked only for sensible
@@ -135,7 +135,7 @@ Current as of Phase 9 (2026-12-21). Only implemented behaviour is described as w
   attempt. Their tokens are counted together.
 - Whether Claude reports the used part of the limit on every answer is unknown. Without a report
   the bot only stops at the limit itself.
-- **Nothing shows that the committee improves results.** That needs a backtest (Phase 10). Score and confidence are opinions, not probabilities.
+- **Nothing shows that the committee improves results.** It cannot be backtested either (D-096); only live paper trading can show it. Score and confidence are opinions, not probabilities.
 - The evidence check proves that a cited number is in the snapshot, not that the conclusion
   follows from it. Numbers in the free text of an argument are not checked.
 - All five agents run on the same model, so they can share the same blind spot. Agreement between
@@ -162,7 +162,7 @@ Current as of Phase 9 (2026-12-21). Only implemented behaviour is described as w
 - No LONG signal has occurred on real candles yet, only in made-up test situations.
 - A replay has no order-flow check, no event risk and no committee. Live signals pass more checks,
   so a replay says little about them.
-- Nothing can fill the 8 validation stages before Phase 10. Until then no approval is possible.
+- Approval also needs the stage PAPER_TRADING, which needs weeks of live paper trading.
 - Entry is a market order at the next 5M open. Spread beyond the fixed slippage, order size, delay
   and unfilled orders are not modelled.
 - Funding rates are missing (REST is blocked). The number of unknown moments is shown; the cost is
@@ -186,7 +186,7 @@ Current as of Phase 9 (2026-12-21). Only implemented behaviour is described as w
 - The liquidation price is an approximation with an assumed maintenance margin (RISK_SPECIFICATION.md §8).
 - The daily loss can end above 15%: after a gap, or because the lock is checked once per step. Stops are
   then still followed; open positions are not closed by the lock.
-- A stop always fills completely, however thin the market. Slippage does not grow with the size.
+- A stop always fills completely, however thin the market.
 - Funding that is due without a known rate is counted, not charged.
 - Sector correlation is not implemented: no reliable free source. Correlation says nothing about a coin
   with less than 72 hours of data; such a coin is refused next to another position.

@@ -32,6 +32,8 @@ system answers NO TRADE.**
 size, a simulated account with a daily loss lock, simulated orders, and recovery after a restart.
 **No paper trade is possible yet**: no strategy is approved, and Bybit's contract specifications are
 unknown because its REST service is blocked here (D-029). Nothing can place a real order.
+**Phase 10 of 13 (backtesting and validation) is in progress**: the backtester is built; the first full run over
+five years has not been judged yet.
 See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for authoritative progress.
 
 ## Quick start
@@ -50,6 +52,7 @@ uv run python -m btcbot.events --db data/btcbot.sqlite assess  # event risk and 
 uv run python -m btcbot.committee --db data/btcbot.sqlite snapshot  # what the AI agents would see
 uv run python -m btcbot.tournament --db data/btcbot.sqlite signals   # what each strategy says, and why
 uv run python -m btcbot.tournament --db data/btcbot.sqlite replay    # all strategies on stored history
+uv run python -m btcbot.backtest --help                              # simulation over years, with validation
 ```
 
 ## Documentation
@@ -60,7 +63,7 @@ uv run python -m btcbot.tournament --db data/btcbot.sqlite replay    # all strat
 | [RISK_SPECIFICATION.md](RISK_SPECIFICATION.md) | Limits, sizing formulas, daily lock |
 | [DATA_DICTIONARY.md](DATA_DICTIONARY.md) | Every contract and its invariants |
 | [API_DOCUMENTATION.md](API_DOCUMENTATION.md) | Implemented and planned endpoints |
-| [BACKTEST_SPECIFICATION.md](BACKTEST_SPECIFICATION.md) | Backtest design (planned) |
+| [BACKTEST_SPECIFICATION.md](BACKTEST_SPECIFICATION.md) | Data, simulation, validation and limits for passing |
 | [TEST_REPORT.md](TEST_REPORT.md) | Test results |
 | [DECISION_LOG.md](DECISION_LOG.md) | Technical decisions and open questions |
 | [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md) | What does not work or is assumed |

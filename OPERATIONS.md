@@ -54,7 +54,9 @@ override it with `--db PATH` (before the command name). Migrations run automatic
 |---|---|---|
 | `probe` | Checks REST, WebSocket and archive reachability | network |
 | `discover` | Fetches all linear USDT perpetual instruments; reports new symbols and metadata changes | REST |
-| `backfill-archive --symbol S --days N [--end YYYY-MM-DD] [--timeframes 5,15,30,60,240,D]` | Streams N completed UTC days of trades from public.bybit.com, builds 5M bars and resamples | archive |
+| `backfill-archive --symbol S --days N [--end YYYY-MM-DD] [--timeframes 5,15,30,60,240,D] [--jobs 3]` | Streams N completed UTC days of trades from public.bybit.com, builds 5M bars and resamples | archive |
+| `backfill-monthly --symbol S --start YYYY-MM --end YYYY-MM` | Bybit's monthly 5M export, until January 2025; resamples | archive |
+| `backfill-funding --symbol S --days N` | Funding rates | REST |
 | `backfill-rest --symbol S --timeframe TF --days N` | Fetches klines via REST (confirmed bars only) | REST |
 | `live --symbols A,B --timeframes 5 [--depth 50] [--seconds 60] [--force-reconnect-after S]` | Runs the live WebSocket service; prints message counts, reconnects and an `entries_allowed` timeline | WebSocket |
 | `quality [--limit 20]` | Shows the newest data-quality events | — |
@@ -219,7 +221,7 @@ changes them.
 | `replay [--symbols …] [--start T] [--end T] [--jobs N]` | All strategies on stored candles, with journals and ablation. Stores the run |
 | `leaderboard [--run ID]` | A stored result (default: the newest) |
 | `journal STRATEGY [--run ID]` | The trades of one strategy |
-| `approve STRATEGY VERSION --by NAME` | Approve by hand after all 8 stages. Asks to type the version again. Not possible before Phase 10 |
+| `approve STRATEGY VERSION --by NAME` | Approve by hand after all 8 stages. Asks to type the version again. Needs evidence from the backtest and from paper trading |
 
 - `replay` needs candles of BTCUSDT and of each coin: run `backfill-archive` first. The first 19
   days only warm up the indicators. Three coins over 60 days take about half a minute.
@@ -244,3 +246,33 @@ changes them.
 - After a crash or restart nothing has to be done: the engine continues from the database.
 - "the account was changed by another process": two programs use the same account. Stop one of them.
 - "every trade refused: the contract specifications are unknown" is expected until D-029 is solved.
+
+## Backtest CLI (Phase 10)
+`python -m btcbot.backtest --db PATH [--jobs 3] <command>`. Prints JSON; progress goes to the error output.
+Reads stored candles only.
+
+| Command | What it does |
+|---|---|
+| `audit --symbols … --start T --end T` | Bars, gaps, sources and funding rates per coin |
+| `run --symbols … --start T --end T [--cache DIR] [--out DIR]` | The complete study: signals, 59 accounts, verdicts, report. The last 180 days before `--end` stay closed |
+| `leakage --symbols … --start T --end T [--moments 12]` | Calculates decisions and trades again without later candles. Exit code 1 if anything changes |
+| `holdout STRATEGY [--run ID]` | The final test, once per version. Refuses until every other stage has passed |
+| `record [--run ID]` | Hands PASS and FAIL to the strategy register. **One FAIL rejects that version for good** |
+| `report [--run ID] [--out DIR]` | Writes the HTML page and CSV files again |
+
+Preparing five years of history (per coin; BTCUSDT is always needed):
+```bash
+DB=data/history.sqlite
+uv run python -m btcbot.data --db $DB backfill-monthly --symbol BTCUSDT --start 2022-01 --end 2025-01
+uv run python -m btcbot.data --db $DB backfill-archive --symbol BTCUSDT --days 123 --end 2024-04-01
+uv run python -m btcbot.data --db $DB backfill-archive --symbol BTCUSDT --days 690 --end 2026-12-20
+uv run python -m btcbot.data --db $DB backfill-funding --symbol BTCUSDT --days 1800   # only where REST works
+uv run python -m btcbot.backtest --db $DB run --symbols BTCUSDT ETHUSDT SOLUSDT XRPUSDT \
+  --start 2022-03-15T00:00:00Z --end 2026-12-21T00:00:00Z --cache data/signals
+```
+- The trade files of 800 days take 15 to 30 minutes per coin and tens of GB of traffic. Nothing of it is kept but candles.
+- The first day of `run` needs 60 days of candles before it.
+- With `--cache` a stopped run continues with the parts that were ready. Changed code, settings or data
+  never use an old part.
+- A report is a single file without links to the internet. `data/` is not in git.
+- "is stored with another result": the same inputs gave another answer. Find the cause before anything else.
