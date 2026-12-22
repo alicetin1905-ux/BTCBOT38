@@ -4,7 +4,7 @@
 
 | Check | Result |
 |---|---|
-| `pytest` on Python 3.13 and 3.12 | 1803 passed on 3.13 (13 new since 0.13.0); 3.12: see the pull request |
+| `pytest` on Python 3.13 and 3.12 | 1803 passed on each (13 new since 0.13.0) |
 | REST, WebSocket and archive (`probe`) | all three answer |
 | History over REST | ten coins, six timeframes, 300,890 candles. 19 days of BTC equal to the public archive: every price and volume |
 | Specifications | 842 contracts stored, after the fix |
