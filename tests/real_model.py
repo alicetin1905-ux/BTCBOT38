@@ -56,7 +56,7 @@ async def rehearse(cfg: AppConfig, ai: AiProvider, repo: CommitteeRepository) ->
         "per_round": {
             stage.value: usage([c for c in calls if c.stage is stage])
             for stage in CallStage
-            if stage is not CallStage.REVIEW
+            if stage not in (CallStage.REVIEW, CallStage.TRIAL)
         },
         "decision": d.model_dump(mode="json"),
     }

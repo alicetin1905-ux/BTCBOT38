@@ -280,6 +280,17 @@ Current as of Phase 13 (2026-12-22). Only implemented behaviour is described as 
 - Every hour one of the three calculating processes is busy with it for about half a minute.
 - With `--symbols` for fewer coins than the settings name, the other coins are missing and the watch runs two days behind.
 
+## AI trial
+- **It has not run with the real model yet**: the questions were tested with answers written by the tests. The first real run is on the owner's computer.
+- An AI cannot be tested honestly on old prices, because it may remember them. The test of its strategies on stored candles only sorts out what cannot work.
+- The strategies are chosen after several rounds on the same year. Expect them to do worse live than in their test.
+- The two accounts do not enter at the same moment: `RULES` at the close of the signal, `AI` after its answer. In a fast market that is a difference in price.
+- The AI cannot close a trade early or move a stop. It decides on entries only.
+- Order book, news and funding rate are in the question, but `RULES` does not use the order book, and neither account is filled from a real one: slippage is an estimate.
+- The trial does not look at the health checks. It has its own: complete candles at every moment, known event risk, and an answer in time.
+- A design keeps two processor cores busy for some minutes, a decision for some seconds. In that time the trial decides nothing else.
+- It shares the subscription of the owner. When its limit is reached, nothing is decided until it is free again.
+
 ## Dashboard and reports
 - `latest_views` holds the last state only and is overwritten. No decision is reconstructed from it.
 - A live judgement uses the last 60 days of candles, as the backtest does. Older levels are not seen (D-126).

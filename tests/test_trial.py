@@ -41,6 +41,7 @@ from btcbot.contracts.trial import (
     Side,
     Trend,
     TrialDecision,
+    TrialEntry,
     TrialOutcome,
 )
 from btcbot.contracts.trial import TestedRule as Judged
@@ -56,7 +57,7 @@ from btcbot.storage.paper_repo import PaperRepository
 from btcbot.storage.trial_repo import TrialRepository
 from btcbot.strategies.catalog import STRATEGIES
 from btcbot.strategies.context import Frame, _Series
-from btcbot.trial import history, prompts
+from btcbot.trial import account, history, prompts
 from btcbot.trial.account import full, measure, register, wanted
 from btcbot.trial.history import entries, said, together, worth
 from btcbot.trial.language import WORDS, LanguageError, Value, manual, parse, read
@@ -292,6 +293,14 @@ def test_a_rule_speaks_in_its_trend_and_direction_at_its_own_closes(
             assert Trend.of(x.signal.regime) is r.trend
             assert x.signal.as_of == floor(x.signal.as_of, HOUR)
             assert x.signal.strategy_id == f"ai:{r.name}"
+
+
+def test_a_slow_strategy_waits_for_its_own_candle_next_to_a_fast_one(world: Path) -> None:
+    slow = tuple(r.model_copy(update={"name": f"slow-{r.name}"}) for r in both("4H", often=True))
+    found = said(str(world), CFG, (*both("30M"), *slow), 1, (ETH,), LAST - 3 * DAY, LAST)
+    at = [x.signal.as_of for r in slow for x in found[r.name]]
+    assert at and all(t == floor(t, 4 * HOUR) for t in at)
+    assert any(x.signal.as_of.minute == 30 for r in both("30M") for x in found[r.name])
 
 
 def test_the_stop_is_exactly_what_the_rule_says(f: Frame, spoken: dict[str, Any]) -> None:
@@ -947,6 +956,16 @@ def test_the_trial_budget_is_inside_that_of_the_committee() -> None:
     assert raw.trial.monthly_budget_usd <= raw.committee.ai.monthly_budget_usd
     with pytest.raises(ValueError, match="budget"):
         changed(trial={"monthly_budget_usd": raw.committee.ai.monthly_budget_usd + 1})
+
+
+def test_a_trade_that_failed_a_check_is_on_no_account(spoken: dict[str, Any]) -> None:
+    x = next(x for v in spoken.values() for x in v)
+    good = TrialEntry(decision_id="a", signal=x.signal, btc=x.btc)
+    none = dict.fromkeys(("entry_price", "stop_loss", "risk", "setup_id"))
+    gone = {**none, "take_profits": ()}
+    refused = x.signal.model_copy(update={"action": SignalAction.NO_TRADE, **gone})
+    bad = TrialEntry(decision_id="b", signal=refused, btc=None)
+    assert [y.signal for y in account.said(Side.AI, [], [good, bad])] == [x.signal]
 
 
 @pytest.mark.usefixtures("looped")

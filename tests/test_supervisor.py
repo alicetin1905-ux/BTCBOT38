@@ -376,6 +376,7 @@ def test_the_budget_is_shared_with_the_committee() -> None:
     c = cfg()
     raw = c.model_dump()
     raw["committee"]["ai"]["monthly_budget_usd"] = Decimal("0.0001")
+    raw["trial"]["monthly_budget_usd"] = Decimal("0.0001")
     o = Office(c=AppConfig.model_validate(raw))
     assert o.review().verdict is V.NO_TRADE
     assert o.provider.requests == []
@@ -489,7 +490,7 @@ def test_the_check_with_the_real_model_asks_every_kind_of_question(
 
     ai = Scripted(script)
     out = asyncio.run(check(cfg(), ai, str(tmp_path / "check.sqlite"), case()))
-    assert {q.stage for q in ai.requests} == set(CallStage)
+    assert {q.stage for q in ai.requests} == set(CallStage) - {CallStage.TRIAL}
     assert out["passed"] is (fails is None)
     assert out["committee"]["decision"]["final_action"] == "NO_TRADE"
     json.dumps(out, default=str)

@@ -414,6 +414,24 @@ not on the paper account: the program writes down what each trade would have ear
    reason to propose a new version, which then needs the complete validation. A clear loss is a reason to stop watching.
 7. Prices that were watched are no longer unseen. The final test period of a later version of these two strategies may not count them as such.
 
+## The AI trial (rules fixed before any result, 2026-12-23)
+The owner wants a bot that decides for itself: an AI that reads the candles, writes its own strategies for BULL, BEAR and SIDEWAYS, and trades them. It does
+so with paper money on an account apart, **without an approved strategy**. That exception is the owner's and holds here only.
+
+1. The AI reads the candles of all ten coins (one year: 1D and 4H in full or nearly so, 1H for the last weeks) and writes strategies in a fixed language. Code tests them on the
+   stored candles of that year, with costs, all limits and the real engine. It may improve them twice, and every seven days it starts afresh.
+2. The newest 45 days are kept out of every question of the design. A strategy is used if it has at least 20 trades and a positive average on the other days. The
+   result on the 45 days is shown on the dashboard and changes nothing.
+3. **A result on stored candles is no evidence here.** The AI may remember those prices, and with three rounds it fits them. Only trades after the start of the trial count.
+4. At a signal of its strategies, and every four hours, the AI decides: follow, ignore, or a trade of its own. A second question looks for the mistake and can refuse.
+5. Two accounts of 2,000 USDT, both with the limits, costs, stops and targets of the paper account: `AI`, and `RULES`, that takes every signal at the same moments without the AI. `RULES` enters
+   at the close of the signal and `AI` some minutes later, after its answer. A moment without a usable answer counts on neither.
+6. **Under 100 closed trades there is no conclusion.** From then on the AI adds something only if its average is above zero with a 95% interval by week above zero, stays
+   positive without its five best trades, and is better than `RULES`.
+7. Nothing in the trial approves a strategy. A strategy of the AI that looks good can be proposed as a normal strategy, which then needs the complete validation.
+8. Other limits, costs or coins are another trial, from zero. The old one is kept. A new version of the questions is named in the record of every question.
+9. The trial reads candles after 2026-06-24. The final test period was not opened for the other strategies, but it can never serve as unseen for a strategy the AI wrote.
+
 ## Round 6 — the ATLAS score on 2H (asked by the owner, 2026-12-23)
 ATLAS is the owner's own dashboard, a tab of the iOSAPP page. Source: repository `ATLAS`, `index.html`, commit `081d6d5`. The copy inside
 `iOSAPP` is older, has no 2H and adds the points differently; it is not used.

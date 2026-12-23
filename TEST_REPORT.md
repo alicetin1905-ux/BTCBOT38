@@ -1,5 +1,22 @@
 # TEST REPORT
 
+## AI trial — 2026-12-23
+
+| Check | Result |
+|---|---|
+| `pytest` on Python 3.13 and 3.12 | @@ passed on each |
+| ruff, mypy --strict, tsc | clean |
+| Same signals live and in the test of a strategy | Equal for every moment compared; a candle after the moment changes nothing |
+| Planted mistakes | 18: 16 found at once. Two were missed (a refused trade on the account; a strategy that speaks between its own closes) and each got a test |
+| Real candles (four coins, one year), real separate processes, **answers from a script** | Six strategies tested in 160 seconds, 1.2 GB in the largest process. The signals, tests, decisions and accounts were stored; a decision and both accounts take about 25 seconds on a busy machine |
+| Size of a question | Reading one coin: 61 to 67 kB. A decision with four coins: 36 kB. The limit is 90 kB |
+| News sources without data | No coin was shown and the AI was not asked, as it should be |
+| Paper account, proposals, strategy status | Not touched by the trial (test) |
+| Browser, light, dark and phone width | Every number on the new page is in the answer of the API |
+
+**Not verified: any answer of the real model to these questions.** The scripted answers say nothing about how well the AI writes strategies or
+trades. There is no result yet, and none is claimed.
+
 ## The ATLAS score on 2H — 2026-12-23
 
 | Check | Result |

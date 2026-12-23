@@ -384,6 +384,18 @@ Migration `0011_watch.sql`: strategies followed without trades. **Hypothetical**
 | `watch_signals` | watch_id, as_of_ms, symbol | signal, btc (JSON). No change or removal |
 | `watch_results` | watch_id | until_ms, payload (WatchResult JSON): calculated again every hour and replaced |
 
+Migration `0012_trial.sql`: the AI trial (D-154). **An experiment with paper money**, apart from every paper table.
+
+| Table | Key | Content |
+|---|---|---|
+| `trials` | trial_id (hash of rules, coins and start) | started_ms, payload (Trial JSON). No change or removal |
+| `trial_playbooks` | playbook_id | trial_id, number, made_ms, payload: the strategies of the AI, what it saw, their tests on studied and unseen candles. No change or removal |
+| `trial_decisions` | decision_id; one per trial and moment | as_of_ms, enters_ms, outcome, payload: signals offered, view, trades, verdict of the second reader, problems. No change or removal |
+| `trial_entries` | decision_id, symbol | payload: the trade after the shared checks, at the first close after the answer. No change or removal |
+| `trial_results` | trial_id, side (`AI`, `RULES`) | until_ms, payload (WatchResult JSON): calculated again and replaced |
+
+The questions of the trial are in `ai_calls`, with decision ids that start with `trial-`.
+
 Order books, public trades and liquidations are not stored in the database. They are recorded
 on request to gzip files (below, D-045).
 
