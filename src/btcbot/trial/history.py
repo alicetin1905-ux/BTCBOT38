@@ -7,6 +7,7 @@ mean something else live than it did in its test.
 
 from __future__ import annotations
 
+import sqlite3
 from collections.abc import Mapping, Sequence
 from contextlib import closing
 from datetime import datetime, timedelta
@@ -26,15 +27,21 @@ from btcbot.contracts.trading import StrategySignal
 from btcbot.contracts.trial import Pick, Rule, RuleTest, TrialDecision, TrialEntry
 from btcbot.contracts.watching import WatchedSignal
 from btcbot.core.time import floor
+from btcbot.quant.analysis import Analysis
 from btcbot.storage.db import connect_read_only
 from btcbot.storage.market_repo import MarketRepository
 from btcbot.strategies.base import Module, Strategy
-from btcbot.strategies.context import History
+from btcbot.strategies.context import History, Key
 from btcbot.trial.rules import pick_strategy, rule_strategy
 
 LIVE = frozenset({Module.MICROSTRUCTURE})  # the order book is shown to the AI, not checked
 BEST = 5
 Said = dict[str, list[WatchedSignal]]
+
+
+def _span(cfg: AppConfig, moments: Sequence[datetime]) -> tuple[datetime, datetime]:
+    first = moments[0] - timedelta(days=cfg.backtest.context_days)
+    return floor(first, timedelta(days=1)), moments[-1]
 
 
 def _judge(
@@ -44,46 +51,69 @@ def _judge(
     strategies: Mapping[str, Strategy],
     moments: Sequence[datetime],
     live: bool,
+    refusals: bool = False,
 ) -> dict[str, list[WatchedSignal]]:
-    """Every strategy at these closes, NO_TRADE included. One coin at a time: all of them
-    together need much memory. ``live``: with news and calendars as known at that moment."""
+    """What every strategy says at these closes; NO_TRADE only with ``refusals``, because a year
+    of them needs gigabytes. One coin at a time for the same reason. ``live``: with news and
+    calendars as known at that moment."""
     out: dict[str, list[WatchedSignal]] = {k: [] for k in strategies}
-    first = moments[0] - timedelta(days=cfg.backtest.context_days)
-    first, last = floor(first, timedelta(days=1)), moments[-1]
+    first, last = _span(cfg, moments)
     with closing(connect_read_only(db)) as conn:
         market = MarketRepository(conn)
         btc_only = analyses(market, cfg, (BTC,), first, last, smc=False)
         for symbol in symbols:
-            found = analyses(market, cfg, (symbol,), first, last, btc_only, smc=False)
-            history = History(found, cfg)
-            engine = BtcInfluenceEngine(found, cfg.quant, cfg.regime, cfg.btc_influence)
-            entry = found.get((symbol, cfg.timeframes.entry))
-            if entry is None:
-                continue
-            for t in moments:
-                if entry.bars.find(t - cfg.timeframes.entry.duration) is None:
-                    continue  # no candle closed here
-                memo: dict[Direction, BTCInfluenceAssessment | None] = {}
+            for key, said_ in _one(
+                conn, cfg, symbol, strategies, moments, btc_only, live, refusals
+            ):
+                out[key].append(said_)
+    return out
 
-                def btc(
-                    d: Direction,
-                    symbol: str = symbol,
-                    t: datetime = t,
-                    engine: BtcInfluenceEngine = engine,
-                    memo: dict[Direction, BTCInfluenceAssessment | None] = memo,
-                ) -> BTCInfluenceAssessment | None:
-                    if d not in memo:
-                        memo[d] = engine.assess(symbol, d, t)
-                    return memo[d]
 
-                events: EventRiskAssessment | None = None
-                if live:
-                    events = event_risk(conn, cfg, symbol, t)
-                ctx = history.at(symbol, t, btc, events)
-                for key, strategy in strategies.items():
-                    s = strategy.evaluate(ctx)
-                    side = None if s.action is SignalAction.NO_TRADE else Direction(s.action.value)
-                    out[key].append(WatchedSignal(signal=s, btc=btc(side) if side else None))
+def _one(
+    conn: sqlite3.Connection,
+    cfg: AppConfig,
+    symbol: str,
+    strategies: Mapping[str, Strategy],
+    moments: Sequence[datetime],
+    btc_only: Mapping[Key, Analysis],
+    live: bool,
+    refusals: bool,
+) -> list[tuple[str, WatchedSignal]]:
+    """One coin. A function of its own, so that its calculations are gone before the next one."""
+    out: list[tuple[str, WatchedSignal]] = []
+    first, last = _span(cfg, moments)
+    market = MarketRepository(conn)
+    found = analyses(market, cfg, (symbol,), first, last, btc_only, smc=False)
+    history = History(found, cfg)
+    engine = BtcInfluenceEngine(found, cfg.quant, cfg.regime, cfg.btc_influence)
+    entry = found.get((symbol, cfg.timeframes.entry))
+    if entry is None:
+        return []
+    for t in moments:
+        if entry.bars.find(t - cfg.timeframes.entry.duration) is None:
+            continue  # no candle closed here
+        memo: dict[Direction, BTCInfluenceAssessment | None] = {}
+
+        def btc(
+            d: Direction,
+            symbol: str = symbol,
+            t: datetime = t,
+            engine: BtcInfluenceEngine = engine,
+            memo: dict[Direction, BTCInfluenceAssessment | None] = memo,
+        ) -> BTCInfluenceAssessment | None:
+            if d not in memo:
+                memo[d] = engine.assess(symbol, d, t)
+            return memo[d]
+
+        events: EventRiskAssessment | None = None
+        if live:
+            events = event_risk(conn, cfg, symbol, t)
+        ctx = history.at(symbol, t, btc, events)
+        for key, strategy in strategies.items():
+            s = strategy.evaluate(ctx)
+            side = None if s.action is SignalAction.NO_TRADE else Direction(s.action.value)
+            if side or refusals:
+                out.append((key, WatchedSignal(signal=s, btc=btc(side) if side else None)))
     return out
 
 
@@ -114,10 +144,7 @@ def said(
         t += step
     if not moments:
         return {r.name: [] for r in rules}
-    found = _judge(db, cfg, symbols, _speaking(cfg, rules, number, live), moments, live)
-    return {
-        k: [x for x in v if x.signal.action is not SignalAction.NO_TRADE] for k, v in found.items()
-    }
+    return _judge(db, cfg, symbols, _speaking(cfg, rules, number, live), moments, live)
 
 
 def together(by_rule: Said) -> list[WatchedSignal]:
@@ -203,7 +230,7 @@ def entries(db: str, cfg: AppConfig, d: TrialDecision) -> list[TrialEntry]:
     out = []
     for p in d.wanted:
         s = pick_strategy(cfg, p, d.decision_id, LIVE)
-        found = _judge(db, cfg, (p.symbol,), {"pick": s}, (d.enters_at,), True)["pick"]
+        found = _judge(db, cfg, (p.symbol,), {"pick": s}, (d.enters_at,), True, True)["pick"]
         x = found[0] if found else WatchedSignal(signal=_unknown(s, p, d), btc=None)
         out.append(TrialEntry(decision_id=d.decision_id, signal=x.signal, btc=x.btc))
     return out

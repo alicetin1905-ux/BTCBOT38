@@ -8,7 +8,8 @@
 | ruff, mypy --strict, tsc | clean |
 | Same signals live and in the test of a strategy | Equal for every moment compared; a candle after the moment changes nothing |
 | Planted mistakes | 18: 16 found at once. Two were missed (a refused trade on the account; a strategy that speaks between its own closes) and each got a test |
-| Real candles (four coins, one year), real separate processes, **answers from a script** | Six strategies tested in 160 seconds, 1.2 GB in the largest process. The signals, tests, decisions and accounts were stored; a decision and both accounts take about 25 seconds on a busy machine |
+| Real candles (four coins, one year), real separate processes, **answers from a script** | Six strategies tested in 160 seconds. The signals, tests, decisions and accounts were stored; a decision and both accounts take about 25 seconds on a busy machine |
+| Memory | Found here: it grew with every coin, to about 5 GB with ten. Now 0.75 GB per process for a year, two processes, however many coins |
 | Size of a question | Reading one coin: 61 to 67 kB. A decision with four coins: 36 kB. The limit is 90 kB |
 | News sources without data | No coin was shown and the AI was not asked, as it should be |
 | Paper account, proposals, strategy status | Not touched by the trial (test) |

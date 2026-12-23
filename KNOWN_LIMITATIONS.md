@@ -288,7 +288,7 @@ Current as of Phase 13 (2026-12-22). Only implemented behaviour is described as 
 - The AI cannot close a trade early or move a stop. It decides on entries only.
 - Order book, news and funding rate are in the question, but `RULES` does not use the order book, and neither account is filled from a real one: slippage is an estimate.
 - The trial does not look at the health checks. It has its own: complete candles at every moment, known event risk, and an answer in time.
-- A design keeps two processor cores busy for some minutes, a decision for some seconds. In that time the trial decides nothing else.
+- A design keeps two processor cores and 1.5 GB of memory busy for some minutes, a decision for some seconds. In that time the trial decides nothing else.
 - It shares the subscription of the owner. When its limit is reached, nothing is decided until it is free again.
 
 ## Dashboard and reports
