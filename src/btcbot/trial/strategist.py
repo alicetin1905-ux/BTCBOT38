@@ -11,9 +11,9 @@ import asyncio
 import logging
 import math
 import re
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from typing import Any
 
 from pydantic import ValidationError
@@ -21,25 +21,37 @@ from pydantic import ValidationError
 from btcbot.committee.requests import UnusableAnswerError
 from btcbot.config.models import AppConfig
 from btcbot.contracts.committee import TrialRole, canonical_json
-from btcbot.contracts.trial import Condition, Playbook, Rule, RuleTest, TestedRule, Trend, Trial
+from btcbot.contracts.trial import (
+    METHOD,
+    Condition,
+    Playbook,
+    Rule,
+    RuleTest,
+    TestedRule,
+    Trend,
+    Trial,
+)
 from btcbot.core.time import floor
-from btcbot.trial.history import Said, said, tested, worth
-from btcbot.trial.language import LanguageError, read_rule
+from btcbot.trial.history import Said, figures, play, said, together, worth, years
+from btcbot.trial.language import LanguageError, read_rule, without_cycle
 from btcbot.trial.material import history_text
 from btcbot.trial.mind import DESIGN, Mind, NoAnswerError, new_id
 from btcbot.trial.prompts import (
     AGAIN,
     DESIGN_SCHEMA,
-    MOST_RULES,
     READ,
     READ_SCHEMA,
+    TRIED,
     DesignReply,
     ReadReply,
     design_task,
+    most_rules,
 )
 
 log = logging.getLogger("btcbot.trial")
 DAY = timedelta(days=1)
+MOST_LESSONS = 30
+PLAIN = " without the cycle"  # no name of a strategy can end like this
 Apart = Callable[..., Awaitable[Any]]
 Observations = dict[str, dict[Trend, tuple[str, ...]]]
 
@@ -57,7 +69,7 @@ class Periods:
     @staticmethod
     def until(now: datetime, cfg: AppConfig) -> Periods:
         end = floor(now, timedelta(hours=4))
-        read = floor(end - timedelta(days=cfg.trial.history_days), DAY)
+        read = datetime.combine(cfg.trial.history_from, time(), UTC)
         return Periods(
             read=read,
             design=read + timedelta(days=cfg.backtest.context_days),
@@ -71,11 +83,29 @@ class Draft:
     """One set of the AI, tested on the design part."""
 
     summary: str
-    rules: tuple[Rule, ...]
+    rules: tuple[Rule, ...]  # what it wrote now, then what stays from before
+    new: int  # how many of them it wrote now
     refused: tuple[str, ...]  # strategies that code cannot read
     signals: Said
     alone: Mapping[str, RuleTest]
+    without_cycle: Mapping[str, RuleTest]
+    verdict: Mapping[str, str]  # why a strategy is not used; empty if it is
     all: RuleTest
+
+    @property
+    def kept(self) -> list[str]:
+        return [r.name for r in self.rules if not self.verdict[r.name]]
+
+    def tested(self, r: Rule, unseen: RuleTest | None = None) -> TestedRule:
+        why = self.verdict[r.name]
+        return TestedRule(
+            rule=r,
+            design=self.alone[r.name],
+            unseen=unseen,
+            without_cycle=self.without_cycle.get(r.name),
+            kept=not why,
+            why=why or "it earned more than it lost, also without its five best trades",
+        )
 
     @property
     def merit(self) -> float:
@@ -83,8 +113,11 @@ class Draft:
         return (self.all.average_r or 0.0) * math.sqrt(self.all.trades)
 
 
-def rules_of(r: DesignReply) -> tuple[tuple[Rule, ...], tuple[str, ...]]:
-    """The strategies code can read, and why it cannot read the others."""
+def rules_of(
+    r: DesignReply, wanted: Sequence[Trend] = tuple(Trend), taken: Collection[str] = ()
+) -> tuple[tuple[Rule, ...], tuple[str, ...]]:
+    """The strategies code can read, and why it cannot read the others. ``taken``: names of
+    strategies that stay."""
     good: dict[str, Rule] = {}
     refused = []
     for x in r.strategies:
@@ -109,10 +142,12 @@ def rules_of(r: DesignReply) -> tuple[tuple[Rule, ...], tuple[str, ...]]:
         except LanguageError as e:
             refused.append(str(e))
         else:
-            if name in good:
+            if x.trend not in wanted:
+                refused.append(f"{name}: no strategy for {x.trend.value} was asked")
+            elif name in good or name in taken:
                 refused.append(f"{name}: the name is used twice")
-            elif len(good) == MOST_RULES:
-                refused.append(f"{name}: more than {MOST_RULES} strategies")
+            elif len(good) == most_rules(wanted):
+                refused.append(f"{name}: more than {most_rules(wanted)} strategies")
             else:
                 good[name] = rule
     if not good:
@@ -121,22 +156,60 @@ def rules_of(r: DesignReply) -> tuple[tuple[Rule, ...], tuple[str, ...]]:
 
 
 def _figures(t: RuleTest) -> dict[str, Any]:
-    return {
-        k: round(v, 3) if isinstance(v, float) else v for k, v in t.model_dump(mode="json").items()
+    raw = t.model_dump(mode="json", exclude={"years"})
+    return {k: round(v, 3) if isinstance(v, float) else v for k, v in raw.items()} | {
+        "average_r_and_trades_per_year": {
+            y.year: [None if y.average_r is None else round(y.average_r, 2), y.trades]
+            for y in t.years
+        }
     }
 
 
-def _draft(d: Draft, cfg: AppConfig) -> dict[str, Any]:
+def _draft(d: Draft) -> dict[str, Any]:
     """What the AI reads back. Only the design part exists in a draft."""
+    rows = []
+    for r in d.rules[: d.new]:
+        row = r.model_dump(mode="json") | {"result": _figures(d.alone[r.name])}
+        if r.name in d.without_cycle:
+            row["average_r_without_the_cycle"] = d.without_cycle[r.name].average_r
+        rows.append(row | {"verdict": d.verdict[r.name] or "ok"})
     return {
-        "strategies": [
-            r.model_dump(mode="json")
-            | {"result": _figures(d.alone[r.name]), "verdict": worth(cfg, d.alone[r.name]) or "ok"}
-            for r in d.rules
-        ],
-        "the_ok_ones_together_on_one_account": _figures(d.all),
+        "strategies": rows,
+        "all_ok_strategies_together": _figures(d.all),
         "code_could_not_read": d.refused,
     }
+
+
+def _key(r: Rule) -> tuple[Any, ...]:
+    return r.trend, r.direction, r.chart, r.stop_atr, frozenset(r.conditions)
+
+
+def lessons(
+    books: Sequence[Playbook], wanted: Sequence[Trend] = tuple(Trend)
+) -> tuple[list[dict[str, Any]], int]:
+    """What was tried before for these trends, newest first, and how many different strategies
+    were tried in total. Of the newest candles it says nothing: those results are not for the AI.
+    ``books``: newest first."""
+    seen: dict[tuple[Any, ...], dict[str, Any]] = {}
+    for b in books:
+        for x in (*b.rules, *b.tried):
+            r, t = x.rule, x.design
+            seen.setdefault(
+                _key(r),
+                {
+                    "trend": r.trend.value,
+                    "direction": r.direction.value,
+                    "chart": r.chart.value,
+                    "conditions": [f"{c.left} {c.op.value} {c.right}" for c in r.conditions],
+                    "stop_atr": r.stop_atr,
+                    "candles_since": f"{b.design_from:%Y-%m}",
+                    "trades": t.trades,
+                    "average_r": None if t.average_r is None else round(t.average_r, 2),
+                    "verdict": "used" if x.kept else x.why,
+                },
+            )
+    rows = [x for k, x in seen.items() if k[0] in wanted]
+    return rows[:MOST_LESSONS], len(seen)
 
 
 def _merge(parts: Sequence[Said]) -> Said:
@@ -164,11 +237,78 @@ async def signals(
     live: bool = False,
     jobs: int = 2,
 ) -> Said:
-    parts = await asyncio.gather(
-        *(apart(said, db, cfg, rules, number, g, start, end, live) for g in groups(symbols, jobs))
+    """Per calendar year, so that no process needs the candles of all years at once. Within
+    one year the coins are divided."""
+    parts = years(start, end)
+    coins = groups(symbols, jobs if len(parts) == 1 else 1)
+    found = await asyncio.gather(
+        *(
+            apart(said, db, cfg, rules, number, g, a, b, live)
+            for a, b in reversed(parts)  # the newest years have the most coins
+            for g in coins
+        )
     )
-    merged = _merge(parts)
+    merged = _merge(found)
     return {r.name: merged.get(r.name, []) for r in rules}
+
+
+async def accounts(
+    apart: Apart,
+    db: str,
+    cfg: AppConfig,
+    signals: Said,
+    symbols: Sequence[str],
+    parts: Sequence[tuple[datetime, datetime]],
+) -> dict[str, RuleTest]:
+    """Each list of signals on accounts of its own. No candle after the last part is used."""
+    end = parts[-1][1]
+    found = await asyncio.gather(
+        *(
+            apart(
+                play,
+                db,
+                cfg,
+                {k: [x for x in v if a <= x.signal.as_of < b] for k, v in signals.items()},
+                symbols,
+                (a, b),
+                end,
+            )
+            for a, b in reversed(parts)
+        )
+    )
+    return {k: figures([x[k] for x in reversed(found)]) for k in signals}
+
+
+async def _try(
+    apart: Apart,
+    db: str,
+    cfg: AppConfig,
+    symbols: Sequence[str],
+    number: int,
+    p: Periods,
+    written: tuple[str, tuple[Rule, ...], tuple[str, ...]],
+    stay: Sequence[Rule],
+) -> Draft:
+    """The test of one set: every strategy alone, those with the halving cycle also without it,
+    and then the good ones on one account. The tape ends where the unseen part begins."""
+    summary, new, refused = written
+    rules = (*new, *stay)
+    twins = {
+        r.name: x.model_copy(update={"name": r.name + PLAIN})
+        for r in rules
+        if (x := without_cycle(r)) is not None
+    }
+    every = [*rules, *twins.values()]
+    found = await signals(apart, db, cfg, every, number, symbols, p.design, p.end)
+    parts = years(p.design, p.unseen)
+    results = await accounts(apart, db, cfg, found, symbols, parts)
+    without = {k: results[x.name] for k, x in twins.items()}
+    verdict = {r.name: worth(cfg, results[r.name], without.get(r.name)) for r in rules}
+    mine = {r.name: found[r.name] for r in rules}
+    kept = together({k: v for k, v in mine.items() if not verdict[k]})
+    all_ = (await accounts(apart, db, cfg, {"all": kept}, symbols, parts))["all"]
+    alone = {r.name: results[r.name] for r in rules}
+    return Draft(summary, rules, len(new), refused, mine, alone, without, verdict, all_)
 
 
 async def design(
@@ -179,30 +319,46 @@ async def design(
     trial: Trial,
     number: int,
     say: Callable[[str], None] = lambda _: None,
+    books: Sequence[Playbook] = (),
+    again: bool = False,
 ) -> Playbook:
-    """Raises ``NoAnswerError`` without a usable set of strategies."""
+    """Raises ``NoAnswerError`` without a usable set of strategies. ``books``: the earlier ones,
+    newest first. ``again``: only for the trends that have no strategy now; the others stay, and
+    the candles are not read again."""
     about, p = new_id(DESIGN), Periods.until(mind.clock(), cfg)
-    if why := mind.closed(len(trial.symbols) + cfg.trial.rounds):
+    before = books[0] if again else None
+    wanted = before.without if before else tuple(Trend)
+    stay = before.kept if before else ()
+    if why := mind.closed((0 if before else len(trial.symbols)) + cfg.trial.rounds):
         raise NoAnswerError(why)
-    say("reading the candles of every coin")
-    seen = await _read(mind, apart, db, cfg, trial, about, p)
+    if before:
+        seen = before.observations
+    else:
+        say("reading the candles of every coin")
+        seen = await _read(mind, apart, db, cfg, trial, about, p)
     material = "WHAT YOU SAW IN THE CANDLES, per coin and trend (JSON)\n" + canonical_json(seen)
+    rows, count = lessons(books, wanted)
     drafts: list[Draft] = []
     for n in range(1, cfg.trial.rounds + 1):
         say(f"writing strategies, round {n} of {cfg.trial.rounds}")
-        task = design_task(cfg)
+        task = design_task(cfg, wanted)
+        if rows:
+            task += (
+                f"\n\n{TRIED.format(count=count)}\nTRIED BEFORE, newest first (JSON)\n"
+                f"{canonical_json(rows)}"
+            )
         if drafts:
-            earlier = [_draft(d, cfg) for d in drafts]
+            earlier = [_draft(d) for d in drafts]
             task += f"\n\n{AGAIN}\nEARLIER SETS, oldest first (JSON)\n{canonical_json(earlier)}"
         try:
-            summary, rules, refused = await mind.ask(
+            written = await mind.ask(
                 about,
                 TrialRole.STRATEGIST,
                 material,
                 task,
                 DESIGN_SCHEMA,
                 DesignReply,
-                lambda r: (r.summary, *rules_of(r)),
+                lambda r: (r.summary, *rules_of(r, wanted, [x.name for x in stay])),
             )
         except NoAnswerError as e:
             if not drafts:
@@ -210,19 +366,20 @@ async def design(
             log.warning("no better strategies", extra={"round": n, "why": str(e)})
             break
         say(f"testing strategies on the stored candles, round {n} of {cfg.trial.rounds}")
-        found = await signals(apart, db, cfg, rules, number, trial.symbols, p.design, p.end)
-        # The tape of this test ends where the unseen part begins.
-        alone, all_ = await apart(tested, db, cfg, found, None, trial.symbols, p.design, p.unseen)
-        drafts.append(Draft(summary, rules, refused, found, alone, all_))
+        drafts.append(await _try(apart, db, cfg, trial.symbols, number, p, written, stay))
     best = max(drafts, key=lambda d: d.merit)
     say("testing the strategies on the newest candles")
-    kept = [r.name for r in best.rules if not worth(cfg, best.alone[r.name])]
-    new, new_all = await apart(tested, db, cfg, best.signals, kept, trial.symbols, p.unseen, p.end)
+    last = best.signals | {"": together({k: best.signals[k] for k in best.kept})}
+    unseen = await accounts(apart, db, cfg, last, trial.symbols, [(p.unseen, p.end)])
+    now = mind.clock()
     return Playbook(
         playbook_id=about,
         trial_id=trial.trial_id,
         number=number,
-        made_at=mind.clock(),
+        method=METHOD,
+        made_at=now,
+        full_at=before.all_written if before else now,
+        asked_for=wanted,
         model=mind.model,
         coins=trial.symbols,
         design_from=p.design,
@@ -232,18 +389,10 @@ async def design(
         chosen_round=drafts.index(best) + 1,
         summary=best.summary,
         observations=seen,
-        rules=tuple(
-            TestedRule(
-                rule=r,
-                design=best.alone[r.name],
-                unseen=new[r.name],
-                kept=r.name in kept,
-                why=worth(cfg, best.alone[r.name]) or "it earned more than it lost in the test",
-            )
-            for r in best.rules
-        ),
+        rules=tuple(best.tested(r, unseen[r.name]) for r in best.rules),
+        tried=tuple(d.tested(r) for d in drafts if d is not best for r in d.rules[: d.new]),
         design_together=best.all,
-        unseen_together=new_all,
+        unseen_together=unseen[""],
     )
 
 

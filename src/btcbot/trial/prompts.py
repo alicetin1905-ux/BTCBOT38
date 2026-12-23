@@ -14,7 +14,7 @@ from btcbot.contracts.common import Direction
 from btcbot.contracts.trial import Chart, Op, Trend
 from btcbot.trial.language import manual
 
-PROMPT_VERSION = "trial-1"
+PROMPT_VERSION = "trial-2"
 
 SYSTEM = """\
 You trade crypto perpetual futures in an experiment with paper money. No real money is traded. \
@@ -36,12 +36,12 @@ Study the candles of this one coin like a trader who has to earn a living from t
 trend (BULL, BEAR, SIDEWAYS) give two to four observations that could become a trading rule: what \
 the price tended to do, after what, over how many candles, and how often it failed. Look at \
 breakouts, pullbacks, returns from extremes, exhaustion, volume and the length of the moves. \
-Prefer what happened many times over one spectacular move, and mention what did not work."""
+Compare the years: what worked in only one of them is worth little. Prefer what happened many \
+times over one spectacular move, and mention what did not work."""
 
 DESIGN = """\
-Write your own trading strategies: at least one for BULL, one for BEAR and one for SIDEWAYS, and \
-at most {most} in total. They are used on all coins together. A different trend may need a \
-completely different idea.
+Write your own trading strategies: at least one for {wanted}, and at most {most} in total. They \
+are used on all coins together. A different trend may need a completely different idea.
 
 HOW A STRATEGY WORKS
 A strategy belongs to one trend and one direction. At every close of its chart (30M, 1H or 4H), \
@@ -62,9 +62,14 @@ Costs are about {cost} of the position per trade, so a very near stop is eaten b
 limits: at most {positions} positions at the same time and {trades} new trades per day over all \
 coins.
 
-The test needs at least {tests} trades over all coins for a strategy to be used, so do not stack \
-so many conditions that it almost never happens. Simple ideas survive better than precise numbers \
-that happen to fit. Give each strategy a short name in lower case with hyphens and explain the \
+THE TEST
+Code tests every strategy on every stored candle since {since}, in good and bad years, with all \
+costs. It is used only if it made at least {tests} trades over all coins, earned something on \
+average, and still did so without its five best trades. So do not stack so many conditions that \
+it almost never happens. Simple ideas survive better than precise numbers that happen to fit.
+You may use the halving cycle, but you do not have to, and it is never a reason to be only LONG. \
+A strategy that uses it is also tested without it, and is used only if the cycle made it better.
+Give each strategy a short name in lower case with hyphens and explain the \
 idea in one or two sentences."""
 
 AGAIN = """\
@@ -73,6 +78,13 @@ costs and all limits. Below are your earlier sets with their results. Think abou
 lost: wrong idea, wrong direction, too early, too late, too near a stop, too rare. Then give a \
 complete new set. Keep what works, repair or replace what does not. Do not tune numbers to chase \
 the result: a newer part of the candles is kept apart, and you will be judged on that."""
+
+TRIED = """\
+Earlier strategies of yours are below with their results on the stored candles of their time. \
+Learn from them: do not hand in the same idea again with slightly different numbers, but find out \
+what they had in common and try something really different, or repair one clear fault. One with \
+the verdict "used" may be handed in again as it is. In total {count} different strategies were \
+tried, so one that just passes may be luck."""
 
 DECIDE = """\
 It is your decision moment. Below are your own strategies with their test results, your account, \
@@ -152,6 +164,12 @@ class SecondReply(_Reply):
 
 
 MOST_RULES = 8
+
+
+def most_rules(wanted: Sequence[Trend]) -> int:
+    return min(MOST_RULES, 4 * len(wanted))
+
+
 _TEXT = {"type": "string"}
 _TEXTS = {"type": "array", "items": _TEXT}
 
@@ -224,7 +242,7 @@ def second_schema(coins: Sequence[str]) -> dict[str, Any]:
     return _object({"verdicts": {"type": "array", "items": verdict}})
 
 
-def design_task(cfg: AppConfig) -> str:
+def design_task(cfg: AppConfig, wanted: Sequence[Trend] = tuple(Trend)) -> str:
     c, tp = cfg.costs, cfg.take_profit
     cost = 2 * (float(c.taker_fee_pct) + float(c.base_slippage_bps) / 100)
     targets = ", ".join(
@@ -232,7 +250,9 @@ def design_task(cfg: AppConfig) -> str:
         for r, part in zip(tp.r_multiples, tp.close_fractions, strict=True)
     )
     return DESIGN.format(
-        most=MOST_RULES,
+        most=most_rules(wanted),
+        wanted=", one for ".join(t.value for t in wanted),
+        since=f"{cfg.trial.history_from:%Y}",
         language=manual(),
         least="0.75",
         targets=targets,

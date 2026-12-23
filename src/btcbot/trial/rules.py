@@ -26,6 +26,9 @@ class _OfTheAI(Strategy):
     exact_stop = True
     needs_room = False
 
+    def _room(self, ctx: StrategyContext, d: Direction, entry: float, r: float) -> None:
+        """Not looked for: the levels of the fast candles are not calculated for these."""
+
     def _setup(
         self, ctx: StrategyContext, d: Direction, key: str, distance: float, why: Sequence[str]
     ) -> Setup:

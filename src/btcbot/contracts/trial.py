@@ -6,6 +6,7 @@ order of the normal paper account.
 
 from __future__ import annotations
 
+from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Self
 
@@ -83,8 +84,15 @@ class Rule(Contract):
     idea: str = Field(min_length=1, max_length=600)
 
 
+class YearTest(Contract):
+    year: int
+    trades: int = Field(ge=0)
+    average_r: float | None = None
+
+
 class RuleTest(Contract):
-    """What rules would have done on stored candles, on one new account."""
+    """What rules would have done on stored candles, on a new account in every year: a loss in
+    one year must not leave too little money to test the next."""
 
     signals: int = Field(ge=0)
     trades: int = Field(ge=0)
@@ -92,20 +100,31 @@ class RuleTest(Contract):
     average_r: float | None = None
     without_best_5: float | None = None
     profit_factor: float | None = None
-    net_pnl: float = 0.0
-    max_drawdown_pct: float = 0.0
+    net_pnl: float = 0.0  # of all years together
+    max_drawdown_pct: float = 0.0  # the worst within a year
+    years: tuple[YearTest, ...] = ()
 
 
 class TestedRule(Contract):
     rule: Rule
     design: RuleTest  # on the candles the AI could see
     unseen: RuleTest | None = None  # on the newest candles, which it did not see
+    without_cycle: RuleTest | None = None  # the same rule without the halving cycle, if it uses it
     kept: bool
     why: NonEmptyStr
 
 
+#: 1: one year of candles. 2: every candle from 2020 on, the halving cycle, and stricter.
+METHOD = 2
+
+
 class Playbook(Contract):
     """One set of strategies. A new one replaces it; the old one stays stored."""
+
+    method: int = Field(default=1, ge=1)
+    full_at: UtcDatetime | None = None  # when all trends were last written; None: at ``made_at``
+    asked_for: tuple[Trend, ...] = tuple(Trend)  # the trends that were written this time
+    tried: tuple[TestedRule, ...] = ()  # of the rounds that were not chosen
 
     playbook_id: NonEmptyStr
     trial_id: NonEmptyStr
@@ -127,6 +146,15 @@ class Playbook(Contract):
     @property
     def kept(self) -> tuple[Rule, ...]:
         return tuple(r.rule for r in self.rules if r.kept)
+
+    @property
+    def all_written(self) -> datetime:
+        return self.full_at or self.made_at
+
+    @property
+    def without(self) -> tuple[Trend, ...]:
+        """The trends for which no strategy is used."""
+        return tuple(t for t in Trend if all(r.trend is not t for r in self.kept))
 
     @model_validator(mode="after")
     def _check(self) -> Self:

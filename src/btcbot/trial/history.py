@@ -10,21 +10,29 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Mapping, Sequence
 from contextlib import closing
-from datetime import datetime, timedelta
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 
 import numpy as np
 
 from btcbot.backtest.market import Tape
 from btcbot.backtest.signals import NOT_IN_HISTORY, Idea, analyses
-from btcbot.backtest.simulate import Simulation, simulate
+from btcbot.backtest.simulate import simulate
 from btcbot.btc_influence.engine import BTC, BtcInfluenceEngine
 from btcbot.committee.gather import event_risk
 from btcbot.config.models import AppConfig
 from btcbot.contracts.analysis import BTCInfluenceAssessment
-from btcbot.contracts.common import Direction, SignalAction
+from btcbot.contracts.common import Direction, SignalAction, Timeframe
 from btcbot.contracts.events import EventRiskAssessment
 from btcbot.contracts.trading import StrategySignal
-from btcbot.contracts.trial import Pick, Rule, RuleTest, TrialDecision, TrialEntry
+from btcbot.contracts.trial import (
+    Pick,
+    Rule,
+    RuleTest,
+    TrialDecision,
+    TrialEntry,
+    YearTest,
+)
 from btcbot.contracts.watching import WatchedSignal
 from btcbot.core.time import floor
 from btcbot.quant.analysis import Analysis
@@ -34,6 +42,9 @@ from btcbot.strategies.base import Module, Strategy
 from btcbot.strategies.context import History, Key
 from btcbot.trial.rules import pick_strategy, rule_strategy
 
+#: Of these only candles and indicators are used by what is judged here. Their swings and zones
+#: would take nearly all of the time (a test compares the signals with and without).
+PLAIN = frozenset({Timeframe.M5, Timeframe.M15, Timeframe.M30})
 LIVE = frozenset({Module.MICROSTRUCTURE})  # the order book is shown to the AI, not checked
 BEST = 5
 Said = dict[str, list[WatchedSignal]]
@@ -60,7 +71,7 @@ def _judge(
     first, last = _span(cfg, moments)
     with closing(connect_read_only(db)) as conn:
         market = MarketRepository(conn)
-        btc_only = analyses(market, cfg, (BTC,), first, last, smc=False)
+        btc_only = analyses(market, cfg, (BTC,), first, last, smc=False, plain=PLAIN)
         for symbol in symbols:
             for key, said_ in _one(
                 conn, cfg, symbol, strategies, moments, btc_only, live, refusals
@@ -83,7 +94,7 @@ def _one(
     out: list[tuple[str, WatchedSignal]] = []
     first, last = _span(cfg, moments)
     market = MarketRepository(conn)
-    found = analyses(market, cfg, (symbol,), first, last, btc_only, smc=False)
+    found = analyses(market, cfg, (symbol,), first, last, btc_only, smc=False, plain=PLAIN)
     history = History(found, cfg)
     engine = BtcInfluenceEngine(found, cfg.quant, cfg.regime, cfg.btc_influence)
     entry = found.get((symbol, cfg.timeframes.entry))
@@ -160,54 +171,92 @@ def together(by_rule: Said) -> list[WatchedSignal]:
     return [first[k] for k in sorted(first) if k not in clash]
 
 
-def figures(sim: Simulation, start_balance: float) -> RuleTest:
-    r = sorted(float(t.net_r) for t in sim.trades)
-    won = sum(float(t.net_pnl) for t in sim.trades if t.net_pnl > 0)
-    lost = -sum(float(t.net_pnl) for t in sim.trades if t.net_pnl < 0)
+def years(start: datetime, end: datetime) -> list[tuple[datetime, datetime]]:
+    """The calendar years in [start, end), the first and the last one cut off."""
+    out, a = [], start
+    while a < end:
+        b = min(end, datetime(a.year + 1, 1, 1, tzinfo=UTC))
+        out.append((a, b))
+        a = b
+    return out
+
+
+@dataclass(frozen=True)
+class Played:
+    """One account in one part of the test."""
+
+    year: int
+    signals: int
+    trades: tuple[tuple[float, float], ...]  # result in R and in USDT
+    net_pnl: float  # with what is still open at its last price
+    max_drawdown_pct: float
+
+
+def play(
+    db: str,
+    cfg: AppConfig,
+    accounts: Mapping[str, Sequence[WatchedSignal]],
+    symbols: Sequence[str],
+    part: tuple[datetime, datetime],
+    end: datetime,
+) -> dict[str, Played]:
+    """The signals of one part, each set on a new account of its own. A trade that is open when
+    the part ends is followed further, but no candle that closes after ``end`` is used."""
+    start, until = part
+    out = {}
+    with closing(connect_read_only(db)) as conn:
+        slow_from = start - timedelta(days=cfg.backtest.context_days)
+        tape = Tape(MarketRepository(conn), cfg, end, slow_from)
+        for name, signals in accounts.items():
+            ideas = [Idea(x.signal, x.btc) for x in signals]
+            sim = simulate(ideas, tape, cfg, symbols, start, until)
+            out[name] = Played(
+                year=start.year,
+                signals=sim.signals,
+                trades=tuple((float(t.net_r), float(t.net_pnl)) for t in sim.trades),
+                net_pnl=float(sim.ending_balance - cfg.account.starting_balance),
+                max_drawdown_pct=sim.max_drawdown_pct,
+            )
+    return out
+
+
+def figures(parts: Sequence[Played]) -> RuleTest:
+    r = sorted(x for p in parts for x, _ in p.trades)
+    money = [x for p in parts for _, x in p.trades]
+    lost = -sum(x for x in money if x < 0)
     return RuleTest(
-        signals=sim.signals,
+        signals=sum(p.signals for p in parts),
         trades=len(r),
-        win_rate=sum(t.net_pnl > 0 for t in sim.trades) / len(r) if r else None,
+        win_rate=sum(x > 0 for x in money) / len(r) if r else None,
         average_r=float(np.mean(r)) if r else None,
         without_best_5=float(np.mean(r[:-BEST])) if len(r) > BEST else None,
-        profit_factor=won / lost if lost else None,
-        net_pnl=float(sim.ending_balance) - start_balance,
-        max_drawdown_pct=sim.max_drawdown_pct,
+        profit_factor=sum(x for x in money if x > 0) / lost if lost else None,
+        net_pnl=sum(p.net_pnl for p in parts),
+        max_drawdown_pct=max((p.max_drawdown_pct for p in parts), default=0.0),
+        years=tuple(
+            YearTest(
+                year=p.year,
+                trades=len(p.trades),
+                average_r=float(np.mean([x for x, _ in p.trades])) if p.trades else None,
+            )
+            for p in parts
+        ),
     )
 
 
-def tested(
-    db: str,
-    cfg: AppConfig,
-    by_rule: Said,
-    keep: Sequence[str] | None,
-    symbols: Sequence[str],
-    start: datetime,
-    end: datetime,
-) -> tuple[dict[str, RuleTest], RuleTest]:
-    """Each rule on an account of its own, and the ``keep`` rules on one account.
-
-    ``keep=None``: the rules that made something by themselves (see ``worth``)."""
-    balance = float(cfg.account.starting_balance)
-    with closing(connect_read_only(db)) as conn:
-        tape = Tape(MarketRepository(conn), cfg, end)
-
-        def play(signals: Sequence[WatchedSignal]) -> RuleTest:
-            ideas = [Idea(x.signal, x.btc) for x in signals if start < x.signal.as_of < end]
-            return figures(simulate(ideas, tape, cfg, symbols, start, end), balance)
-
-        alone = {k: play(v) for k, v in by_rule.items()}
-        if keep is None:
-            keep = [k for k, t in alone.items() if not worth(cfg, t)]
-        return alone, play(together({k: by_rule[k] for k in keep}))
-
-
-def worth(cfg: AppConfig, t: RuleTest) -> str:
+def worth(cfg: AppConfig, t: RuleTest, without_cycle: RuleTest | None = None) -> str:
     """Why a rule is not used after its test; empty if it is."""
     if t.trades < cfg.trial.min_test_trades:
         return f"only {t.trades} trades in the test, {cfg.trial.min_test_trades} are needed"
     if t.average_r is None or t.average_r <= 0:
         return f"it lost in the test: {t.average_r or 0:+.2f} R on average"
+    if t.without_best_5 is None or t.without_best_5 <= 0:
+        return f"without its five best trades it lost: {t.without_best_5 or 0:+.2f} R on average"
+    if without_cycle is not None and (without_cycle.average_r or 0) >= t.average_r:
+        return (
+            "the halving cycle did not help: without it the average was"
+            f" {without_cycle.average_r or 0:+.2f} R instead of {t.average_r:+.2f} R"
+        )
     return ""
 
 

@@ -23,10 +23,14 @@
 - **AI trial**: an AI writes its own strategies per trend (BULL, BEAR, SIDEWAYS) from a year of candles, improves them on a test by code, and decides on
   its own trades with a second reader. Paper money, on an account apart, next to the same strategies without the AI. Page "AI trial", section `ai-trial`, settings in
   `[trial]`, migration 0012 (five tables).
+- **AI trial, second version of the design**: candles since 2020; the halving cycle of the owner as information and as a condition, always tested with and without; tests per
+  calendar year; no strategy that earns with five trades only; a trend without a strategy is tried again the next day; the AI sees what it tried before. Written next to the trading,
+  so the running trial goes on. Settings `history_from` (was `history_days`) and `retry_days`.
 - RESEARCH_LOG.md: every idea with its rules, written before the result, also the ones that failed.
 ### Changed
 - The page "Strategies" says that no result is stored in this database, instead of "not tested yet".
 - The room to the next zone is not required for strategies that decide on 4H or 1H candles; it is still reported.
+- The health check of the clock no longer reads the whole candle table: 0.5 ms instead of 0.2 s per coin with five million candles.
 - BTC influence is calculated about four times faster, with the same results.
 - Neighbours that change nothing for a strategy no longer count as proof of stability.
 ### Documentation

@@ -456,11 +456,12 @@ wait_hours = 48                    # a missing candle is waited for this long, t
 
 [trial]                            # an AI writes and trades its own strategies: PAPER, on an account
 enabled = true                     # apart, without approval (D-154, the owner's decision)
-history_days = 365                 # candles the AI reads and its strategies are tested on
+history_from = 2020-01-01          # strategies are tested on every candle from here on
 unseen_days = 45                   # the newest part of it: never shown to the AI
 rounds = 3                         # how often it may improve its strategies after a test
 min_test_trades = 20               # fewer trades in the test: a strategy is not used
 redesign_days = 7                  # then it reads the candles again and writes new strategies
+retry_days = 1                     # a trend without a strategy is tried again after this
 look_hours = 4                     # it looks for itself this often, besides signals of its rules
 coins_shown = 5                    # per question: first those with a signal, then the strongest
 max_picks = 2                      # trades per answer

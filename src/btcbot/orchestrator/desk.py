@@ -343,24 +343,46 @@ class Upkeep:
                 await backfill_funding(rest, self._market, s, since, now)
         return True
 
-    async def history(self, start: datetime) -> bool:
-        """Every candle from ``start`` on, for the AI trial. In pieces, because storing a year at
-        once would stop the live streams for seconds. False: REST does not work, and the trial
+    async def history(self, start: datetime, tell: Callable[[str], None] = lambda _: None) -> bool:
+        """Every candle and funding payment from ``start`` on, or since a coin exists, for the AI
+        trial. In pieces, because storing a year at once would stop the live streams for seconds,
+        and what is stored already is not asked again. False: REST does not work, and the trial
         uses the candles that are there."""
         await self._rest_tried.wait()
         if not self._rest_works:
             return False
         end, piece = floor(self._clock(), timedelta(hours=4)), timedelta(days=10)
         async with self._rest() as rest:
-            for s in self.symbols:
+            for k, s in enumerate(self.symbols, 1):
+                tell(f"loading the candles of {s}, coin {k} of {len(self.symbols)}")
+                first = await self._first(rest, s, start, end)
                 for tf in list(Timeframe)[:-1]:  # up to 4H
-                    a = start
+                    a = first
                     while a < end:
                         b = min(a + piece, end)
                         await recover_gaps_rest(rest, self._market, s, tf, a, b, self._clock)
                         await asyncio.sleep(0)
                         a = b
+                known = {t for t in self._market.funding_rates(s) if t >= first}
+                if len(known) * timedelta(hours=8) < (end - first) * 0.99:
+                    await backfill_funding(rest, self._market, s, first, end)
         return True
+
+    async def _first(
+        self, rest: BybitRestClient, symbol: str, start: datetime, end: datetime
+    ) -> datetime:
+        """The start of the first day with candles of a coin, from ``start`` on. Loads its 4H
+        candles from new to old until there are none: before its listing there is nothing to ask."""
+        h4, piece, b = Timeframe.H4, timedelta(days=160), end
+        while b > start:
+            a = max(start, b - piece)
+            await recover_gaps_rest(rest, self._market, symbol, h4, a, b, self._clock)
+            await asyncio.sleep(0)
+            if not self._market.bar_count(symbol, h4, a, b):
+                break
+            b = a
+        found = self._market.open_times(symbol, h4, start, end)
+        return floor(found[0], timedelta(days=1)) if found else end
 
     async def repair(self, rest_works: bool) -> None:
         """Fill holes from REST, else whole past days from the public archive. A coin without
@@ -610,6 +632,7 @@ async def run(
         await stop.wait()
         if trader is not None:
             await trader.close()
+        await trial.close()
         await asyncio.wait(parts, timeout=15)
         for p in parts:
             p.cancel()

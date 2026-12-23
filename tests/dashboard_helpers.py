@@ -38,7 +38,10 @@ from btcbot.contracts.paper import AccountKind
 from btcbot.contracts.research import BacktestSegment, EquityPoint
 from btcbot.contracts.supervision import SupervisorVerdict
 from btcbot.contracts.trial import (
+    METHOD,
     AskedBecause,
+    Condition,
+    Op,
     Pick,
     Playbook,
     Rule,
@@ -48,6 +51,7 @@ from btcbot.contracts.trial import (
     TrialDecision,
     TrialEntry,
     TrialOutcome,
+    YearTest,
 )
 from btcbot.contracts.trial import Side as TrialSide
 from btcbot.contracts.watching import WatchedSignal, WatchPeriod, WatchResult
@@ -327,7 +331,10 @@ def tried(conn: sqlite3.Connection, now: datetime) -> None:
     repo, start = TrialRepository(conn), now - timedelta(days=2)
     trial, t = account.register(repo, CFG, start), floor(now, 30) - timedelta(hours=2)
     good = RuleTest(signals=60, trades=40, win_rate=0.45, average_r=0.12, profit_factor=1.2,
-                    without_best_5=-0.05, net_pnl=310.0, max_drawdown_pct=9.5)  # fmt: skip
+                    without_best_5=0.03, net_pnl=310.0, max_drawdown_pct=9.5,
+                    years=(YearTest(year=2020, trades=0),
+                           YearTest(year=2021, trades=22, average_r=0.2),
+                           YearTest(year=2022, trades=18, average_r=0.02)))  # fmt: skip
     bad = RuleTest(signals=5, trades=4, win_rate=0.25, average_r=-0.4, net_pnl=-160.0)
     rules = [
         Rule.model_validate_json(
@@ -344,6 +351,7 @@ def tried(conn: sqlite3.Connection, now: datetime) -> None:
             ("pullback-in-the-trend", "BULL", "LONG"), ("fade-the-top", "SIDEWAYS", "SHORT"),
         )
     ]  # fmt: skip
+    up = (*rules[1].conditions, Condition(left="cycle_up", op=Op.BELOW, right="1"))
     repo.add_playbook(
         Playbook(
             playbook_id="trial-design-1", trial_id=trial.trial_id, number=1, made_at=start,
@@ -353,7 +361,17 @@ def tried(conn: sqlite3.Connection, now: datetime) -> None:
             observations={ETH: {Trend.BULL: ("synthetic observation",), Trend.BEAR: ()}},
             rules=(
                 TestedRule(rule=rules[0], design=good, unseen=bad, kept=True, why="it earned"),
-                TestedRule(rule=rules[1], design=bad, kept=False, why="only 4 trades in the test"),
+                TestedRule(
+                    rule=rules[1].model_copy(update={"conditions": up}), design=bad,
+                    without_cycle=good, kept=False, why="only 4 trades in the test",
+                ),
+            ),
+            method=METHOD,
+            tried=(
+                TestedRule(
+                    rule=rules[1].model_copy(update={"stop_atr": 3.0, "conditions": up}),
+                    design=bad, without_cycle=good, kept=False, why="synthetic",
+                ),
             ),
             design_together=good, unseen_together=bad,
         )

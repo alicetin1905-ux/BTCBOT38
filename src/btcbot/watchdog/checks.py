@@ -125,11 +125,14 @@ class Watchdog:
         for s, (at, t) in found.items():
             if abs(at - ensure_utc(datetime.fromisoformat(t["source_ts"]))) > limit:
                 late.append(s)
-        ahead = self.conn.execute(
-            "SELECT DISTINCT symbol FROM candles WHERE open_time_ms > ?", (to_epoch_ms(self.now),)
-        ).fetchall()
+        repo = MarketRepository(self.conn)
+        ahead = [
+            s
+            for s in self.cfg.universe.symbols
+            if any((t := repo.last_open_time(s, tf)) and t > self.now for tf in Timeframe)
+        ]
         if ahead:
-            return FAILED, f"stored candles from the future: {_names([r[0] for r in ahead])}"
+            return FAILED, f"stored candles from the future: {_names(ahead)}"
         if late:
             return FAILED, f"exchange time differs more than {_age(limit)}: {_names(late)}"
         return (OK, "exchange time agrees with ours") if found else (UNKNOWN, "no live data yet")

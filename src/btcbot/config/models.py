@@ -6,6 +6,7 @@ Risk values are Decimal (TOML floats are parsed as Decimal by the loader).
 from __future__ import annotations
 
 import itertools
+from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal, Self
 from urllib.parse import urlsplit
@@ -776,11 +777,12 @@ class TrialConfig(Contract):
     """The AI trial on accounts of its own. No risk limit is set here: it uses those of all."""
 
     enabled: bool
-    history_days: int = Field(ge=120, le=1_500)
+    history_from: date
     unseen_days: int = Field(ge=14)
     rounds: int = Field(ge=1, le=5)
     min_test_trades: int = Field(ge=10)
     redesign_days: int = Field(ge=1)
+    retry_days: int = Field(ge=1)
     look_hours: Literal[1, 2, 4, 6, 8, 12, 24]
     coins_shown: int = Field(ge=1, le=10)
     max_picks: int = Field(ge=1, le=3)
@@ -793,8 +795,10 @@ class TrialConfig(Contract):
 
     @model_validator(mode="after")
     def _check(self) -> Self:
-        if self.unseen_days * 2 > self.history_days:
-            raise ValueError("most of the history is for the design")
+        if self.history_from < date(2020, 1, 1):
+            raise ValueError("there are no candles of these contracts before 2020")
+        if self.retry_days > self.redesign_days:
+            raise ValueError("a trend without a strategy is tried again before all are written")
         return self
 
 
