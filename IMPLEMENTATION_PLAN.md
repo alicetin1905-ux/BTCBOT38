@@ -1160,6 +1160,6 @@ use a recorded fake provider. Live AI calls only after a provider decision.
 - **Completed:** the owner chose an AI that decides for itself, with paper money on an account apart (D-154 to D-159). Rules written before any result (RESEARCH_LOG.md),
   then the language of the strategies, the design, the decisions with a second reader, both accounts, migration 0012 and the page "AI trial".
 - **Result:** none yet. The normal system still answers NO TRADE, and no strategy is approved.
-- **Tests:** @@ passed on each; ruff, mypy and tsc clean.
+- **Tests:** 2086 passed on each; ruff, mypy and tsc clean.
 - **Blockers:** none for the trial. For a trade on the normal paper account: an approved strategy (there is none). Open: D-036.
 - **Exact next action:** the owner updates the program on their computer. Then look at the first real playbook and the first answers. No conclusion under 100 closed trades.

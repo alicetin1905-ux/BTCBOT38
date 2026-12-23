@@ -4,7 +4,7 @@
 
 | Check | Result |
 |---|---|
-| `pytest` on Python 3.13 and 3.12 | @@ passed on each |
+| `pytest` on Python 3.13 and 3.12 | 2086 passed on each |
 | ruff, mypy --strict, tsc | clean |
 | Same signals live and in the test of a strategy | Equal for every moment compared; a candle after the moment changes nothing |
 | Planted mistakes | 18: 16 found at once. Two were missed (a refused trade on the account; a strategy that speaks between its own closes) and each got a test |
