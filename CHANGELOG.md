@@ -12,15 +12,20 @@
 ### Added
 - `python -m tests.real_model`: asks the real model every kind of question once, committee and supervisor. It can
   never lead to a trade. The committee has a rehearsal mode for it (`decide(rehearse=True)`).
-- Four strategies from the research, none approved: `drift`, `superflip`, `chandelier` and `follow`. Three were
+- Five strategies from the research, none approved: `drift`, `superflip`, `chandelier`, `follow` and `atlas`, the score of the
+  owner's dashboard on 2H. Three were
   rejected by the complete validation, `superflip` stopped before it.
 - A strategy can have its own exit instead of three targets: a stop that follows its line, only towards the price. In
   studies only; the Risk Engine has a 23rd check, `exit_supported`, that refuses it elsewhere.
 - Watching without trades: the market process follows `drift` and `chandelier` on live prices and shows what they would have
   done, on the page "Strategies". Hypothetical, apart from the paper account; both stay rejected. Settings in `[watch]`.
 - Migration 0011 (four tables), API section `watching`.
+- **AI trial**: an AI writes its own strategies per trend (BULL, BEAR, SIDEWAYS) from a year of candles, improves them on a test by code, and decides on
+  its own trades with a second reader. Paper money, on an account apart, next to the same strategies without the AI. Page "AI trial", section `ai-trial`, settings in
+  `[trial]`, migration 0012 (five tables).
 - RESEARCH_LOG.md: every idea with its rules, written before the result, also the ones that failed.
 ### Changed
+- The page "Strategies" says that no result is stored in this database, instead of "not tested yet".
 - The room to the next zone is not required for strategies that decide on 4H or 1H candles; it is still reported.
 - BTC influence is calculated about four times faster, with the same results.
 - Neighbours that change nothing for a strategy no longer count as proof of stability.

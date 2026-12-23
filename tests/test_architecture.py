@@ -38,6 +38,7 @@ LAYERS: dict[str, int] = {
     "memory": 16,
     "tournament": 14,
     "backtest": 15,
+    "trial": 16,
     "challenger": 17,
     "reporting": 18,
     "watchdog": 18,
@@ -45,7 +46,7 @@ LAYERS: dict[str, int] = {
     "api": 20,
 }
 
-AI_FACING = {"committee", "supervisor", "challenger", "strategies"}
+AI_FACING = {"committee", "supervisor", "challenger", "strategies", "trial"}
 AI_FORBIDDEN_TARGETS = {"account", "risk", "execution", "state"}
 
 

@@ -1142,3 +1142,24 @@ use a recorded fake provider. Live AI calls only after a provider decision.
 - **Tests:** 1957 passed on each (44 new); ruff, mypy and tsc clean.
 - **Blockers:** for a paper trade: an approved strategy (there is none). Open: D-036.
 - **Exact next action:** the owner updates the program on their computer. No conclusion under 100 closed trades.
+
+### Session 20 — 2026-12-23 (the ATLAS score on 2H)
+- **Completed:** the score of the owner's dashboard rebuilt and compared with the original code; strategy `atlas` (D-149 to D-151).
+- **Result:** small advantage in the quick calculation, loss in the real engine. Stopped. The system still answers NO TRADE.
+- **Tests:** 2000 passed on each (43 new); ruff and mypy clean.
+- **Blockers:** for a paper trade: an approved strategy (there is none). Open: D-036.
+- **Exact next action:** as session 19.
+
+### Session 21 — 2026-12-23 (funding rates)
+- **Completed:** the owner's computer runs the version with watching. Four ideas with funding rates tested on 2020-2021 (D-152, D-153).
+- **Result:** none goes on. No code changed. The system still answers NO TRADE.
+- **Blockers:** for a paper trade: an approved strategy (there is none). Open: D-036.
+- **Exact next action:** let the watch run. The dashboard should say "no result stored here" instead of "not tested yet".
+
+### Session 22 — 2026-12-23 (AI trial)
+- **Completed:** the owner chose an AI that decides for itself, with paper money on an account apart (D-154 to D-159). Rules written before any result (RESEARCH_LOG.md),
+  then the language of the strategies, the design, the decisions with a second reader, both accounts, migration 0012 and the page "AI trial".
+- **Result:** none yet. The normal system still answers NO TRADE, and no strategy is approved.
+- **Tests:** 2086 passed on each; ruff, mypy and tsc clean.
+- **Blockers:** none for the trial. For a trade on the normal paper account: an approved strategy (there is none). Open: D-036.
+- **Exact next action:** the owner updates the program on their computer. Then look at the first real playbook and the first answers. No conclusion under 100 closed trades.

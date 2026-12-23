@@ -25,7 +25,7 @@ export function Strategies() {
             <Table caption="Results of the study on stored history" rows={d.strategies} id={key} picked={s ? key(s) : null} pick={(x) => pick(key(x))}
               empty="No strategy is registered" columns={[
                 { name: "Strategy", cell: (x) => `${x.title} ${x.version}` },
-                { name: "Status", cell: (x) => x.status ? <Badge tone={STATUS[x.status] ?? "plain"}>{words(x.status)}</Badge> : "not tested yet" },
+                { name: "Status", cell: (x) => x.status ? <Badge tone={STATUS[x.status] ?? "plain"}>{words(x.status)}</Badge> : <span className="soft">no result stored here</span> },
                 { name: "Trades", num: true, cell: (x) => <N v={x.study?.trades} kind="int" /> },
                 { name: "Expectancy", num: true, cell: (x) => <N v={x.study?.expectancy_r} kind="r" sign /> },
                 { name: "95% interval", num: true, cell: (x) => <Span low={x.study?.expectancy_low} high={x.study?.expectancy_high} /> },
@@ -113,7 +113,7 @@ function One({ s }: { s: Strategy }) {
               { name: "Result", cell: (v) => <Badge tone={OUTCOME[v.outcome] ?? "plain"}>{words(v.outcome)}</Badge> },
               { name: "Why", cell: (v) => sentence(v.reason) },
             ]} />
-          ) : <p className="empty">Not validated yet</p>}
+          ) : <p className="empty">No validation is stored in this database. RESEARCH_LOG.md in the repository has the results of the studies</p>}
         </div>
         <div>
           <h4>Per regime, in the study</h4>

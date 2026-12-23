@@ -4,7 +4,7 @@ Current as of Phase 13 (2026-12-22). Only implemented behaviour is described as 
 
 ## Scope
 - Implemented: market data, analysis, regime, BTC influence, microstructure, events, the AI
-  committee (tried with the real model on one situation), eight strategies and their tournament, Risk Engine,
+  committee (tried with the real model on one situation), nine strategies and their tournament, Risk Engine,
   simulated account, paper execution, backtester, memory, supervisor, challenger, dashboard, reports,
   health checks, and the trading loop that takes a candidate to a paper trade.
 - No strategy is approved, so the system answers NO TRADE. No profitability is claimed or implied.
@@ -211,6 +211,10 @@ Current as of Phase 13 (2026-12-22). Only implemented behaviour is described as 
   same history needs a higher bar each time. The research chooses on 2020-2021 and looks at 2022-2026 once per idea.
 - Published strategies were rebuilt from their descriptions. Where a page does not give every setting, the usual
   value is used and named; the result may differ from the author's own script.
+- The research on 2020-2021 charged 0.01% funding per 8 hours. LONG really paid two to three times as much then (rates of Binance), so LONG
+  results of that period are flattered. Open interest has no history before December 2021, except for BTC.
+- The ATLAS score in the bot can differ from the one on the dashboard: no 1D vote, about 360 instead of 499 candles for the vote of
+  4H, and candles of the bot's own store. `atlas` was stopped after its first test; the dashboard itself was not judged.
 - **A stop that a strategy moves exists in the backtest only.** Before such a strategy could trade on paper, the live
   process has to learn it. Until then the Risk Engine refuses its trades. The signal replay skips it.
 - A full study takes about an hour on four cores, most of it for the 42 neighbouring settings.
@@ -275,6 +279,17 @@ Current as of Phase 13 (2026-12-22). Only implemented behaviour is described as 
 - A result can still change when a missing candle or funding rate is found later. What was said cannot.
 - Every hour one of the three calculating processes is busy with it for about half a minute.
 - With `--symbols` for fewer coins than the settings name, the other coins are missing and the watch runs two days behind.
+
+## AI trial
+- **It has not run with the real model yet**: the questions were tested with answers written by the tests. The first real run is on the owner's computer.
+- An AI cannot be tested honestly on old prices, because it may remember them. The test of its strategies on stored candles only sorts out what cannot work.
+- The strategies are chosen after several rounds on the same year. Expect them to do worse live than in their test.
+- The two accounts do not enter at the same moment: `RULES` at the close of the signal, `AI` after its answer. In a fast market that is a difference in price.
+- The AI cannot close a trade early or move a stop. It decides on entries only.
+- Order book, news and funding rate are in the question, but `RULES` does not use the order book, and neither account is filled from a real one: slippage is an estimate.
+- The trial does not look at the health checks. It has its own: complete candles at every moment, known event risk, and an answer in time.
+- A design keeps two processor cores and 1.5 GB of memory busy for some minutes, a decision for some seconds. In that time the trial decides nothing else.
+- It shares the subscription of the owner. When its limit is reached, nothing is decided until it is free again.
 
 ## Dashboard and reports
 - `latest_views` holds the last state only and is overwritten. No decision is reconstructed from it.

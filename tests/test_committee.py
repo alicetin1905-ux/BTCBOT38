@@ -235,7 +235,7 @@ def test_evidence_must_point_at_a_single_value() -> None:
 
 # ------------------------------------------- 3. missing agent responses
 @pytest.mark.parametrize("role", list(R))
-@pytest.mark.parametrize("stage", [s for s in S if s is not S.REVIEW])
+@pytest.mark.parametrize("stage", [s for s in S if s not in (S.REVIEW, S.TRIAL)])
 def test_any_missing_answer_means_no_trade(stage: Any, role: Any) -> None:
     def script(q: AiRequest) -> Any:
         if (q.stage, q.role) == (stage, role):

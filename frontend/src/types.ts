@@ -66,21 +66,57 @@ export interface Strategy {
     verdicts: { stage: string; outcome: string; reason: string }[];
   };
 }
+export interface Played {
+  trades: number; enough: boolean; net_pnl: string; win_rate: Num; profit_factor: Num; expectancy_r: Num;
+  expectancy_low: Num; expectancy_high: Num; max_drawdown_pct: Num; average_without_best_5: Num; missing_funding: number;
+  refusals: Record<string, number>;
+}
+export interface PlayedTrade {
+  position_id: string; strategy_id: string; symbol: string; direction: string; opened_at: string; closed_at: string;
+  entry_price: string; exits: string[]; net_pnl: string; net_r: string; data_gaps: number;
+}
+export interface PlayedOpen {
+  position_id: string; strategy_id: string; symbol: string; direction: string; opened_at: string; entry_price: string;
+  current_stop_loss: string;
+}
 export interface Watched {
   strategy_id: string; version: string; title: string; started_at: string; until: string | null; coins: number; needed_trades: number;
-  missing_bars: number; errors: number;
-  result: null | {
-    trades: number; enough: boolean; net_pnl: string; win_rate: Num; profit_factor: Num; expectancy_r: Num;
-    expectancy_low: Num; expectancy_high: Num; max_drawdown_pct: Num; average_without_best_5: Num; missing_funding: number;
-    refusals: Record<string, number>;
-  };
-  trades: {
-    position_id: string; symbol: string; direction: string; opened_at: string; closed_at: string; entry_price: string;
-    exits: string[]; net_pnl: string; net_r: string; data_gaps: number;
-  }[];
-  open: { position_id: string; symbol: string; direction: string; opened_at: string; entry_price: string; current_stop_loss: string }[];
+  missing_bars: number; errors: number; result: null | Played; trades: PlayedTrade[]; open: PlayedOpen[];
 }
 export interface Watching { note: string; watched: Watched[] }
+
+export interface RuleTest {
+  signals: number; trades: number; win_rate: Num; average_r: Num; without_best_5: Num; profit_factor: Num; net_pnl: number;
+  max_drawdown_pct: number;
+}
+export interface WrittenRule {
+  rule: {
+    name: string; trend: string; direction: string; chart: string; stop_atr: number; idea: string;
+    conditions: { left: string; op: string; right: string }[];
+  };
+  design: RuleTest; unseen: RuleTest | null; kept: boolean; why: string;
+}
+export interface TrialAccount {
+  side: string; start: string; balance: Dec; until: string | null; result: null | Played; trades: PlayedTrade[]; open: PlayedOpen[];
+}
+export interface TrialPick {
+  symbol: string; direction: string; rule: string | null; confidence: number; reason: string; wrong_if: string;
+  rejected: string | null; check: string;
+}
+export interface TrialChoice {
+  decision_id: string; as_of: string; answered_at: string; because: string; coins: string[]; outcome: string; view: string;
+  problems: string[]; signals: string[]; picks: TrialPick[];
+}
+export interface AiTrial {
+  enabled: boolean; note: string; needed_trades: number; doing: string | null; problem: string | null;
+  trial: null | { trial_id: string; started_at: string; symbols: string[] };
+  playbook: null | {
+    playbook_id: string; number: number; made_at: string; model: string; design_from: string; design_until: string;
+    unseen_until: string; rounds: number; chosen_round: number; summary: string;
+    observations: Record<string, Record<string, string[]>>; rules: WrittenRule[]; design_together: RuleTest; unseen_together: RuleTest;
+  };
+  accounts: TrialAccount[]; counts: Record<string, number>; decisions: TrialChoice[];
+}
 export interface Strategies {
   note: string; strategies: Strategy[];
   study: null | { run_id: string; period_start: string; period_end: string; symbols: string[]; limitations: string[] };

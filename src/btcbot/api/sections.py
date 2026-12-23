@@ -90,6 +90,11 @@ _MARKS = {
     " (SELECT COUNT(*) FROM validation_runs) || '.' || (SELECT COUNT(*) FROM backtest_runs)",
     "watch": "SELECT (SELECT COUNT(*) FROM watches) || '.' ||"
     " (SELECT COALESCE(SUM(until_ms), 0) FROM watch_results)",
+    "trial": "SELECT (SELECT COUNT(*) FROM trials) || '.' ||"
+    " (SELECT COUNT(*) FROM trial_playbooks) || '.' ||"
+    " (SELECT COUNT(*) FROM trial_decisions) || '.' ||"
+    " (SELECT COUNT(*) FROM trial_entries) || '.' ||"
+    " (SELECT COALESCE(SUM(until_ms), 0) FROM trial_results)",
     "reports": "SELECT COUNT(*) FROM period_reports",
     "health": "SELECT MAX(seq) FROM health_changes",
 }
@@ -100,6 +105,7 @@ DEPENDS: dict[str, tuple[tuple[str, ...], int]] = {
     "committee": (("committee",), 0),
     "strategies": (("study", "paper"), 0),
     "watching": (("watch",), 0),
+    "ai-trial": (("trial",), 15),
     "trading": (("paper",), 30),
     "risk": (("paper",), 30),
     "structure": (("scan",), 30),

@@ -78,7 +78,7 @@ rank. `tests/test_architecture.py` enforces this and also checks that:
 
 - every package is registered in the map,
 - there are no import cycles,
-- AI-facing packages (`committee`, `supervisor`, `challenger`, `strategies`) never import
+- AI-facing packages (`committee`, `supervisor`, `challenger`, `strategies`, `trial`) never import
   `account`, `risk`, `execution` or `state`.
 
 | Rank | Package | Responsibility | Phase | Status |
@@ -103,6 +103,7 @@ rank. `tests/test_architecture.py` enforces this and also checks that:
 | 14 | `tournament` | Strategy leaderboard, ablation, promotion governance | 8 | **Implemented** |
 | 15 | `backtest` | Historical simulation, validation, final test, report | 10 | **Implemented** |
 | 16 | `memory` | Trade memory, similar setups, counterfactuals, calibration | 11 | **Implemented** |
+| 16 | `trial` | AI trial: strategies written by an AI, its trades, two accounts apart | after 13 | **Implemented**; not yet run with the real model |
 | 17 | `challenger` | Strategy Challenger (writes proposals and experiments, never strategies) | 11 | **Implemented** |
 | 18 | `reporting` | Values of the dashboard; daily, weekly and monthly reports (Brussels time) | 12 | **Implemented** |
 | 18 | `watchdog` | Health checks; says whether new entries are allowed | 12 | **Implemented** |
@@ -304,7 +305,7 @@ source adapter ─▶ service (hosts, limits, back-off) ─▶ normalise ─▶ 
 closed bars, BTC influence, events, order book
         │  History.at(t): cut at the last closed bar, read-only, one snapshot id
         ▼
-  StrategyContext ──► the eight strategies   (cannot see each other)
+  StrategyContext ──► the nine strategies    (cannot see each other)
         │                     each: LONG, SHORT or NO TRADE, with reasons
         ├─ live ───► desk: approved versions only ──► committee snapshot
         └─ history ► replay: fills with one cost model ──► one ledger per strategy
@@ -316,7 +317,8 @@ closed bars, BTC influence, events, order book
 | `strategies/context` | What is known at one moment, the same for all strategies |
 | `strategies/base` | The interface and all shared checks (D-075) |
 | `strategies/breakout`, `trend`, `sweep`, `momentum` | Only the setup of each strategy |
-| `strategies/drift`, `superflip`, `chandelier`, `follow` | Slower ideas of the research after Phase 13, on 4H and 1H candles (RESEARCH_LOG.md) |
+| `strategies/drift`, `superflip`, `chandelier`, `follow`, `atlas` | Slower ideas of the research after Phase 13, on 4H, 2H and 1H candles (RESEARCH_LOG.md) |
+| `strategies/atlas_score` | The score of the owner's dashboard ATLAS, equal to its original code |
 | `tournament/fills` | What a signal would have become on the following 5M bars (D-078) |
 | `tournament/replay` | Every strategy, and every variant without one module, on the same moments |
 | `tournament/performance` | Figures in R, confidence interval, ranking (D-079) |
@@ -465,6 +467,28 @@ every public trade ─► steps of 5 seconds ─► paper engine: entries, stops
 Both lines run next to each other, so a meeting of the committee never delays a stop. The model is opened only for a
 candidate that passed everything before it. The supervisor's rules and the Risk Engine do not depend on an AI answer.
 
+## 9k. AI trial (paper only, D-154 to D-159)
+
+```
+a year of candles ─► AI reads, coin by coin ─► AI writes strategies ─► code tests them ─► AI improves (3 rounds) ─► playbook
+close of a candle ─► signals of the playbook, or every 4 hours ─► AI decides ─► second reader ─► first close after the answer
+   ─► shared checks of every strategy ─► account AI          the same signals, without the AI ─► account RULES
+```
+
+| Module | Role |
+|---|---|
+| `trial/language` | The fixed words of a strategy. Text of the AI is looked up, never run |
+| `trial/rules` | A strategy or a trade of the AI in the form of a normal strategy, so that every shared check applies |
+| `trial/history` | Signals and tests, with `signals` and `simulate` of the studies. Live and test go through the same functions |
+| `trial/material` | Candles and market as text, up to a given moment and not further |
+| `trial/prompts`, `mind` | Versioned questions and strict answers, over the line and budget of the committee |
+| `trial/strategist`, `trader` | The first and the second line above |
+| `trial/account` | Both accounts, recalculated from what was decided |
+| `orchestrator/trial` | Does it live, in processes that end after each round |
+
+What was written and decided cannot be changed; only results are recalculated. The simulated accounts use the Risk Engine through
+`backtest/simulate`. The paper account, proposals and the strategy register cannot be reached from here.
+
 ## 10. Database design (tables of Phases 2–13 implemented)
 
 SQLite (WAL mode) through a thin repository layer with numbered SQL migrations. Decimal
@@ -476,7 +500,7 @@ UTC epoch milliseconds.
 overwrite each other), `funding_rates`, `open_interest`, `long_short_ratio` (added) and
 `data_quality_events`; migration 0002 the four `event_*` tables; migration 0004 the four
 committee tables; migration 0005 the five strategy tables; migration 0006 the paper trading
-tables; migration 0007 the five backtest tables; migration 0008 the six tables of Phase 11; migration 0009 the five of Phase 12; migration 0010 `candidate_outcomes`; migration 0011 the four `watch*` tables.
+tables; migration 0007 the five backtest tables; migration 0008 the six tables of Phase 11; migration 0009 the five of Phase 12; migration 0010 `candidate_outcomes`; migration 0011 the four `watch*` tables; migration 0012 the five `trial*` tables.
 
 | Table | Key | Purpose | Phase |
 |---|---|---|---|

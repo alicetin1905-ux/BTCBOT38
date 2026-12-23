@@ -44,6 +44,15 @@ class ReviewerRole(StrEnum):
     TRADE_SUPERVISOR = "TRADE_SUPERVISOR"
 
 
+class TrialRole(StrEnum):
+    """The AI trial (D-154). It uses the same line and budget, never the committee."""
+
+    READER = "READER"  # reads the candles of one coin
+    STRATEGIST = "STRATEGIST"  # writes the strategies
+    TRADER = "TRADER"  # decides live
+    SECOND_READER = "SECOND_READER"  # looks for the mistake in a trade
+
+
 #: Score component (configuration key) -> the agent that supplies it.
 COMPONENT_ROLES: dict[str, AgentRole] = {
     "trend": AgentRole.TREND,
@@ -99,6 +108,7 @@ class CallStage(StrEnum):
     REVISED = "REVISED"
     FINAL = "FINAL"  # Head Trader synthesis
     REVIEW = "REVIEW"  # Trade Supervisor, after the committee
+    TRIAL = "TRIAL"  # a question of the AI trial
 
 
 class CallStatus(StrEnum):
@@ -119,7 +129,7 @@ class AiCall(Contract):
     snapshot_id: NonEmptyStr
     symbol: Symbol
     stage: CallStage
-    role: AgentRole | ReviewerRole
+    role: AgentRole | ReviewerRole | TrialRole
     attempt: int = Field(ge=1)
     provider: NonEmptyStr
     model_id: NonEmptyStr

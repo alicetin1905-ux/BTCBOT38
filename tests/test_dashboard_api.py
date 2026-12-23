@@ -28,6 +28,7 @@ from btcbot.storage import db as database
 from btcbot.storage.db import connect
 from btcbot.storage.live_repo import TICKER, LiveRepository
 from btcbot.storage.paper_repo import PaperRepository
+from btcbot.storage.trial_repo import TrialRepository
 from btcbot.storage.watch_repo import WatchRepository
 from btcbot.watchdog.checks import examine
 from tests import ts_types
@@ -73,6 +74,7 @@ SCREEN = {
     "structure": "Structure", "liquidity": "Liquidity", "orderflow": "OrderFlow",
     "btc": "Btc", "events": "Events", "memory": "Memory", "supervisor": "Supervisor",
     "system": "System", "reports": "Reports", "watching": "Watching",
+    "ai-trial": "AiTrial",
 }  # fmt: skip
 
 
@@ -483,6 +485,45 @@ def test_a_new_result_of_a_watch_reaches_the_screen(desk: Path) -> None:
         assert r is not None
         repo.put_result(r.model_copy(update={"until": r.until + timedelta(minutes=5)}))
     assert ask(c, "watching")["version"] != before
+
+
+def test_the_ai_trial_is_shown_apart_and_as_an_experiment(world: Path) -> None:
+    body = ask(client(world), "ai-trial")
+    d = body["data"]
+    assert (body["status"], d["doing"]) == ("OK", "waiting for the next close")
+    assert "experiment with paper money" in d["note"]
+    ai, rules = d["accounts"]
+    assert (ai["side"], ai["start"], ai["balance"]) == ("AI", "2000.0", "2035")
+    assert (ai["result"]["trades"], ai["result"]["enough"]) == (2, False)
+    assert (rules["side"], rules["balance"], rules["trades"]) == ("RULES", None, [])
+    assert [r["kept"] for r in d["playbook"]["rules"]] == [True, False]
+    checks = [p["check"] for x in d["decisions"] for p in x["picks"]]
+    assert [x["outcome"] for x in d["decisions"]] == [
+        "UNAVAILABLE", "REJECTED", "TRADE", "NO_TRADE",
+    ]  # fmt: skip
+    assert checks == ["refused by the second reader", "went to the Risk Engine"]
+    assert d["counts"]["TRADE"] == 1
+    # Nothing of it is in the account, the strategies or the approvals.
+    strategies = ask(client(world), "strategies")["data"]["strategies"]
+    assert not [s for s in strategies if s["strategy_id"].startswith("ai:")]
+    trading = ask(client(world), "trading")["data"]
+    assert not any("tried" in p["position_id"] for p in trading["closed"])
+
+
+def test_a_new_decision_of_the_ai_reaches_the_screen(desk: Path) -> None:
+    before = ask(client(desk), "ai-trial")["version"].split("/")[0]
+    with closing(connect(str(desk))) as conn:
+        repo = TrialRepository(conn)
+        trial = repo.newest()
+        assert trial is not None
+        d = repo.decisions(trial.trial_id)[0]
+        late = {
+            "decision_id": "trial-decide-9",
+            "as_of": d.as_of + timedelta(minutes=1),
+            "offered": (),
+        }
+        repo.add_decision(d.model_copy(update=late))
+    assert ask(client(desk), "ai-trial")["version"].split("/")[0] != before
 
 
 def test_what_became_of_every_candidate(world: Path, tmp_path: Path) -> None:

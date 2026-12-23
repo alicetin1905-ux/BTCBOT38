@@ -14,6 +14,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
+from typing import cast
 
 from btcbot.config.models import AppConfig
 from btcbot.contracts.analysis import (
@@ -48,7 +49,7 @@ class Frame:
     Bars before a data gap are not part of the frame: nothing reaches over a gap.
     """
 
-    __slots__ = ("_a", "_i", "_series", "_start", "close", "high", "low", "open")
+    __slots__ = ("_a", "_i", "_series", "_start", "close", "high", "low", "open", "volume")
 
     def __init__(self, a: Analysis, i: int, series: _Series) -> None:
         self._a, self._i, self._series = a, i, series
@@ -56,6 +57,7 @@ class Frame:
         b = a.bars
         self.open, self.high = self._cut(b.open), self._cut(b.high)
         self.low, self.close = self._cut(b.low), self._cut(b.close)
+        self.volume = self._cut(b.volume)
 
     def _cut(self, x: FloatArray) -> FloatArray:
         view = x[self._start : self._i + 1]
@@ -90,13 +92,30 @@ class Frame:
     ) -> FloatArray:
         """A series of a strategy itself, from high, low and close of the whole stretch without
         gaps, calculated once. ``compute`` may use only earlier bars for each value."""
+        return self.stretch(key, lambda _, high, low, close, __: compute(high, low, close))
+
+    def stretch(
+        self,
+        key: str,
+        compute: Callable[[FloatArray, FloatArray, FloatArray, FloatArray, FloatArray], FloatArray],
+    ) -> FloatArray:
+        """Like ``derived``, from open, high, low, close and volume."""
         known = self._series.derived.get((key, self._start))
         if known is None:
             b, end = self._a.bars, self._a.bars.segment_of(self._i).stop
-            known = compute(*(x[self._start : end] for x in (b.high, b.low, b.close)))
+            columns = (b.open, b.high, b.low, b.close, b.volume)
+            known = compute(*(x[self._start : end] for x in columns))
             known.flags.writeable = False
             self._series.derived[(key, self._start)] = known
         return known[: len(self)]
+
+    def once[T](self, key: str, compute: Callable[[], T]) -> T:
+        """A result of a strategy for one moment, calculated once. ``key`` names the moment, and
+        ``compute`` may use only what was closed by then."""
+        known = self._series.once
+        if (key, self._start) not in known:
+            known[(key, self._start)] = compute()
+        return cast(T, known[(key, self._start)])
 
     def opened(self, k: int) -> datetime:
         """Open time of bar ``k`` (0 = first bar of the frame, negative = from the end)."""
@@ -170,6 +189,7 @@ class _Series:
         self.events = _Dated.of([e for _, e in a.structure.events])
         self.regimes: dict[int, RegimeResult] = {}
         self.derived: dict[tuple[str, int], FloatArray] = {}
+        self.once: dict[tuple[str, int], object] = {}
         b, h = a.bars, hashlib.sha256(f"{a.bars.symbol} {a.bars.timeframe.value}".encode())
         self.digests: list[str] = []
         for i in range(len(b)):

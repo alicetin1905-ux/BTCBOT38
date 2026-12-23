@@ -59,6 +59,16 @@ The market process follows the strategies in `[watch]` on live prices and writes
 - Changing a limit, cost or setting of the strategy starts a new watch from zero.
 - `strategies = []` in `[watch]` stops it. What was stored stays.
 
+### The AI trial
+An experiment with paper money: the AI reads the candles, writes its own strategies for BULL, BEAR and SIDEWAYS, and trades them on
+**an account of its own of 2,000 USDT**. Everything is on the page "AI trial"; the rules are in RESEARCH_LOG.md.
+- It starts by itself with the market process, if the AI works (`python -m btcbot.committee check`). The first time it loads a
+  year of candles over REST (some minutes, several hundred megabytes) and then writes strategies, which can take half an hour. The page says what it is doing.
+- After that it decides at a signal of its strategies and every four hours, and writes new strategies every week.
+- If the AI does not answer, the page says why and nothing is traded. After a failed design it tries again six hours later, twice a day at most.
+- Leave the computer on. A moment that was missed is not decided afterwards; open trades are calculated from the candles.
+- `enabled = false` in `[trial]` stops it. What was stored stays. Another limit, cost or coin list starts from zero.
+
 ### Update to a new version
 Stop both programs with Control-C, and then in the folder of the program:
 ```bash

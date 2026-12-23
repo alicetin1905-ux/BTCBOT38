@@ -123,6 +123,7 @@ class Strategy(ABC):
     permitted: ClassVar[Permitted]
     #: True: no targets. The stop follows ``exit_line`` until it is hit (RESEARCH_LOG.md).
     trails: ClassVar[bool] = False
+    exact_stop: ClassVar[bool] = False  # its stop is not moved by ``stop_buffer_atr``
     needs_room: ClassVar[bool] = True  # refuse without room to the next opposing level
 
     def __init__(self, cfg: AppConfig, without: Iterable[Module] = ()) -> None:

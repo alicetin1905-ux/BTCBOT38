@@ -32,6 +32,9 @@ from btcbot.contracts.trading import (
     StrategySignal,
     TradeProposal,
 )
+from btcbot.contracts.trial import Side as TrialSide
+from btcbot.contracts.trial import TrialEntry
+from btcbot.contracts.watching import WatchResult
 from btcbot.core.time import from_epoch_ms, local_date, to_epoch_ms
 from btcbot.events.dedup import build_stories
 from btcbot.events.registry import enabled_sources
@@ -50,9 +53,11 @@ from btcbot.storage.market_repo import MarketRepository
 from btcbot.storage.memory_repo import MemoryRepository
 from btcbot.storage.paper_repo import PaperRepository
 from btcbot.storage.strategy_repo import StrategyRepository
+from btcbot.storage.trial_repo import TrialRepository
 from btcbot.storage.watch_repo import WatchRepository
 from btcbot.strategies.catalog import STRATEGIES
 from btcbot.tournament.governance import Registry
+from btcbot.trial.account import current as current_trial
 
 ZERO = Decimal(0)
 
@@ -409,6 +414,46 @@ def _standing(r: dict[str, Any]) -> tuple[bool, bool, float]:
     return False, not enough, 99.0 if e is None else -e
 
 
+def _played(r: WatchResult, cfg: AppConfig) -> dict[str, Any]:
+    """Figures, trades and open positions of an account that was calculated."""
+    figures_ = r.result.model_dump(
+        mode="json",
+        include={
+            "net_pnl", "win_rate", "profit_factor", "expectancy_r", "expectancy_low",
+            "expectancy_high", "max_drawdown_pct", "missing_funding",
+        },
+    )  # fmt: skip
+    return {
+        "result": {
+            **figures_,
+            "trades": r.result.total_trades,
+            "average_without_best_5": r.average_without_best_5,
+            "enough": r.result.total_trades >= cfg.tournament.min_trades,
+            "refusals": r.result.refusals,
+        },
+        "trades": [
+            t.model_dump(
+                mode="json",
+                include={
+                    "position_id", "strategy_id", "symbol", "direction", "opened_at", "closed_at",
+                    "entry_price", "exits", "net_pnl", "net_r", "data_gaps",
+                },
+            )
+            for t in reversed(r.trades[-50:])
+        ],
+        "open": [
+            p.model_dump(
+                mode="json",
+                include={
+                    "position_id", "strategy_id", "symbol", "direction", "opened_at",
+                    "entry_price", "current_stop_loss",
+                },
+            )
+            for p in r.open_positions
+        ],
+    }  # fmt: skip
+
+
 def watching(x: Source) -> View:
     """What is followed without trades; never part of any other figure."""
     repo, out = WatchRepository(x.conn), []
@@ -430,39 +475,7 @@ def watching(x: Source) -> View:
             "open": [],
         }
         if r is not None:
-            row["result"] = {
-                **r.result.model_dump(
-                    mode="json",
-                    include={
-                        "net_pnl", "win_rate", "profit_factor", "expectancy_r", "expectancy_low",
-                        "expectancy_high", "max_drawdown_pct", "missing_funding",
-                    },
-                ),
-                "trades": r.result.total_trades,
-                "average_without_best_5": r.average_without_best_5,
-                "enough": r.result.total_trades >= x.cfg.tournament.min_trades,
-                "refusals": r.result.refusals,
-            }  # fmt: skip
-            row["trades"] = [
-                t.model_dump(
-                    mode="json",
-                    include={
-                        "position_id", "symbol", "direction", "opened_at", "closed_at",
-                        "entry_price", "exits", "net_pnl", "net_r", "data_gaps",
-                    },
-                )
-                for t in reversed(r.trades[-50:])
-            ]  # fmt: skip
-            row["open"] = [
-                p.model_dump(
-                    mode="json",
-                    include={
-                        "position_id", "symbol", "direction", "opened_at", "entry_price",
-                        "current_stop_loss",
-                    },
-                )
-                for p in r.open_positions
-            ]  # fmt: skip
+            row |= _played(r, x.cfg)
         out.append(row)
     data = {
         "note": "hypothetical: no order was placed, also not on the paper account. Watching cannot "
@@ -472,6 +485,79 @@ def watching(x: Source) -> View:
     if not out:
         return View(ViewStatus.EMPTY, data, None, ("no strategy is watched yet",))
     return View(ViewStatus.OK, data)
+
+
+def ai_trial(x: Source) -> View:
+    """The strategies the AI wrote, what it decided, and both accounts. Never part of any other
+    figure."""
+    repo = TrialRepository(x.conn)
+    data: dict[str, Any] = {
+        "enabled": x.cfg.trial.enabled,
+        "note": "an experiment with paper money on accounts of its own. The AI trades without an "
+        "approved strategy here; nothing in it can approve one, and the risk limits are the same",
+        "needed_trades": x.cfg.tournament.min_trades,
+        "doing": None,
+        "problem": None,
+        "trial": None,
+        "playbook": None,
+        "accounts": [],
+        "counts": {},
+        "decisions": [],
+    }
+    if beat := x.live.beats().get("ai trial"):
+        data |= {k: beat.details.get(k) for k in ("doing", "problem")}
+    trial = current_trial(repo, x.cfg, x.now)
+    if trial is None:
+        return View(ViewStatus.EMPTY, data, None, ("the AI trial has not started yet",))
+    data["trial"] = trial.model_dump(mode="json", include={"trial_id", "started_at", "symbols"})
+    data["counts"] = repo.counts(trial.trial_id)
+    made = repo.playbook(trial.trial_id)
+    missing = () if made else ("the AI has not written its strategies yet",)
+    if made is not None:
+        data["playbook"] = made.model_dump(mode="json", exclude={"trial_id", "coins"})
+    entries: dict[tuple[str, str], TrialEntry] = {
+        (e.decision_id, e.signal.symbol): e for e in repo.entries(trial.trial_id)
+    }
+    for side in TrialSide:
+        r = repo.result(trial.trial_id, side)
+        data["accounts"].append(
+            {
+                "side": side.value,
+                "start": x.cfg.account.starting_balance,
+                "balance": r.result.ending_balance if r else None,
+                "until": r.until if r else None,
+                "result": None,
+                "trades": [],
+                "open": [],
+                **(_played(r, x.cfg) if r else {}),
+            }
+        )
+    for d in repo.decisions(trial.trial_id, 40):
+        row = d.model_dump(
+            mode="json",
+            include={"decision_id", "as_of", "answered_at", "because", "coins", "outcome", "view",
+                     "problems"},
+        )  # fmt: skip
+        row["signals"] = [
+            f"{s.signal.symbol} {s.signal.action.value} {s.signal.strategy_id}" for s in d.offered
+        ]
+        row["picks"] = [
+            p.model_dump(mode="json", exclude={"price", "stop_distance"})
+            | {"check": _check_of(entries.get((d.decision_id, p.symbol)), p.rejected)}
+            for p in d.picks
+        ]
+        data["decisions"].append(row)
+    return View(ViewStatus.PARTIAL if missing else ViewStatus.OK, data, None, missing)
+
+
+def _check_of(e: TrialEntry | None, rejected: str | None) -> str:
+    if rejected is not None:
+        return "refused by the second reader"
+    if e is None:
+        return "waiting for the first close after the answer"
+    if e.passed:
+        return "went to the Risk Engine"
+    return "not entered: " + "; ".join(e.signal.evidence)
 
 
 def strategies(x: Source) -> View:
@@ -945,6 +1031,7 @@ SECTIONS: dict[str, Callable[[Source], View]] = {
     "committee": committee,
     "strategies": strategies,
     "watching": watching,
+    "ai-trial": ai_trial,
     "trading": trading,
     "risk": risk,
     "structure": structure,

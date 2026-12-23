@@ -26,6 +26,7 @@ import httpx2
 from btcbot.backtest import watch
 from btcbot.btc_influence.engine import BTC
 from btcbot.committee.gather import event_risk
+from btcbot.committee.provider import AiProvider
 from btcbot.committee.providers import open_provider
 from btcbot.config.models import AppConfig
 from btcbot.contracts.analysis import LiveStress, MicrostructureAssessment
@@ -52,6 +53,7 @@ from btcbot.execution.engine import ExecutionError, PaperEngine
 from btcbot.microstructure.engine import MicrostructureEngine
 from btcbot.orchestrator.following import Follower, Tee
 from btcbot.orchestrator.trading import Seen, Trader, alternatives, look_again
+from btcbot.orchestrator.trial import TrialRunner
 from btcbot.reporting.make import make_due
 from btcbot.storage.event_repo import EventRepository
 from btcbot.storage.live_repo import MICRO, TICKER, VIEW, LiveRepository
@@ -341,6 +343,25 @@ class Upkeep:
                 await backfill_funding(rest, self._market, s, since, now)
         return True
 
+    async def history(self, start: datetime) -> bool:
+        """Every candle from ``start`` on, for the AI trial. In pieces, because storing a year at
+        once would stop the live streams for seconds. False: REST does not work, and the trial
+        uses the candles that are there."""
+        await self._rest_tried.wait()
+        if not self._rest_works:
+            return False
+        end, piece = floor(self._clock(), timedelta(hours=4)), timedelta(days=10)
+        async with self._rest() as rest:
+            for s in self.symbols:
+                for tf in list(Timeframe)[:-1]:  # up to 4H
+                    a = start
+                    while a < end:
+                        b = min(a + piece, end)
+                        await recover_gaps_rest(rest, self._market, s, tf, a, b, self._clock)
+                        await asyncio.sleep(0)
+                        a = b
+        return True
+
     async def repair(self, rest_works: bool) -> None:
         """Fill holes from REST, else whole past days from the public archive. A coin without
         any candle is left alone: its history is loaded by hand (OPERATIONS.md)."""
@@ -562,6 +583,13 @@ async def run(
 
         watcher = Watcher(cfg, conn, db, apart, upkeep.funding_since, upkeep.beat)
 
+        def ai() -> tuple[AiProvider | None, str]:
+            return trader.ai() if trader is not None else (None, "no paper account")
+
+        trial = TrialRunner(
+            cfg, conn, db, ai, upkeep.history, upkeep.funding_since, upkeep.beat, symbols
+        )
+
         d = cfg.desk
         parts = [
             asyncio.create_task(live.run(stop)),
@@ -577,6 +605,7 @@ async def run(
             asyncio.create_task(every(600, stop, "reports", reports)),
             asyncio.create_task(every(d.repair_minutes * 60, stop, "repair", upkeep.fill_holes)),
             asyncio.create_task(every(cfg.watch.minutes * 60, stop, "watching", watcher.work)),
+            asyncio.create_task(every(15, stop, "AI trial", trial.work)),
         ]
         await stop.wait()
         if trader is not None:

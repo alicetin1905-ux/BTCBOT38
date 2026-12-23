@@ -383,8 +383,8 @@ Both halves are positive (+0.33, +0.46), and so are all eight neighbours. **It g
 Sample size passes. Backtest, walk-forward, costs, Monte Carlo and regimes **fail**, and none of the eight neighbours is positive.
 **`follow 1.0.0` is REJECTED.** Final for this version.
 
-## What the search says so far (2026-12-22)
-22 ideas on 2020-2021, three complete validations, none passed. The final test period has not been opened.
+## What the search says so far (2026-12-23)
+27 ideas on 2020-2021 (round 7 with funding rates included), three complete validations, none passed. The final test period has not been opened.
 
 | Strategy | 2020-2021, real engine | 2022-2026, complete validation |
 |---|---:|---:|
@@ -392,6 +392,7 @@ Sample size passes. Backtest, walk-forward, costs, Monte Carlo and regimes **fai
 | `chandelier` | +0.40 R | +0.161 R, 0.00 without one trade |
 | `follow` | +0.39 R | −0.081 R |
 | `superflip` | −0.10 R | not tested |
+| `atlas` | −0.07 R | not tested |
 
 - A good result in the choosing period says little: the best looking idea became a loss.
 - 2020-2021 was a bull market with little data for most coins. More ideas on the same two years mostly find more luck.
@@ -412,3 +413,165 @@ not on the paper account: the program writes down what each trade would have ear
 6. A watch can never approve a strategy. With 100 trades, a 95% interval by week above zero, and a positive average without the five best trades, it is a
    reason to propose a new version, which then needs the complete validation. A clear loss is a reason to stop watching.
 7. Prices that were watched are no longer unseen. The final test period of a later version of these two strategies may not count them as such.
+
+## The AI trial (rules fixed before any result, 2026-12-23)
+The owner wants a bot that decides for itself: an AI that reads the candles, writes its own strategies for BULL, BEAR and SIDEWAYS, and trades them. It does
+so with paper money on an account apart, **without an approved strategy**. That exception is the owner's and holds here only.
+
+1. The AI reads the candles of all ten coins (one year: 1D and 4H in full or nearly so, 1H for the last weeks) and writes strategies in a fixed language. Code tests them on the
+   stored candles of that year, with costs, all limits and the real engine. It may improve them twice, and every seven days it starts afresh.
+2. The newest 45 days are kept out of every question of the design. A strategy is used if it has at least 20 trades and a positive average on the other days. The
+   result on the 45 days is shown on the dashboard and changes nothing.
+3. **A result on stored candles is no evidence here.** The AI may remember those prices, and with three rounds it fits them. Only trades after the start of the trial count.
+4. At a signal of its strategies, and every four hours, the AI decides: follow, ignore, or a trade of its own. A second question looks for the mistake and can refuse.
+5. Two accounts of 2,000 USDT, both with the limits, costs, stops and targets of the paper account: `AI`, and `RULES`, that takes every signal at the same moments without the AI. `RULES` enters
+   at the close of the signal and `AI` some minutes later, after its answer. A moment without a usable answer counts on neither.
+6. **Under 100 closed trades there is no conclusion.** From then on the AI adds something only if its average is above zero with a 95% interval by week above zero, stays
+   positive without its five best trades, and is better than `RULES`.
+7. Nothing in the trial approves a strategy. A strategy of the AI that looks good can be proposed as a normal strategy, which then needs the complete validation.
+8. Other limits, costs or coins are another trial, from zero. The old one is kept. A new version of the questions is named in the record of every question.
+9. The trial reads candles after 2026-06-24. The final test period was not opened for the other strategies, but it can never serve as unseen for a strategy the AI wrote.
+
+## Round 6 — the ATLAS score on 2H (asked by the owner, 2026-12-23)
+ATLAS is the owner's own dashboard, a tab of the iOSAPP page. Source: repository `ATLAS`, `index.html`, commit `081d6d5`. The copy inside
+`iOSAPP` is older, has no 2H and adds the points differently; it is not used.
+
+### The idea, fixed before any result
+| Part | Rule |
+|---|---|
+| Score | From −100 to +100 on closed 2H candles. Four groups: trend 35%, momentum 25%, structure 20%, flow 20%. Reduced by at most 35% when 30M, 1H, 4H and 1D together point the other way |
+| Entry | The first closed 2H candle at which the score is +25 or higher (LONG), or −25 or lower (SHORT). These are the limits ATLAS itself uses for "Long" and "Short". A new entry needs a candle outside that zone first, or the other direction |
+| Stop | As in the ATLAS trade plan: 1.5 × ATR(14), or its Chandelier line (4 / 2) if that is further away |
+| Variant A | The bot's own targets and stop moves |
+| Variant B | Out at the first closed candle at which the score has left the zone, or at the stop. ATLAS names targets of 1, 2 and 3 R but no exit, so this exit is my reading of it |
+| Neighbours | Limit 35 and 45 (45 is "Strong" in ATLAS) |
+
+- The score is calculated by **the original code of ATLAS**, run on the stored candles with the same number of candles as the page loads (500, daily 400).
+- **Left out of the flow group, because their history is not stored for this period:** funding rate, open interest, long/short accounts, order book and
+  the last trades. What remains there is OBV and money flow. ATLAS shows the last four for the open coin only, so its tiles do without them as well.
+  A score on the screen can therefore differ from the score tested here.
+- Costs, data and all rules as in rounds 4 and 5: at least 60 trades, positive with the main setting and both neighbours, in both halves, better than any
+  moment, without the five best trades, and with at most two positions at once.
+- This is the sixth look at the same period, with 23 ideas in total. A pass earns the next test and nothing more.
+
+### Result of the choosing period
+R after costs. "Two at once" is the average with at most two positions over all coins.
+
+| Limit | Variant | Trades | PF | Average R (95% by week) | LONG / SHORT | Two halves | Without 5 | Better than any moment | Two at once |
+|---|---|---:|---:|---|---|---|---:|---:|---:|
+| **25** | **A** | 636 | 1.14 | **+0.08** (−0.05 to +0.22) | +0.08 / +0.09 | +0.13, +0.04 | +0.07 | +0.14 | +0.03 |
+| 35 | A | 672 | 1.10 | +0.06 (−0.08 to +0.21) | +0.08 / +0.03 | +0.13, −0.02 | +0.04 | +0.10 | +0.10 |
+| 45 | A | 576 | 1.04 | +0.02 (−0.11 to +0.17) | +0.04 / 0.00 | −0.01, +0.05 | 0.00 | +0.07 | +0.06 |
+| 25 | B | 2152 | 0.99 | 0.00 (−0.07 to +0.06) | +0.02 / −0.02 | 0.00, −0.01 | −0.04 | +0.06 | +0.01 |
+| 35 | B | 2096 | 0.95 | −0.02 | +0.01 / −0.05 | −0.01, −0.02 | −0.05 | +0.04 | 0.00 |
+| 45 | B | 1914 | 0.88 | −0.03 | −0.01 / −0.06 | −0.04, −0.03 | −0.06 | +0.02 | −0.03 |
+
+- **Variant A meets every rule and goes on.** The advantage is small and may be chance: the interval contains zero. In its favour: LONG and SHORT earn
+  the same, and it does not lean on a few trades. Against it: a higher score is not better. "Strong" (45) earns less than 25.
+- **Variant B does not earn anything.** Leaving when the score leaves the zone means about 2,100 trades of half a day, and the costs take the advantage.
+
+### `atlas` in the bot (rules fixed before any result)
+Version 1.0.0, not approved. As with the others, the bot adds 5M confirmation, its regime and BTC checks, and its limits.
+- The score is rebuilt in Python and must equal the original code on every candle of a test set. 2H and daily candles are put together from 1H candles.
+- **Without the vote of the 1D chart:** it needs 210 daily candles and the bot loads 60 days. ATLAS itself skips a chart with too few candles.
+- The stop is exactly that of ATLAS, so the common stop buffer does nothing and is no neighbour. Allowed up to 7 ATR of 1H, as with `chandelier`.
+- An entry holds until the next 2H close. Neighbours: limit 35 and 45, stop 1.25 and 2 ATR instead of 1.5, confirmation 0.4 and 0.6.
+
+1. 2020-06 to 2021-12 with the real engine. It goes on if the average is positive with the main setting, positive in at least 70% of the neighbours, and
+   positive without the five best trades.
+2. Then once on 2022-03-15 to 2026-06-24, all stages. That is the ninth look at that period; the interval for nine looks (99.4%) is reported next to it.
+
+### Step 1: `atlas` in the real engine (2020-06 to 2021-12)
+The Python score equals the original code (without the 1D vote) on 382 synthetic and 5,364 stored candles, in score, ATR, stop and reduction. The 1D vote
+changes the zone in 40 of 28,312 candles (0.1%), so leaving it out hardly matters.
+
+| Setting | Trades | Average R | LONG / SHORT | Largest drawdown |
+|---|---:|---:|---|---:|
+| Main | 327 | **−0.07** (PF 0.89 and −0.11 without the best five) | +0.01 / −0.17 | 73% |
+| Limit 35, 45 | 308, 303 | +0.03, +0.03 | +0.15 / −0.12, +0.08 / −0.03 | 48%, 62% |
+| Stop 1.25, 2 ATR | 331, 265 | −0.05, −0.02 | +0.05 / −0.17, +0.09 / −0.15 | 73%, 60% |
+| Confirmation 0.4, 0.6 | 333, 306 | −0.06, −0.06 | +0.01 / −0.13, +0.02 / −0.16 | 66%, 71% |
+
+**It stops here.** The main setting loses, and two of six neighbours are positive where 70% is needed. The period 2022-2026 was not used for it.
+
+Why the quick calculation looked better (looked at afterwards, nothing changed because of it):
+- Not an error between the two: for the same 327 trades the quick calculation gives −0.066 R and the engine −0.068 R.
+- The quick calculation could hold all eight coins at once. The coins reach the limit together, so with at most two positions the engine takes 327 of
+  about 690 trades. With two at once the quick calculation also loses over these months: −0.06 R at the 2H close, −0.01 R after the
+  confirmation. The +0.03 R in the table above came from April and May 2020, before the engine starts.
+- The confirmation costs a little as well: +0.09 R becomes +0.03 R with all coins at once.
+- Limits of 35 and 45 are positive here. Choosing one of them now would be choosing after seeing the answer, and +0.03 R is no evidence either.
+
+## Round 7 — funding rates (chosen by the owner, 2026-12-23)
+Every idea so far used prices only. The funding rate says something else: how much one side pays to hold its positions.
+
+### What history exists
+| Data | Source | Reach |
+|---|---|---|
+| Funding rate | Binance USDT perpetuals, [public monthly files](https://data.binance.vision/), each checked against its checksum | All eight coins, from January 2020 (SOL from September 2020), every 8 hours, no gap to the end of 2021 |
+| Open interest, long/short accounts | The same site | BTC from September 2020, the others from December 2021. **Too short to choose on 2020-2021, so not used** |
+| Bybit's own funding and open interest | REST only | Blocked on the development machine |
+
+**The rates are those of Binance, the prices those of Bybit.** The two are related but not equal. Before a strategy could use Bybit's rate in the bot, the
+two have to be compared. The files are used for research here and are not in this repository.
+
+### What others found
+- A high price for holding LONG [is followed by crashes more often](https://www.bis.org/publ/work1087.pdf) (BIS working paper 1087). That is about futures with an end date, close to funding.
+- Private tests of "extreme funding, so take the other side" contradict each other: [one](https://askrubyai.github.io/blog/posts/2026-02-14-funding-rate-contrarian) finds the reverse for BTC, and later
+  [no proof](https://askrubyai.github.io/blog/posts/2026-02-26-funding-walkforward-bootstrap/index.html) either way.
+
+### The ideas, fixed before any result
+"Rank" is the share of the last 90 days (270 payments) in which the average rate of the same length was lower; equal values count for half,
+because about half of all rates are exactly 0.01%. No signal before 90 days exist. A rate
+counts from its own payment on; entry at the open of the 5M candle that starts 5 minutes later, or after the named close if that is later.
+ATR(14) of 4H, stop 2.5 ATR, the bot's own targets and stop moves. The numbers are my own choice.
+
+| Id | Idea | Entry | Neighbours |
+|---|---|---|---|
+| `crowd` | When one side pays an extreme price, the other side wins | The rank of the 3-day average becomes 95% or higher: SHORT. 5% or lower: LONG | 90%, 97.5% |
+| `trapped` | The crowd is on one side and the price turns against it | The rank of the 3-day average was 90% or higher at one of the last nine payments, and a 4H candle closes below the lowest low of the 20 before: SHORT. Mirrored (10%, highest high): LONG | 80%, 95% |
+| `cooldrift` | A trend goes on when the crowd is not in it yet | The signal of `drift` (28 and 7 days), LONG only if the rank of the 7-day average is 50% or lower, SHORT only if it is 50% or higher | 35%, 65% |
+| `carry` | Coins that are cheap to hold do better than expensive ones | Monday 00:00, at least three coins: LONG the lowest 7-day average, SHORT the highest. No trade on a side where two coins are equal | 3, 14 days |
+
+- **Only the bot's own exit.** Another exit was allowed for the Chandelier strategy only, and each extra variant is one more chance of luck.
+- Costs as in the rounds before, with 0.01% funding always paid. **The average must also be positive with the real rates**, paid or received: they were
+  0.012% to 0.033% on average in this period, so 0.01% is too cheap for LONG. Added after looking at the rates and before any result of a trade.
+- Rules as before: at least 60 trades, positive with the main setting and both neighbours, in both halves, better than any moment, without the five
+  best trades, and with at most two positions at once. New, after `atlas`: the last one also over the months of the real engine, from June 2020.
+- This is the seventh look at the same period, with 27 ideas in total. If several pass, the one with the highest average divided by its standard error goes
+  on, as the only one. If none passes, none is tested further.
+
+### Result of the choosing period
+R after costs. "Real funding" replaces the fixed 0.01% by the rates of Binance. "Two at once" is from June 2020.
+
+| Idea | Setting | Trades | PF | Average R (95% by week) | LONG / SHORT | Two halves | Without 5 | Better than any moment | Real funding | Two at once |
+|---|---|---:|---:|---|---|---|---:|---:|---:|---:|
+| `crowd` | **95%** | 83 | 1.06 | +0.04 (−0.29 to +0.34) | +0.10 / −0.02 | −0.05, +0.12 | −0.11 | +0.05 | +0.10 | +0.06 |
+| | 90, 97.5% | 108, 63 | 0.80, 1.06 | −0.14, +0.04 | | | −0.26, −0.16 | −0.08, +0.12 | −0.09, +0.10 | −0.17, −0.04 |
+| `trapped` | **90%** | 86 | 0.71 | −0.20 (−0.64 to +0.23) | −0.09 / −0.32 | −0.43, +0.03 | −0.36 | −0.17 | −0.18 | −0.14 |
+| | 80, 95% | 115, 68 | 0.61, 0.77 | −0.28, −0.15 | | | −0.40, −0.35 | −0.27, −0.13 | −0.26, −0.12 | −0.19, −0.05 |
+| `cooldrift` | **50%** | 89 | 1.00 | 0.00 (−0.29 to +0.29) | +0.04 / −0.06 | +0.31, −0.31 | −0.14 | 0.00 | 0.00 | −0.01 |
+| | 35, 65% | 65, 107 | 0.93, 1.06 | −0.04, +0.03 | | | −0.24, −0.08 | −0.08, +0.08 | −0.05, +0.04 | −0.06, +0.07 |
+| `carry` | **7 days** | 72 | 1.10 | +0.06 (−0.21 to +0.33) | +0.20 / −0.06 | +0.11, +0.01 | −0.11 | +0.12 | +0.09 | +0.16 |
+| | 3, 14 days | 73, 78 | 1.40, 0.92 | +0.21, −0.05 | | | +0.06, −0.22 | +0.24, −0.05 | +0.24, −0.02 | +0.12, 0.00 |
+
+**None goes on.** The real engine and the period 2022-2026 were not used.
+- `crowd` and `carry` fail without their five best trades and in one neighbour, `crowd` also in its first half. `trapped` loses everywhere.
+- `cooldrift` is worse than `drift` without the filter (+0.16 to +0.19 R in the same calculation): the filter throws away good trades.
+- `carry` with 3 days meets the figures, but it was named as a neighbour. Taking it now would be choosing after the result.
+- Checked: ranks calculated a second way (300 of 300 equal); no signal changes when everything after it is removed (four moments, four ideas);
+  without its filter `cooldrift` gives the trades of `drift` in round 1, but for the warm-up and the five minutes.
+
+### Earning the funding itself
+Not an idea for this bot, only a look at the size, up to May 2026: what a SHORT would have received, before all costs. Holding the same
+coin beside it, so that the price does not matter, needs spot trading, which the bot does not have.
+
+| | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 | 2026, 5 months |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| BTC | 17% | 31% | 4% | 8% | 12% | 5% | 0% |
+| ETH | 28% | 38% | 1% | 8% | 13% | 5% | 0% |
+
+It was large and has nearly gone. Building spot trading for it is not worth it now.
+
+**A consequence for the earlier rounds:** they charged 0.01% per 8 hours. In 2020-2021 LONG really paid about two to three times as much, so their LONG results in that
+period look better than they were. In 2022-2026 0.01% was about right or too dear, so the validations are not flattered by it.
