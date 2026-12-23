@@ -92,10 +92,19 @@ class Frame:
     ) -> FloatArray:
         """A series of a strategy itself, from high, low and close of the whole stretch without
         gaps, calculated once. ``compute`` may use only earlier bars for each value."""
+        return self.stretch(key, lambda _, high, low, close, __: compute(high, low, close))
+
+    def stretch(
+        self,
+        key: str,
+        compute: Callable[[FloatArray, FloatArray, FloatArray, FloatArray, FloatArray], FloatArray],
+    ) -> FloatArray:
+        """Like ``derived``, from open, high, low, close and volume."""
         known = self._series.derived.get((key, self._start))
         if known is None:
             b, end = self._a.bars, self._a.bars.segment_of(self._i).stop
-            known = compute(*(x[self._start : end] for x in (b.high, b.low, b.close)))
+            columns = (b.open, b.high, b.low, b.close, b.volume)
+            known = compute(*(x[self._start : end] for x in columns))
             known.flags.writeable = False
             self._series.derived[(key, self._start)] = known
         return known[: len(self)]

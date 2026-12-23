@@ -772,6 +772,32 @@ class WatchConfig(Contract):
         return v
 
 
+class TrialConfig(Contract):
+    """The AI trial on accounts of its own. No risk limit is set here: it uses those of all."""
+
+    enabled: bool
+    history_days: int = Field(ge=120, le=1_500)
+    unseen_days: int = Field(ge=14)
+    rounds: int = Field(ge=1, le=5)
+    min_test_trades: int = Field(ge=10)
+    redesign_days: int = Field(ge=1)
+    look_hours: Literal[1, 2, 4, 6, 8, 12, 24]
+    coins_shown: int = Field(ge=1, le=10)
+    max_picks: int = Field(ge=1, le=3)
+    max_decisions_per_day: int = Field(ge=1, le=48)
+    max_answer_minutes: int = Field(ge=1, le=30)
+    own_stop_atr: float = Field(ge=0.75, le=4.0)
+    call_timeout_seconds: Decimal = Field(gt=0, le=600)
+    max_output_tokens: int = Field(ge=1_024, le=16_000)
+    monthly_budget_usd: Decimal = Field(ge=0, le=20)
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        if self.unseen_days * 2 > self.history_days:
+            raise ValueError("most of the history is for the design")
+        return self
+
+
 class ReportingConfig(Contract):
     timezone: str
 
@@ -813,6 +839,7 @@ class AppConfig(Contract):
     challenger: ChallengerConfig
     desk: DeskConfig
     watchdog: WatchdogConfig
+    trial: TrialConfig
     watch: WatchConfig
     reporting: ReportingConfig
 
@@ -824,4 +851,6 @@ class AppConfig(Contract):
             raise ValueError("a review may not take longer than a proposal stays valid")
         if self.watchdog.heartbeat_seconds < 3 * self.desk.view_seconds:
             raise ValueError("the watchdog would call a healthy process silent")
+        if self.trial.monthly_budget_usd > self.committee.ai.monthly_budget_usd:
+            raise ValueError("the AI trial uses a part of the monthly AI budget, not more")
         return self

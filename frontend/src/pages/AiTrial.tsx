@@ -1,0 +1,173 @@
+import { useState } from "react";
+import { useSection } from "../api";
+import { sentence, words } from "../format";
+import type { AiTrial as Data, RuleTest, TrialChoice, WrittenRule } from "../types";
+import { Badge, Facts, Lines, N, Panel, Side, T, Table, Tile, Tiles, type Tone } from "../ui";
+import { Span } from "./Strategies";
+
+const WHO: Record<string, string> = { AI: "The AI decides", RULES: "Its strategies without the AI" };
+const OUTCOME: Record<string, [Tone, string]> = {
+  TRADE: ["good", "Trade"], NO_TRADE: ["plain", "No trade"], REJECTED: ["warn", "Refused by the second reader"],
+  FULL: ["plain", "Not asked, account full"], UNAVAILABLE: ["bad", "No answer"],
+};
+const by = (id: string) => id === "ai:own" ? "own judgement" : id.replace(/^ai:/, "");
+
+export function AiTrial() {
+  const from = useSection<Data>("ai-trial");
+  return (
+    <>
+      <Panel title="AI trial" from={from} wide>{(d) => <Accounts d={d} />}</Panel>
+      <Panel title="What the AI decided" from={from} wide>{(d) => <Choices d={d} />}</Panel>
+      <Panel title="The strategies it wrote" from={from} wide>{(d) => d.playbook ? <Book b={d.playbook} /> : <p className="empty">None yet</p>}</Panel>
+    </>
+  );
+}
+
+function Accounts({ d }: { d: Data }) {
+  const trades = d.accounts.flatMap((a) => a.trades.map((t) => ({ ...t, side: a.side })))
+    .sort((a, b) => b.closed_at.localeCompare(a.closed_at));
+  const open = d.accounts.flatMap((a) => a.open.map((p) => ({ ...p, side: a.side })));
+  return (
+    <>
+      <p>{sentence(d.note)}.</p>
+      <Tiles>
+        <Tile label="Now">{d.enabled ? d.doing ? sentence(d.doing) : "Not running" : "Switched off"}</Tile>
+        <Tile label="Since"><T v={d.trial?.started_at} style="full" /></Tile>
+        {d.accounts.map((a) => (
+          <Tile key={a.side} label={WHO[a.side] ?? a.side} note={<>started with <N v={a.start} kind="usdt" /> USDT</>}>
+            {a.balance ? <><N v={a.balance} kind="usdt" /> USDT</> : <span className="soft">nothing calculated yet</span>}
+          </Tile>
+        ))}
+      </Tiles>
+      {d.problem ? <p className="problem">{sentence(d.problem)}</p> : null}
+      <Table caption="Both accounts since the start" rows={d.accounts} id={(a) => a.side} empty="No account yet" columns={[
+        { name: "Account", cell: (a) => WHO[a.side] ?? a.side },
+        { name: "Calculated until", cell: (a) => a.until ? <T v={a.until} style="full" /> : "not yet" },
+        { name: "Closed trades", num: true, cell: (a) => <><N v={a.result?.trades ?? 0} kind="int" /> of {d.needed_trades}</> },
+        { name: "Conclusion", cell: (a) => a.result?.enough ? "enough trades to compare" : <span className="soft">too early</span> },
+        { name: "Average", num: true, cell: (a) => a.result?.trades ? <N v={a.result.expectancy_r} kind="r" sign /> : <span className="soft">no trades</span> },
+        { name: "95% interval", num: true, cell: (a) => <Span low={a.result?.expectancy_low} high={a.result?.expectancy_high} /> },
+        { name: "Win rate", num: true, cell: (a) => a.result?.trades ? <N v={a.result.win_rate} kind="share" /> : <span className="soft">no trades</span> },
+        { name: "Drawdown", num: true, cell: (a) => a.result ? <N v={a.result.max_drawdown_pct} kind="pct" /> : <span className="soft">not yet</span> },
+        { name: "Result", num: true, cell: (a) => a.result ? <N v={a.result.net_pnl} kind="usdt" sign /> : <span className="soft">not yet</span> },
+      ]} />
+      <h4>Open</h4>
+      <Table rows={open} id={(p) => `${p.side} ${p.position_id}`} empty="Nothing open" columns={[
+        { name: "Account", cell: (p) => WHO[p.side] ?? p.side },
+        { name: "Coin", cell: (p) => p.symbol },
+        { name: "Direction", cell: (p) => <Side v={p.direction} /> },
+        { name: "Strategy", cell: (p) => by(p.strategy_id) },
+        { name: "Since", cell: (p) => <T v={p.opened_at} style="full" /> },
+        { name: "Entry", num: true, cell: (p) => <N v={p.entry_price} kind="price" /> },
+        { name: "Stop now", num: true, cell: (p) => <N v={p.current_stop_loss} kind="price" /> },
+      ]} />
+      <h4>Closed, newest first</h4>
+      <Table rows={trades} id={(t) => `${t.side} ${t.position_id}`} most={10} empty="No closed trade yet" columns={[
+        { name: "Account", cell: (t) => WHO[t.side] ?? t.side },
+        { name: "Coin", cell: (t) => t.symbol },
+        { name: "Direction", cell: (t) => <Side v={t.direction} /> },
+        { name: "Strategy", cell: (t) => by(t.strategy_id) },
+        { name: "Opened", cell: (t) => <T v={t.opened_at} style="full" /> },
+        { name: "Closed", cell: (t) => <T v={t.closed_at} style="full" /> },
+        { name: "Exit", cell: (t) => t.exits.map(words).join(", ") },
+        { name: "Result", num: true, cell: (t) => <N v={t.net_r} kind="r" sign /> },
+        { name: "USDT", num: true, cell: (t) => <N v={t.net_pnl} kind="usdt" sign /> },
+      ]} />
+    </>
+  );
+}
+
+function Choices({ d }: { d: Data }) {
+  const [picked, pick] = useState<string | null>(null);
+  const x = d.decisions.find((c) => c.decision_id === picked) ?? d.decisions[0];
+  return (
+    <>
+      <Table caption="Every moment it was asked, newest first" rows={d.decisions} id={(c) => c.decision_id} most={12} picked={x?.decision_id ?? null}
+        pick={(c) => pick(c.decision_id)} empty="The AI was not asked yet" columns={[
+          { name: "Moment", cell: (c) => <T v={c.as_of} style="full" /> },
+          { name: "Why asked", cell: (c) => c.because === "SIGNAL" ? "signal of a strategy" : "fixed moment" },
+          { name: "Decision", cell: (c) => { const [tone, text] = OUTCOME[c.outcome] ?? ["plain", words(c.outcome)]; return <Badge tone={tone}>{text}</Badge>; } },
+          { name: "Trades", cell: (c) => c.picks.length ? c.picks.map((p) => `${p.symbol} ${p.direction}`).join(", ") : <span className="soft">none</span> },
+        ]} />
+      {x ? <Choice c={x} /> : null}
+    </>
+  );
+}
+
+function Choice({ c }: { c: TrialChoice }) {
+  return (
+    <div className="detail" data-detail={c.decision_id}>
+      <h3><T v={c.as_of} style="full" /></h3>
+      {c.view ? <p>{c.view}</p> : null}
+      {c.problems.length ? <p className="problem">{sentence(c.problems.join("; "))}</p> : null}
+      {c.picks.map((p) => (
+        <Facts key={p.symbol} rows={[
+          ["Trade", <><strong>{p.symbol}</strong> <Side v={p.direction} />, {p.rule ? `strategy ${p.rule}` : "own judgement"}, confidence {p.confidence} of 100</>],
+          ["Why", p.reason],
+          ["Wrong if", p.wrong_if],
+          ...(p.rejected ? [["Second reader", p.rejected] as [string, string]] : []),
+          ["What became of it", sentence(p.check)],
+        ]} />
+      ))}
+      <Facts rows={[
+        ["Signals of its strategies", <Lines items={c.signals.map((s) => s.replace("ai:", ""))} />],
+        ["Coins shown", c.coins.join(", ")],
+      ]} />
+    </div>
+  );
+}
+
+const Test = ({ t }: { t: RuleTest | null }) => t
+  ? t.trades ? <><N v={t.average_r} kind="r" sign /> in {t.trades} trades</> : <span className="soft">no trades</span>
+  : <span className="soft">not tested</span>;
+
+function Book({ b }: { b: NonNullable<Data["playbook"]> }) {
+  const [picked, pick] = useState<string | null>(null);
+  const x = b.rules.find((r) => r.rule.name === picked) ?? b.rules[0];
+  return (
+    <>
+      <p>
+        Set {b.number}, written <T v={b.made_at} style="full" />, round {b.chosen_round} of {b.rounds}. {b.summary}
+      </p>
+      <Table caption="Average result per trade on stored candles, after costs" rows={b.rules} id={(r) => r.rule.name} picked={x?.rule.name ?? null}
+        pick={(r) => pick(r.rule.name)} empty="No strategy" columns={[
+          { name: "Strategy", cell: (r) => r.rule.name },
+          { name: "Trend", cell: (r) => words(r.rule.trend) },
+          { name: "Direction", cell: (r) => <Side v={r.rule.direction} /> },
+          { name: "Chart", cell: (r) => r.rule.chart },
+          { name: "Candles it studied", num: true, cell: (r) => <Test t={r.design} /> },
+          { name: "Newer candles it did not see", num: true, cell: (r) => <Test t={r.unseen} /> },
+          { name: "Used", cell: (r) => r.kept ? <Badge tone="good">Yes</Badge> : <Badge>No</Badge> },
+        ]} />
+      {x ? <One r={x} /> : null}
+      <Facts rows={[
+        ["Studied", <><T v={b.design_from} style="full" /> to <T v={b.design_until} style="full" />, the used strategies together: <Test t={b.design_together} /></>],
+        ["Not seen", <>until <T v={b.unseen_until} style="full" />, the used strategies together: <Test t={b.unseen_together} /></>],
+      ]} />
+      <p className="soft">A good result on stored candles proves little: the AI may remember old prices, and it chose what fitted them. Only the accounts above count.</p>
+      <details>
+        <summary>What it saw in the candles, per coin</summary>
+        {Object.entries(b.observations).map(([coin, seen]) => (
+          <div key={coin}>
+            <h4>{coin}</h4>
+            <Facts rows={Object.entries(seen).map(([trend, lines]) => [words(trend), <Lines items={lines} />])} />
+          </div>
+        ))}
+      </details>
+    </>
+  );
+}
+
+function One({ r: { rule, why } }: { r: WrittenRule }) {
+  return (
+    <div className="detail" data-detail={rule.name}>
+      <h3>{rule.name}</h3>
+      <p>{rule.idea}</p>
+      <Facts rows={[
+        ["Enters when", <Lines items={rule.conditions.map((c) => <code>{c.left} {c.op.replace("_", " ")} {c.right}</code>)} />],
+        ["Stop", <>{rule.stop_atr} × ATR of the {rule.chart} chart</>],
+        ["Verdict of the test", sentence(why)],
+      ]} />
+    </div>
+  );
+}

@@ -223,7 +223,7 @@ class Trader:
         now = self._clock()
         if why := self._not_now(s, now):
             return Stage.NOT_ASKED, why, {}
-        provider, missing = self._ai()
+        provider, missing = self.ai()
         d = await Committee(
             self._cfg.committee,
             provider,
@@ -325,7 +325,7 @@ class Trader:
     def health(self, now: datetime) -> SystemHealth:
         return examine(self._conn, self._cfg, now)
 
-    def _ai(self) -> tuple[AiProvider | None, str]:
+    def ai(self) -> tuple[AiProvider | None, str]:
         """Opened at the first candidate that needs it: without candidates there is no model."""
         if self._provider is None:
             try:

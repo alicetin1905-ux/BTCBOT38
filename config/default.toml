@@ -454,5 +454,22 @@ strategies = ["drift", "chandelier"]
 minutes = 60                       # how often the new closes are judged
 wait_hours = 48                    # a missing candle is waited for this long, then counted
 
+[trial]                            # an AI writes and trades its own strategies: PAPER, on an account
+enabled = true                     # apart, without approval (D-154, the owner's decision)
+history_days = 365                 # candles the AI reads and its strategies are tested on
+unseen_days = 45                   # the newest part of it: never shown to the AI
+rounds = 3                         # how often it may improve its strategies after a test
+min_test_trades = 20               # fewer trades in the test: a strategy is not used
+redesign_days = 7                  # then it reads the candles again and writes new strategies
+look_hours = 4                     # it looks for itself this often, besides signals of its rules
+coins_shown = 5                    # per question: first those with a signal, then the strongest
+max_picks = 2                      # trades per answer
+max_decisions_per_day = 16         # UTC day
+max_answer_minutes = 10            # a later answer does not count
+own_stop_atr = 2.0                 # 1H ATR; for a trade that follows none of its strategies
+call_timeout_seconds = 240
+max_output_tokens = 12000          # includes the model's reasoning
+monthly_budget_usd = 10.00         # part of [committee.ai] monthly_budget_usd, not extra
+
 [reporting]
 timezone = "Europe/Brussels"

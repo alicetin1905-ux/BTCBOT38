@@ -2,6 +2,7 @@ import { Component, type ComponentType, type ReactNode, StrictMode, useEffect, u
 import { createRoot } from "react-dom/client";
 import { type Info, InfoContext, get, store, useSection } from "./api";
 import { setZone, when } from "./format";
+import { AiTrial } from "./pages/AiTrial";
 import { Analysis } from "./pages/Analysis";
 import { Committee } from "./pages/Committee";
 import { Events } from "./pages/Events";
@@ -20,6 +21,7 @@ import { Badge } from "./ui";
 const PAGES: Record<string, [string, ComponentType]> = {
   overview: ["Overview", Overview],
   scanner: ["Scanner", Scanner],
+  trial: ["AI trial", AiTrial],
   committee: ["AI committee", Committee],
   strategies: ["Strategies", Strategies],
   trading: ["Trading and risk", Trading],

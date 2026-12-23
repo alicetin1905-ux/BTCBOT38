@@ -16,6 +16,8 @@ from btcbot.contracts.committee import AiCall, CallStatus, CommitteeDecision, Ma
 from btcbot.core.time import ensure_utc, to_epoch_ms
 
 _NANO = Decimal(1_000_000_000)
+#: Questions of the AI trial (D-154) share the budget, but not the limits of the committee.
+TRIAL = "trial-"
 
 
 class BudgetExceededError(RuntimeError):
@@ -97,13 +99,35 @@ class CommitteeRepository:
             raise ValueError(f"call {call.call_id} is unknown or already settled")
 
     # ------------------------------------------------------------- limits
+    def trial_spent(self, month: str) -> Decimal:
+        """The part of ``spent`` that the AI trial used."""
+        row = self._conn.execute(
+            "SELECT COALESCE(SUM(charged_nusd), 0) FROM ai_calls"
+            " WHERE month=? AND substr(decision_id, 1, ?) = ?",
+            (month, len(TRIAL), TRIAL),
+        ).fetchone()
+        return Decimal(row[0]) / _NANO
+
+    def trial_questions(self, kind: str, now: datetime) -> int:
+        """Different questions of this kind of the trial in the UTC day of ``now``."""
+        day, prefix = (
+            ensure_utc(now).replace(hour=0, minute=0, second=0, microsecond=0),
+            TRIAL + kind,
+        )
+        row = self._conn.execute(
+            "SELECT COUNT(DISTINCT decision_id) FROM ai_calls WHERE started_at_ms >= ?"
+            " AND started_at_ms < ? AND substr(decision_id, 1, ?) = ?",
+            (to_epoch_ms(day), to_epoch_ms(day + timedelta(days=1)), len(prefix), prefix),
+        ).fetchone()
+        return int(row[0])
+
     def decisions_with_calls(self, now: datetime) -> int:
         """Decisions that used the AI in the UTC day of ``now``, finished or not."""
         day = ensure_utc(now).replace(hour=0, minute=0, second=0, microsecond=0)
         row = self._conn.execute(
             "SELECT COUNT(DISTINCT decision_id) FROM ai_calls"
-            " WHERE started_at_ms >= ? AND started_at_ms < ?",
-            (to_epoch_ms(day), to_epoch_ms(day + timedelta(days=1))),
+            " WHERE started_at_ms >= ? AND started_at_ms < ? AND substr(decision_id, 1, ?) <> ?",
+            (to_epoch_ms(day), to_epoch_ms(day + timedelta(days=1)), len(TRIAL), TRIAL),
         ).fetchone()
         return int(row[0])
 
@@ -111,9 +135,9 @@ class CommitteeRepository:
         """Start of the most recent decision on ``symbol`` that used the AI."""
         row = self._conn.execute(
             "SELECT MIN(started_at_ms) FROM ai_calls WHERE decision_id ="
-            " (SELECT decision_id FROM ai_calls WHERE symbol=?"
+            " (SELECT decision_id FROM ai_calls WHERE symbol=? AND substr(decision_id, 1, ?) <> ?"
             "  ORDER BY started_at_ms DESC, rowid DESC LIMIT 1)",
-            (symbol,),
+            (symbol, len(TRIAL), TRIAL),
         ).fetchone()
         return None if row[0] is None else int(row[0])
 

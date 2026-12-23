@@ -22,7 +22,7 @@ from btcbot.backtest.simulate import Simulation
 from btcbot.committee.engine import Committee
 from btcbot.contracts.analysis import MicrostructureAssessment
 from btcbot.contracts.committee import AgentRole, CallStage
-from btcbot.contracts.common import SignalAction, Timeframe
+from btcbot.contracts.common import Direction, SignalAction, Timeframe
 from btcbot.contracts.market import Candle, Ticker
 from btcbot.contracts.memory import Alternative
 from btcbot.contracts.operations import (
@@ -37,7 +37,20 @@ from btcbot.contracts.operations import (
 from btcbot.contracts.paper import AccountKind
 from btcbot.contracts.research import BacktestSegment, EquityPoint
 from btcbot.contracts.supervision import SupervisorVerdict
-from btcbot.contracts.watching import WatchPeriod, WatchResult
+from btcbot.contracts.trial import (
+    AskedBecause,
+    Pick,
+    Playbook,
+    Rule,
+    RuleTest,
+    TestedRule,
+    Trend,
+    TrialDecision,
+    TrialEntry,
+    TrialOutcome,
+)
+from btcbot.contracts.trial import Side as TrialSide
+from btcbot.contracts.watching import WatchedSignal, WatchPeriod, WatchResult
 from btcbot.core.time import from_epoch_ms, local_date, to_epoch_ms, utc_now
 from btcbot.events.registry import enabled_sources
 from btcbot.quant.series import Bars
@@ -51,7 +64,9 @@ from btcbot.storage.live_repo import MICRO, TICKER, VIEW, LiveRepository
 from btcbot.storage.market_repo import MarketRepository
 from btcbot.storage.memory_repo import MemoryRepository
 from btcbot.storage.paper_repo import PaperRepository
+from btcbot.storage.trial_repo import TrialRepository
 from btcbot.storage.watch_repo import WatchRepository
+from btcbot.trial import account
 from tests.backtest_helpers import trade
 from tests.committee_helpers import Scripted, ai_cfg, by, make_snapshot, signal
 from tests.event_helpers import healthy, macro, report
@@ -290,17 +305,93 @@ def watched(conn: sqlite3.Connection, now: datetime) -> None:
         ),
         [],
     )  # fmt: skip
+    repo.put_result(played(conn, now, sim, w.watch_id, "drift"))
+
+
+def played(
+    conn: sqlite3.Connection, now: datetime, sim: Simulation, name: str, strategy: str
+) -> WatchResult:
     figures = metrics.result(
-        sim, CFG, run_id=w.watch_id, strategy=("drift", "1.0.0"), data_id="synthetic",
+        sim, CFG, run_id=name, strategy=(strategy, "1.0.0"), data_id="synthetic",
         code="synthetic", segment=BacktestSegment.FULL, limitations=(),
     )  # fmt: skip
     still = PaperRepository(conn).positions()[-1]
-    repo.put_result(
-        WatchResult(
-            watch_id=w.watch_id, until=floor5(now), calculated_at=now, result=figures,
-            trades=tuple(sim.trades), open_positions=(still,),
+    return WatchResult(
+        watch_id=name, until=floor5(now), calculated_at=now, result=figures,
+        trades=tuple(sim.trades), open_positions=(still,),
+    )  # fmt: skip
+
+
+def tried(conn: sqlite3.Connection, now: datetime) -> None:
+    """The AI trial: two strategies, four decisions and the account of the AI alone."""
+    repo, start = TrialRepository(conn), now - timedelta(days=2)
+    trial, t = account.register(repo, CFG, start), floor(now, 30) - timedelta(hours=2)
+    good = RuleTest(signals=60, trades=40, win_rate=0.45, average_r=0.12, profit_factor=1.2,
+                    without_best_5=-0.05, net_pnl=310.0, max_drawdown_pct=9.5)  # fmt: skip
+    bad = RuleTest(signals=5, trades=4, win_rate=0.25, average_r=-0.4, net_pnl=-160.0)
+    rules = [
+        Rule.model_validate_json(
+            json.dumps(
+                {
+                    "name": name, "trend": trend, "direction": side, "chart": "1H",
+                    "conditions": [{"left": "close", "op": "crosses_above", "right": "ema(20)"},
+                                   {"left": "rsi(14)", "op": "below", "right": "60"}],
+                    "stop_atr": 2.0, "idea": "Synthetic idea, written by the test.",
+                }
+            )
+        )
+        for name, trend, side in (
+            ("pullback-in-the-trend", "BULL", "LONG"), ("fade-the-top", "SIDEWAYS", "SHORT"),
+        )
+    ]  # fmt: skip
+    repo.add_playbook(
+        Playbook(
+            playbook_id="trial-design-1", trial_id=trial.trial_id, number=1, made_at=start,
+            model="claude-haiku-5-5", coins=tuple(COINS), design_from=start - timedelta(days=300),
+            design_until=start - timedelta(days=45), unseen_until=start, rounds=3, chosen_round=2,
+            summary="Synthetic: buy small dips while the trend is up, sell the edge of a range.",
+            observations={ETH: {Trend.BULL: ("synthetic observation",), Trend.BEAR: ()}},
+            rules=(
+                TestedRule(rule=rules[0], design=good, unseen=bad, kept=True, why="it earned"),
+                TestedRule(rule=rules[1], design=bad, kept=False, why="only 4 trades in the test"),
+            ),
+            design_together=good, unseen_together=bad,
         )
     )  # fmt: skip
+
+    def choice(n: int, outcome: TrialOutcome, picks: tuple[Pick, ...] = (), **over: Any) -> None:
+        at = t + timedelta(minutes=30 * n)
+        said = signal(as_of=at, strategy_id="ai:pullback-in-the-trend")
+        d = TrialDecision(
+            decision_id=f"trial-decide-{n}", trial_id=trial.trial_id, playbook_id="trial-design-1",
+            because=AskedBecause.SIGNAL if n else AskedBecause.LOOK, as_of=at,
+            answered_at=at + timedelta(seconds=70), enters_at=at + M5, coins=(BTC, ETH),
+            offered=(WatchedSignal(signal=said, btc=None),) if n else (), outcome=outcome,
+            picks=picks, **over,
+        )  # fmt: skip
+        repo.add_decision(d)
+        if outcome is TrialOutcome.TRADE and n == 1:
+            made = signal(as_of=d.enters_at, strategy_id="ai:pullback-in-the-trend")
+            repo.add_entries(d, [TrialEntry(decision_id=d.decision_id, signal=made, btc=None)])
+
+    pick = Pick(
+        symbol=ETH, direction=Direction.LONG, rule="pullback-in-the-trend", price=D(3000),
+        stop_distance=D(30), confidence=64, reason="Synthetic: the dip ended above the average.",
+        wrong_if="a 1H close below the average",
+    )  # fmt: skip
+    view = "Synthetic: Bitcoin is calm and ETHUSDT leads."
+    choice(0, TrialOutcome.NO_TRADE, view=view)
+    choice(1, TrialOutcome.TRADE, (pick,), view=view)
+    refused = pick.model_copy(update={"rule": None, "rejected": "Synthetic: the move is over."})
+    choice(2, TrialOutcome.REJECTED, (refused,), view=view)
+    choice(3, TrialOutcome.UNAVAILABLE, problems=("synthetic outage",))
+    sim = Simulation(start, floor5(now), ending_balance=D("2035"), max_drawdown_pct=1.5)
+    sim.trades = [
+        trade(r, start + timedelta(hours=9 * n), strategy_id="ai:own", position_id=f"tried {n}")
+        for n, r in enumerate((-1.0, 1.5))
+    ]
+    sim.equity = [EquityPoint(day=now.date(), equity=D("2035"), drawdown_pct=0.5)]
+    repo.put_result(trial.trial_id, TrialSide.AI, played(conn, now, sim, "tried", "ai-trial"))
 
 
 def build_world(path: Path, now: datetime) -> None:
@@ -346,6 +437,8 @@ def build_world(path: Path, now: datetime) -> None:
             )
             for name in ("market", "scan"):
                 live.beat(Heartbeat(component=name, at=at, started_at=at, details={"coins": 10}))
+            doing: dict[str, Any] = {"doing": "waiting for the next close", "problem": None}
+            live.beat(Heartbeat(component="ai trial", at=at, started_at=at, details=doing))
         news = EventRepository(conn)
         for fetches in healthy(at, [s.spec for s in enabled_sources(CFG.events)]).values():
             for f in fetches:
@@ -368,6 +461,7 @@ def build_world(path: Path, now: datetime) -> None:
             )
         )
         watched(conn, now)
+        tried(conn, now)
         day = period_of(PeriodKind.DAILY, local_date(now, ZONE) - timedelta(days=1), ZONE)
         make(conn, CFG, day, now)
     meeting(path, now - timedelta(minutes=2))

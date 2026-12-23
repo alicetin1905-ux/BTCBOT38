@@ -12,9 +12,10 @@ closes are judged. HYPOTHETICAL: nothing here is an order, also not on the paper
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from contextlib import closing
 from datetime import datetime, timedelta
+from types import MappingProxyType
 
 import numpy as np
 
@@ -108,7 +109,7 @@ def register(repo: WatchRepository, cfg: AppConfig, now: datetime) -> list[Watch
 
 
 # ------------------------------------------------------------------ judging
-def _complete(
+def complete(
     repo: MarketRepository,
     cfg: AppConfig,
     symbols: Sequence[str],
@@ -149,7 +150,7 @@ def judge(db: str, cfg: AppConfig, now: datetime) -> list[Piece]:
             day = floor(a, DAY)
             symbols = behind[a][0].symbols  # the rules, so the coins, are the same for all
             last = min(day + DAY, floor(now, M5))
-            b, missing = _complete(market, cfg, symbols, a, last, now)
+            b, missing = complete(market, cfg, symbols, a, last, now)
             if b <= a:
                 continue
             first = day - timedelta(days=cfg.backtest.context_days)
@@ -212,6 +213,35 @@ def _played(
     now: datetime,
 ) -> WatchResult:
     strategy = _followed(cfg)[w.strategy_id]
+    return play(
+        market,
+        cfg,
+        w.watch_id,
+        (w.strategy_id, w.strategy_version),
+        w.symbols,
+        said,
+        w.started_at,
+        until,
+        now,
+        LIMITATIONS,
+        exits={strategy.id: strategy} if strategy.trails else {},
+    )
+
+
+def play(
+    market: MarketRepository,
+    cfg: AppConfig,
+    name: str,
+    strategy: tuple[str, str],
+    symbols: Sequence[str],
+    said: Sequence[WatchedSignal],
+    start: datetime,
+    until: datetime,
+    now: datetime,
+    limitations: tuple[str, ...],
+    exits: Mapping[str, Strategy] = MappingProxyType({}),
+) -> WatchResult:
+    """What these signals would have done on a new account, open positions included."""
     still: list[PaperPosition] = []
 
     def keep(account: sqlite3.Connection) -> None:
@@ -221,24 +251,24 @@ def _played(
         [Idea(x.signal, x.btc) for x in said],
         Tape(market, cfg, until),
         cfg,
-        w.symbols,
-        w.started_at,
+        symbols,
+        start,
         until,
         keep=keep,
-        exits={strategy.id: strategy} if strategy.trails else {},
+        exits=exits,
     )
     figures = result(
         sim,
         cfg,
-        run_id=w.watch_id,
-        strategy=(w.strategy_id, w.strategy_version),
+        run_id=name,
+        strategy=strategy,
         data_id=f"candles until {until.isoformat()}",
         code=code_digest(),
         segment=BacktestSegment.FULL,
-        limitations=LIMITATIONS,
+        limitations=limitations,
     )
     return WatchResult(
-        watch_id=w.watch_id,
+        watch_id=name,
         until=until,
         calculated_at=now,
         result=figures,
