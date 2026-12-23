@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from btcbot.strategies.atlas import Atlas
 from btcbot.strategies.base import Strategy
 from btcbot.strategies.breakout import Breakout
 from btcbot.strategies.chandelier import Chandelier
@@ -21,4 +22,5 @@ STRATEGIES: tuple[type[Strategy], ...] = (
     SuperFlip,
     Chandelier,
     Follow,
+    Atlas,
 )

@@ -320,3 +320,13 @@ def follow_long() -> list[Bar]:
     out += moves([(0, p), (12, p + 1.5)])
     p = out[-1][3]
     return [*out, (p, p + 0.5, p - 0.6, p - 0.4, 10), (p - 0.4, p + 1.6, p - 0.5, p + 1.5, 40)]
+
+
+def atlas_long() -> list[Bar]:
+    """Twenty-four days of waves, a setback, and a rise whose fourth 2H candle brings the score
+    of ATLAS into the LONG zone."""
+    out = wave(24 * 288, 1000, 6, 96)
+    p = out[-1][3]
+    out += moves([(0, p), (96, p - 16)]) + moves([(0, p - 16), (96, p)], volume=30)
+    p = out[-1][3]
+    return [*out, (p, p + 0.5, p - 0.6, p - 0.4, 10), (p - 0.4, p + 1.6, p - 0.5, p + 1.5, 60)]

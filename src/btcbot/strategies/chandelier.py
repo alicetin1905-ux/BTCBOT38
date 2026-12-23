@@ -68,6 +68,7 @@ class Chandelier(Strategy):
     )
     needs_room = False
     trails = True
+    exact_stop = True
 
     @property
     def version(self) -> str:

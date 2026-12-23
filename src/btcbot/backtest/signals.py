@@ -60,6 +60,7 @@ OWN_CHANGES: dict[str, dict[str, tuple[Any, ...]]] = {
         "factor": (3.0, 4.0, 5.0),
         "zlsma_bars": (28, 38, 50),
     },
+    "atlas": {"min_score": (25, 35, 45), "stop_atr": (1.25, 1.5, 2.0)},
     "follow": {"min_btc_atr": (1.5, 2.0, 3.0), "stop_atr": (1.25, 1.75, 2.25)},
 }
 
@@ -102,8 +103,8 @@ def slots(cfg: AppConfig, neighbours: bool = True, only: str | None = None) -> d
                 # A setting that changes nothing would count as a stable neighbour.
                 if name == "min_room_r" and not cls.needs_room:
                     continue
-                if name == "stop_buffer_atr" and cls.trails:
-                    continue  # the stop is the line itself
+                if name == "stop_buffer_atr" and cls.exact_stop:
+                    continue
                 for v in values:
                     raw = cfg.model_dump()
                     if float(raw["strategies"][section][name]) == v:

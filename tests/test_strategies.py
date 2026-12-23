@@ -27,6 +27,7 @@ from btcbot.data.resample import resample
 from btcbot.quant.analysis import analyse
 from btcbot.quant.pullback import accepted_range, depth_pct, measure
 from btcbot.quant.series import Bars
+from btcbot.strategies.atlas import Atlas
 from btcbot.strategies.base import Module, Strategy
 from btcbot.strategies.breakout import Breakout
 from btcbot.strategies.catalog import STRATEGIES
@@ -45,6 +46,7 @@ from tests.strategy_helpers import (
     STUDY,
     SYM,
     Bar,
+    atlas_long,
     breakout_long,
     btc_view,
     candles,
@@ -77,6 +79,7 @@ CASES: dict[str, tuple[type[Strategy], Any, str]] = {
     "superflip": (SuperFlip, superflip_long, "BULL_TREND"),
     "chandelier": (Chandelier, chandelier_long, "BULL_TREND"),
     "follow": (Follow, follow_long, "BULL_TREND"),
+    "atlas": (Atlas, atlas_long, "BULL_TREND"),
 }
 each = pytest.mark.parametrize("name", CASES)
 
@@ -216,24 +219,33 @@ def test_needs_a_convincing_5m_confirmation(name: str) -> None:
             (),
             set(CASES),
         ),
-        ("RANGE", (), {"breakout", "sweep", "drift", "superflip", "chandelier", "follow"}),
+        ("RANGE", (), {"breakout", "sweep", "drift", "superflip", "chandelier", "follow", "atlas"}),
         ("BEAR_TREND", (), set()),
         ("BEAR_TREND", ("TREND_EXHAUSTION",), {"sweep"}),
         (
             "BULL_TREND",
             ("TREND_EXHAUSTION",),
-            {"sweep", "drift", "superflip", "chandelier", "follow"},
+            {"sweep", "drift", "superflip", "chandelier", "follow", "atlas"},
         ),
         (
             "BULL_TREND",
             ("VOLATILITY_EXPANSION",),
-            {"breakout", "trend", "momentum", "drift", "superflip", "chandelier", "follow"},
+            {
+                "breakout",
+                "trend",
+                "momentum",
+                "drift",
+                "superflip",
+                "chandelier",
+                "follow",
+                "atlas",
+            },
         ),
         ("BULL_TREND", ("EVENT_DRIVEN",), set()),
         (
             "RANGE",
             ("LOW_VOLATILITY",),
-            {"breakout", "sweep", "drift", "superflip", "chandelier", "follow"},
+            {"breakout", "sweep", "drift", "superflip", "chandelier", "follow", "atlas"},
         ),
     ],
 )
@@ -475,7 +487,7 @@ def test_flow_without_a_full_window_or_execution_is_no_support(name: str) -> Non
         run(name, without=only, microstructure=flow(t, mid, cvd=None)).action
         is SignalAction.NO_TRADE
     )
-    if name in ("trend", "sweep", "drift", "superflip", "chandelier", "follow"):
+    if name in ("trend", "sweep", "drift", "superflip", "chandelier", "follow", "atlas"):
         bad = flow(t, mid)
         poor = bad.model_copy(
             update={
@@ -592,7 +604,7 @@ def test_identical_input_for_all_and_no_side_effects() -> None:
 # ------------------------------------------------------------------- identity
 def test_parameter_hash_changes_with_anything_that_can_change_a_signal() -> None:
     base = {cls.id: cls(cfg()).parameter_hash() for cls in STRATEGIES}
-    assert len(set(base.values())) == len(STRATEGIES) == 8
+    assert len(set(base.values())) == len(STRATEGIES) == 9
     assert {cls.id: cls(cfg()).parameter_hash() for cls in STRATEGIES} == base
     shared = cfg(strategies__common={"max_cost_r": Decimal("0.31")})
     assert all(cls(shared).parameter_hash() != base[cls.id] for cls in STRATEGIES)
@@ -611,6 +623,7 @@ GOLDEN = {
     ("drift", "1.0.0"): "1007.5 974.31060405 32147e200551",
     ("superflip", "1.0.0"): "1057.5 1040.97316089 9601b6fac45a",
     ("follow", "1.0.0"): "1003.0 993.73653472 cbc7cc325b7b",
+    ("atlas", "1.0.0"): "1001.5 989.95950317 a5c9ecef094f",
     ("chandelier", "1.0.0"): "963.5 921.42311129 b384105800f0",
 }
 
@@ -902,7 +915,7 @@ def test_a_series_of_a_strategy_ends_with_the_frame_and_is_calculated_once() -> 
         a[0] = 1
 
 
-@pytest.mark.parametrize("name", ["drift", "superflip", "chandelier", "follow"])
+@pytest.mark.parametrize("name", ["drift", "superflip", "chandelier", "follow", "atlas"])
 def test_slow_strategies_report_the_room_but_do_not_need_it(name: str) -> None:
     far = cfg(strategies__common={"min_room_r": Decimal(99)})
     cls, make, primary = CASES[name]

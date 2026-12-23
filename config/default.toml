@@ -394,6 +394,13 @@ min_btc_atr = 2.0                  # 1H candle of Bitcoin
 max_share = 0.5                    # the coin moved less than this part of it, in its own ATR
 stop_atr = 1.75                    # from the 1H close; stop_buffer_atr comes on top
 
+# The score of the owner's dashboard ATLAS with its own limits (RESEARCH_LOG.md, round 6).
+[strategies.atlas]
+version = "1.0.0"
+min_score = 25                     # "Long" in ATLAS; -25 for "Short"
+stop_atr = 1.5                     # from the 2H close, or the Chandelier line if further away
+max_stop_atr = 7.0                 # in ATR of 1H
+
 [tournament]
 min_trades = 100                   # fewer closed trades: no rank and no conclusion
 min_trades_per_regime = 30

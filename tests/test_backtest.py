@@ -521,7 +521,7 @@ def test_neighbours_differ_in_one_setting_only() -> None:
         assert base.parameter_hash() == cls(c).parameter_hash() or base.without
         near = {k: s for k, s in found.items() if k.startswith(cls.id + " ")}
         changes = SHARED_CHANGES | OWN_CHANGES[cls.id]
-        idle = [("min_room_r", not cls.needs_room), ("stop_buffer_atr", cls.trails)]
+        idle = [("min_room_r", not cls.needs_room), ("stop_buffer_atr", cls.exact_stop)]
         changes = {k: v for k, v in changes.items() if (k, True) not in idle}
         assert len(near) == sum(len(v) - 1 for v in changes.values())
         for k, s in near.items():

@@ -674,6 +674,13 @@ class FollowStrategyConfig(Contract):
     stop_atr: Decimal = Field(gt=0)  # before stop_buffer_atr
 
 
+class AtlasStrategyConfig(Contract):
+    version: Version
+    min_score: int = Field(gt=0, le=100)  # the limit of ATLAS for LONG; negative for SHORT
+    stop_atr: Decimal = Field(gt=0)  # of 2H; further away if its Chandelier line is
+    max_stop_atr: Decimal = Field(gt=0)  # of 1H, instead of the common one
+
+
 class StrategiesConfig(Contract):
     common: CommonStrategyConfig
     breakout: BreakoutStrategyConfig
@@ -684,6 +691,7 @@ class StrategiesConfig(Contract):
     superflip: SuperflipStrategyConfig
     chandelier: ChandelierStrategyConfig
     follow: FollowStrategyConfig
+    atlas: AtlasStrategyConfig
 
 
 class TournamentConfig(Contract):
