@@ -383,8 +383,8 @@ Both halves are positive (+0.33, +0.46), and so are all eight neighbours. **It g
 Sample size passes. Backtest, walk-forward, costs, Monte Carlo and regimes **fail**, and none of the eight neighbours is positive.
 **`follow 1.0.0` is REJECTED.** Final for this version.
 
-## What the search says so far (2026-12-22)
-22 ideas on 2020-2021, three complete validations, none passed. The final test period has not been opened.
+## What the search says so far (2026-12-23)
+23 ideas on 2020-2021, three complete validations, none passed. The final test period has not been opened.
 
 | Strategy | 2020-2021, real engine | 2022-2026, complete validation |
 |---|---:|---:|
@@ -392,6 +392,7 @@ Sample size passes. Backtest, walk-forward, costs, Monte Carlo and regimes **fai
 | `chandelier` | +0.40 R | +0.161 R, 0.00 without one trade |
 | `follow` | +0.39 R | −0.081 R |
 | `superflip` | −0.10 R | not tested |
+| `atlas` | −0.07 R | not tested |
 
 - A good result in the choosing period says little: the best looking idea became a loss.
 - 2020-2021 was a bull market with little data for most coins. More ideas on the same two years mostly find more luck.
@@ -461,3 +462,24 @@ Version 1.0.0, not approved. As with the others, the bot adds 5M confirmation, i
 1. 2020-06 to 2021-12 with the real engine. It goes on if the average is positive with the main setting, positive in at least 70% of the neighbours, and
    positive without the five best trades.
 2. Then once on 2022-03-15 to 2026-06-24, all stages. That is the ninth look at that period; the interval for nine looks (99.4%) is reported next to it.
+
+### Step 1: `atlas` in the real engine (2020-06 to 2021-12)
+The Python score equals the original code (without the 1D vote) on 382 synthetic and 5,364 stored candles, in score, ATR, stop and reduction. The 1D vote
+changes the zone in 40 of 28,312 candles (0.1%), so leaving it out hardly matters.
+
+| Setting | Trades | Average R | LONG / SHORT | Largest drawdown |
+|---|---:|---:|---|---:|
+| Main | 327 | **−0.07** (PF 0.89 and −0.11 without the best five) | +0.01 / −0.17 | 73% |
+| Limit 35, 45 | 308, 303 | +0.03, +0.03 | +0.15 / −0.12, +0.08 / −0.03 | 48%, 62% |
+| Stop 1.25, 2 ATR | 331, 265 | −0.05, −0.02 | +0.05 / −0.17, +0.09 / −0.15 | 73%, 60% |
+| Confirmation 0.4, 0.6 | 333, 306 | −0.06, −0.06 | +0.01 / −0.13, +0.02 / −0.16 | 66%, 71% |
+
+**It stops here.** The main setting loses, and two of six neighbours are positive where 70% is needed. The period 2022-2026 was not used for it.
+
+Why the quick calculation looked better (looked at afterwards, nothing changed because of it):
+- Not an error between the two: for the same 327 trades the quick calculation gives −0.066 R and the engine −0.068 R.
+- The quick calculation could hold all eight coins at once. The coins reach the limit together, so with at most two positions the engine takes 327 of
+  about 690 trades. With two at once the quick calculation also loses over these months: −0.06 R at the 2H close, −0.01 R after the
+  confirmation. The +0.03 R in the table above came from April and May 2020, before the engine starts.
+- The confirmation costs a little as well: +0.09 R becomes +0.03 R with all coins at once.
+- Limits of 35 and 45 are positive here. Choosing one of them now would be choosing after seeing the answer, and +0.03 R is no evidence either.

@@ -211,6 +211,8 @@ Current as of Phase 13 (2026-12-22). Only implemented behaviour is described as 
   same history needs a higher bar each time. The research chooses on 2020-2021 and looks at 2022-2026 once per idea.
 - Published strategies were rebuilt from their descriptions. Where a page does not give every setting, the usual
   value is used and named; the result may differ from the author's own script.
+- The ATLAS score in the bot can differ from the one on the dashboard: no 1D vote, about 360 instead of 499 candles for the vote of
+  4H, and candles of the bot's own store. `atlas` was stopped after its first test; the dashboard itself was not judged.
 - **A stop that a strategy moves exists in the backtest only.** Before such a strategy could trade on paper, the live
   process has to learn it. Until then the Risk Engine refuses its trades. The signal replay skips it.
 - A full study takes about an hour on four cores, most of it for the 42 neighbouring settings.

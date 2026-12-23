@@ -1,5 +1,17 @@
 # TEST REPORT
 
+## The ATLAS score on 2H — 2026-12-23
+
+| Check | Result |
+|---|---|
+| `pytest` on Python 3.13 and 3.12 | 2000 passed on each (43 new) |
+| ruff, mypy --strict | clean |
+| Score, ATR, stop and reduction against the original JavaScript | No difference on 382 synthetic candles (kept as a test) and 5,364 stored candles of eight coins |
+| Planted mistakes | 21 that change something: 18 found at once, 3 missed at first (a candle not yet closed, the line of the other side, one candle too many) and each got a test |
+| `atlas 1.0.0`, 2020-06 to 2021-12, real engine | **Stopped**: 327 trades, −0.07 R; two of six neighbours positive |
+
+Not verified: the score next to the live dashboard at the same moment.
+
 ## Watching without trades — 2026-12-22
 
 | Check | Result |
