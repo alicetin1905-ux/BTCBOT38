@@ -483,3 +483,40 @@ Why the quick calculation looked better (looked at afterwards, nothing changed b
   confirmation. The +0.03 R in the table above came from April and May 2020, before the engine starts.
 - The confirmation costs a little as well: +0.09 R becomes +0.03 R with all coins at once.
 - Limits of 35 and 45 are positive here. Choosing one of them now would be choosing after seeing the answer, and +0.03 R is no evidence either.
+
+## Round 7 — funding rates (chosen by the owner, 2026-12-23)
+Every idea so far used prices only. The funding rate says something else: how much one side pays to hold its positions.
+
+### What history exists
+| Data | Source | Reach |
+|---|---|---|
+| Funding rate | Binance USDT perpetuals, [public monthly files](https://data.binance.vision/), each checked against its checksum | All eight coins, from January 2020 (SOL from September 2020), every 8 hours, no gap to the end of 2021 |
+| Open interest, long/short accounts | The same site | BTC from September 2020, the others from December 2021. **Too short to choose on 2020-2021, so not used** |
+| Bybit's own funding and open interest | REST only | Blocked on the development machine |
+
+**The rates are those of Binance, the prices those of Bybit.** The two are related but not equal. Before a strategy could use Bybit's rate in the bot, the
+two have to be compared. The files are used for research here and are not in this repository.
+
+### What others found
+- A high price for holding LONG [is followed by crashes more often](https://www.bis.org/publ/work1087.pdf) (BIS working paper 1087). That is about futures with an end date, close to funding.
+- Private tests of "extreme funding, so take the other side" contradict each other: [one](https://askrubyai.github.io/blog/posts/2026-02-14-funding-rate-contrarian) finds the reverse for BTC, and later
+  [no proof](https://askrubyai.github.io/blog/posts/2026-02-26-funding-walkforward-bootstrap/index.html) either way.
+
+### The ideas, fixed before any result
+"Rank" is the share of the last 90 days (270 payments) in which the average rate of the same length was lower. No signal before 90 days exist. A rate
+counts from its own payment on; entry at the open of the 5M candle that starts 5 minutes later, or after the named close if that is later.
+ATR(14) of 4H, stop 2.5 ATR, the bot's own targets and stop moves. The numbers are my own choice.
+
+| Id | Idea | Entry | Neighbours |
+|---|---|---|---|
+| `crowd` | When one side pays an extreme price, the other side wins | The rank of the 3-day average becomes 95% or higher: SHORT. 5% or lower: LONG | 90%, 97.5% |
+| `trapped` | The crowd is on one side and the price turns against it | The rank of the 3-day average was 90% or higher at one of the last nine payments, and a 4H candle closes below the lowest low of the 20 before: SHORT. Mirrored (10%, highest high): LONG | 80%, 95% |
+| `cooldrift` | A trend goes on when the crowd is not in it yet | The signal of `drift` (28 and 7 days), LONG only if the rank of the 7-day average is 50% or lower, SHORT only if it is 50% or higher | 35%, 65% |
+| `carry` | Coins that are cheap to hold do better than expensive ones | Monday 00:00, at least three coins: LONG the lowest 7-day average, SHORT the highest | 3, 14 days |
+
+- **Only the bot's own exit.** Another exit was allowed for the Chandelier strategy only, and each extra variant is one more chance of luck.
+- Costs as in the rounds before, with 0.01% funding always paid. The result with the real rates, paid or received, is given beside it and decides nothing.
+- Rules as before: at least 60 trades, positive with the main setting and both neighbours, in both halves, better than any moment, without the five
+  best trades, and with at most two positions at once. New, after `atlas`: the last one also over the months of the real engine, from June 2020.
+- This is the seventh look at the same period, with 27 ideas in total. If several pass, the one with the highest average divided by its standard error goes
+  on, as the only one. If none passes, none is tested further.
