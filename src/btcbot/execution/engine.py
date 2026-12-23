@@ -349,6 +349,32 @@ class PaperEngine:
         self._machine.move(o.proposal_id, S.CANCELLED, at, why, _ACTOR, Facts(order=o))
         del b.trades[o.proposal_id]
 
+    def tighten(self, symbol: str, level: Decimal, at: datetime) -> bool:
+        """Move the stop of a trade without targets to the line of its strategy, known at ``at``.
+
+        Only ever towards the price: a level further away changes nothing. It counts from the
+        next step; a price already beyond it closes the trade at the open."""
+        b = self._b
+        pos = b.positions.get(symbol)
+        if pos is None or pos.take_profits:
+            raise ExecutionError(f"{symbol} has no position without targets")
+        last = b.marks[symbol][1]
+        if at < last:
+            raise ExecutionError(f"a stop at {at} cannot change the past before {last}")
+        s, tick = sign(pos.direction), b.trades[pos.proposal_id].instrument.tick_size
+        level = floor_to(level, tick) if s > 0 else ceil_to(level, tick)
+        if level <= 0 or s * (level - pos.current_stop_loss) <= 0:
+            return False
+        try:
+            with self._repo.change(b.version, b.equity, at):
+                b.positions[symbol] = pos = _with(pos, {"current_stop_loss": level})
+                self._repo.save_position(pos)
+            b.version += 1
+        except BaseException:
+            self._book = None  # half changed: read again before the next use
+            raise
+        return True
+
     # -------------------------------------------------------------- a step
     def step(
         self,
@@ -453,7 +479,7 @@ class PaperEngine:
                 maker = True
             else:
                 return False
-        if s * (p.take_profits[0] - price) <= 0:
+        if p.take_profits and s * (p.take_profits[0] - price) <= 0:
             return drop("the price moved away before the entry")
         held = [h.at_risk(costs) for h in (*self._held(b), *self._waiting(b, but=m.symbol))]
         account = self._snapshot(b, m.start, self._reserved(b, but=m.symbol))
@@ -532,7 +558,13 @@ class PaperEngine:
         facts = Facts(order=o, position=pos)
         self._machine.move(p.proposal_id, S.OPEN, m.start, why, _ACTOR, facts)
         self._repo.save_order(o)
-        parts = split(q, self._cfg.take_profit.close_fractions, x.instrument.qty_step)
+        levels, parts, kinds = (
+            p.take_profits,
+            tuple[Decimal, ...](),
+            _TARGETS[: len(p.take_profits)],
+        )
+        if levels:
+            parts = split(q, self._cfg.take_profit.close_fractions, x.instrument.qty_step)
         b.targets[p.symbol] = [
             PaperOrder(
                 order_id=f"{p.proposal_id}/{purpose.value}",
@@ -548,10 +580,12 @@ class PaperEngine:
                 status=OrderStatus.PENDING,
                 created_at=m.start,
             )
-            for (purpose, _), part, level in zip(_TARGETS, parts, p.take_profits, strict=True)
+            for (purpose, _), part, level in zip(kinds, parts, levels, strict=True)
         ]
         for t in b.targets[p.symbol]:
             self._repo.save_order(t)
+        if not levels:
+            del b.targets[p.symbol]  # as after a restart
         self._repo.save_position(pos)
 
     # ---------------------------------------------------------------- money
@@ -667,6 +701,8 @@ class PaperEngine:
                 level = pos.current_stop_loss if gap is None else gap
                 self._close(b, m, P.STOP, level, costs.exit(pos.direction, level), costs.fee)
                 return
+            if not pos.take_profits:
+                return  # only the stop ends this trade
             target = b.targets[m.symbol][0]
             assert target.limit_price is not None
             if limit or s * (best - target.limit_price) <= 0:
@@ -716,6 +752,7 @@ class PaperEngine:
 
     def _next_stop(self, pos: PaperPosition, o: PaperOrder, tick: Decimal, costs: Costs) -> Decimal:
         """A stop only ever moves in the direction of the trade."""
+        assert pos.take_profits  # a target was filled
         c, s, tp1 = self._cfg.take_profit, sign(pos.direction), pos.take_profits[0]
         new = pos.current_stop_loss
         if o.purpose is P.TP1 and c.breakeven_after_tp1:
@@ -789,7 +826,7 @@ class PaperEngine:
         return pos
 
     def _finish(self, b: _Book, m: MarketStep, pos: PaperPosition, o: PaperOrder, why: str) -> None:
-        for t in b.targets.pop(m.symbol):
+        for t in b.targets.pop(m.symbol, []):
             ended = {"status": OrderStatus.CANCELLED, "reason": "the position was closed"}
             self._repo.save_order(_with(t, ended))
         del b.positions[m.symbol]

@@ -17,6 +17,8 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from btcbot.backtest import metrics, watch
+from btcbot.backtest.simulate import Simulation
 from btcbot.committee.engine import Committee
 from btcbot.contracts.analysis import MicrostructureAssessment
 from btcbot.contracts.committee import AgentRole, CallStage
@@ -33,7 +35,9 @@ from btcbot.contracts.operations import (
     StrategyNote,
 )
 from btcbot.contracts.paper import AccountKind
+from btcbot.contracts.research import BacktestSegment, EquityPoint
 from btcbot.contracts.supervision import SupervisorVerdict
+from btcbot.contracts.watching import WatchPeriod, WatchResult
 from btcbot.core.time import from_epoch_ms, local_date, to_epoch_ms, utc_now
 from btcbot.events.registry import enabled_sources
 from btcbot.quant.series import Bars
@@ -46,6 +50,9 @@ from btcbot.storage.event_repo import EventRepository
 from btcbot.storage.live_repo import MICRO, TICKER, VIEW, LiveRepository
 from btcbot.storage.market_repo import MarketRepository
 from btcbot.storage.memory_repo import MemoryRepository
+from btcbot.storage.paper_repo import PaperRepository
+from btcbot.storage.watch_repo import WatchRepository
+from tests.backtest_helpers import trade
 from tests.committee_helpers import Scripted, ai_cfg, by, make_snapshot, signal
 from tests.event_helpers import healthy, macro, report
 from tests.memory_helpers import record, result, review_of
@@ -264,6 +271,38 @@ def meeting(path: Path, at: datetime) -> None:
             asyncio.run(c.decide(s))
 
 
+def watched(conn: sqlite3.Connection, now: datetime) -> None:
+    """Two watched strategies: one with a result, one that has only just started."""
+    repo, start = WatchRepository(conn), now - timedelta(days=3)
+    w = next(w for w in watch.register(repo, CFG, start) if w.strategy_id == "drift")
+    sim = Simulation(start, floor5(now), ending_balance=D("2010"), max_drawdown_pct=0.5)
+    sim.trades = [
+        trade(r, start + timedelta(hours=5 * n), strategy_id="drift", position_id=f"watched {n}")
+        for n, r in enumerate((1.5, -1.0, 0.5))
+    ]
+    sim.equity = [EquityPoint(day=now.date(), equity=D("2010"), drawdown_pct=0.5)]
+    period = {"start": w.started_at, "end": floor5(now), "judged_at": now, "evaluations": 9}
+    repo.add_period(
+        w,
+        WatchPeriod.model_validate(
+            {**period, "watch_id": w.watch_id, "missing_bars": 2, "errors": {"drift: X": 1},
+             "code": "synthetic"}
+        ),
+        [],
+    )  # fmt: skip
+    figures = metrics.result(
+        sim, CFG, run_id=w.watch_id, strategy=("drift", "1.0.0"), data_id="synthetic",
+        code="synthetic", segment=BacktestSegment.FULL, limitations=(),
+    )  # fmt: skip
+    still = PaperRepository(conn).positions()[-1]
+    repo.put_result(
+        WatchResult(
+            watch_id=w.watch_id, until=floor5(now), calculated_at=now, result=figures,
+            trades=tuple(sim.trades), open_positions=(still,),
+        )
+    )  # fmt: skip
+
+
 def build_world(path: Path, now: datetime) -> None:
     now = now.astimezone(UTC)
     at, last = now - timedelta(seconds=1), floor5(now)
@@ -328,6 +367,7 @@ def build_world(path: Path, now: datetime) -> None:
                 proposal(proposal_id="open", created_at=at), at, SupervisorVerdict.REDUCE_RISK
             )
         )
+        watched(conn, now)
         day = period_of(PeriodKind.DAILY, local_date(now, ZONE) - timedelta(days=1), ZONE)
         make(conn, CFG, day, now)
     meeting(path, now - timedelta(minutes=2))

@@ -50,6 +50,8 @@ def follow(
     assert s.stop_loss is not None
     assert s.setup_id is not None
     assert s.regime is not None
+    if len(s.take_profits) != 3:
+        return "no targets: the exit exists in the backtest only"
     d = _ONE if s.action.value == Direction.LONG.value else -_ONE
     costs, step = CostModel.of(cfg), bars.timeframe.duration
     first, n = bars.find(s.as_of), bars.closed_by(end)

@@ -28,6 +28,7 @@ from btcbot.storage import db as database
 from btcbot.storage.db import connect
 from btcbot.storage.live_repo import TICKER, LiveRepository
 from btcbot.storage.paper_repo import PaperRepository
+from btcbot.storage.watch_repo import WatchRepository
 from btcbot.watchdog.checks import examine
 from tests import ts_types
 from tests.dashboard_helpers import CFG, COINS, build_world, floor5, ticker
@@ -71,7 +72,7 @@ SCREEN = {
     "strategies": "Strategies", "trading": "Trading", "risk": "Risk",
     "structure": "Structure", "liquidity": "Liquidity", "orderflow": "OrderFlow",
     "btc": "Btc", "events": "Events", "memory": "Memory", "supervisor": "Supervisor",
-    "system": "System", "reports": "Reports",
+    "system": "System", "reports": "Reports", "watching": "Watching",
 }  # fmt: skip
 
 
@@ -451,6 +452,37 @@ def test_a_signal_without_approval_is_no_trade(world: Path) -> None:
     assert eth["take_profits"] == ["103", "105", "107"]
     sol = next(r for r in rows if r["symbol"] == "SOLUSDT")
     assert "synthetic failure" in sol["reasons"]
+
+
+def test_watched_strategies_are_shown_apart_and_as_hypothetical(world: Path) -> None:
+    d = ask(client(world), "watching")["data"]
+    drift, other = d["watched"]
+    assert (drift["strategy_id"], other["strategy_id"]) == ("drift", "chandelier")
+    r = drift["result"]
+    assert (r["trades"], drift["needed_trades"], r["enough"]) == (3, 100, False)
+    assert r["expectancy_r"] == pytest.approx(1 / 3)
+    assert r["average_without_best_5"] is None
+    assert [t["net_r"] for t in drift["trades"]] == ["0.5", "-1.0", "1.5"]  # newest first
+    assert (len(drift["open"]), drift["missing_bars"], drift["errors"]) == (1, 2, 1)
+    assert (other["until"], other["result"], other["trades"]) == (None, None, [])
+    assert "no order was placed" in d["note"]
+    # Nothing of it is in the figures of the strategy, the account or the approval.
+    strategies = ask(client(world), "strategies")["data"]["strategies"]
+    row = next(s for s in strategies if s["strategy_id"] == "drift")
+    assert (row["paper"]["trades"], row["may_give_candidates"], row["study"]) == (0, False, None)
+    trading = ask(client(world), "trading")["data"]
+    assert not any("watched" in p["position_id"] for p in trading["closed"])
+
+
+def test_a_new_result_of_a_watch_reaches_the_screen(desk: Path) -> None:
+    c = client(desk)
+    before = ask(c, "watching")["version"]
+    with closing(connect(str(desk))) as conn:
+        repo = WatchRepository(conn)
+        r = repo.result(repo.newest()["drift"].watch_id)
+        assert r is not None
+        repo.put_result(r.model_copy(update={"until": r.until + timedelta(minutes=5)}))
+    assert ask(c, "watching")["version"] != before
 
 
 def test_what_became_of_every_candidate(world: Path, tmp_path: Path) -> None:

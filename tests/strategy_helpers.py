@@ -30,7 +30,7 @@ from btcbot.data.resample import resample
 from btcbot.quant.analysis import analyse
 from btcbot.quant.series import Bars
 from btcbot.strategies.base import Module
-from btcbot.strategies.context import History, StrategyContext
+from btcbot.strategies.context import Frame, History, StrategyContext
 from tests.quant_helpers import START, candle
 
 SYM = "BTCUSDT"
@@ -86,6 +86,37 @@ def _history(bars: tuple[Bar, ...]) -> History:
     )
 
 
+@lru_cache(maxsize=64)
+def _leader(bars: tuple[Bar, ...]) -> Frame | None:
+    c5 = candles(bars)
+    end = c5[-1].close_time
+    x = resample(c5, Timeframe.H1, end, end)
+    if not x:
+        return None
+    t = x[-1].close_time
+    return (
+        History({("BTCUSDT", Timeframe.H1): analyse(Bars.from_candles(x), cfg().quant)}, cfg())
+        .at("ETHUSDT", t, lambda d: None)
+        .leader
+    )
+
+
+def leader(bars: Sequence[Bar], factor: float = 4) -> Frame | None:
+    """Bitcoin beside a coin: quiet waves of its own, and in the last closed 1H candle
+    ``factor`` ATR in the direction of the coin."""
+    n = len(bars) // 12 * 12
+    out = wave(n, 1000, 3, 48)
+    if n >= 24:
+        up = 1 if bars[n - 1][3] > bars[n - 12][0] else -1
+        step = up * factor * 4 / 12
+        p = out[n - 13][3]
+        for k in range(12):
+            q = p + step
+            out[n - 12 + k] = (p, max(p, q) + 0.5, min(p, q) - 0.5, q, 10)
+            p = q
+    return _leader(tuple(out))
+
+
 def history(bars: Sequence[Bar]) -> History:
     return _history(tuple(bars))
 
@@ -127,7 +158,8 @@ def context(
     h = history(bars)
     t = START + len(bars) * timedelta(minutes=5)
     ctx = h.at(SYM, t, lambda d: btc_view(d, t, **(btc or {})))
-    return replace(ctx, regime=regime(t, primary, *secondary), missing=(), **over)
+    given = {"leader": leader(bars), **over}
+    return replace(ctx, regime=regime(t, primary, *secondary), missing=(), **given)
 
 
 def flow(t: Any, mid: float, lean: float = 0.6, **over: Any) -> MicrostructureAssessment:
@@ -244,3 +276,47 @@ def trend_long() -> list[Bar]:
     rise = _rise(32, 96, 6, 14)
     p = rise[-1][3]
     return rise + moves([(0, p), (5, p + 2.6)]) + [(p + 2.6, p + 5.4, p + 2.5, p + 5.2, 20)]
+
+
+def drift_long() -> list[Bar]:
+    """Thirty days: down for three weeks, up in the last, and the 4H candle that has just closed
+    is the first above the price of four weeks ago."""
+    points = [(0, 1000.0), (576, 1000.0), (6000, 960.0), (8592, 992.0), (8640, 1006.0)]
+    out: list[Bar] = []
+    for i, (o, _, _, c, v) in enumerate(moves(points)):
+        a, b = (6 * math.sin(2 * math.pi * k / 48) for k in (i, i + 1))
+        out.append((o + a, max(o + a, c + b) + 0.4, min(o + a, c + b) - 0.4, c + b, v))
+    p = out[-1][3]
+    return [*out, (p, p + 0.5, p - 0.6, p - 0.4, 10), (p - 0.4, p + 1.6, p - 0.5, p + 1.5, 40)]
+
+
+def superflip_long() -> list[Bar]:
+    """Rising for eleven days, a setback that turns Supertrend on 1H, and an hour that turns it
+    back while the price is above the long average."""
+    out = _rise(27, 120, 6, 10)
+    p = out[-1][3]
+    out += moves([(0, p), (120, p - 38), (156, p - 36)])
+    out += moves([(0, p - 36), (12, p - 6)], volume=30)
+    q = out[-1][3]
+    return [*out, (q, q + 0.5, q - 0.6, q - 0.4, 10), (q - 0.4, q + 1.6, q - 0.5, q + 1.5, 60)]
+
+
+def chandelier_long() -> list[Bar]:
+    """Sixteen days down, then up until the 4H close that turns the Chandelier Exit to LONG."""
+    points = [(0, 1000.0), (4608, 920.0), (4608 + 12 * 48, 992.0)]
+    out: list[Bar] = []
+    for i, (o, _, _, c, v) in enumerate(moves(points)):
+        a, b = (5 * math.sin(2 * math.pi * k / 48) for k in (i, i + 1))
+        out.append((o + a, max(o + a, c + b) + 0.4, min(o + a, c + b) - 0.4, c + b, v))
+    out = out[: 4608 + 7 * 48]
+    p = out[-1][3]
+    return [*out, (p, p + 0.5, p - 0.6, p - 0.4, 10), (p - 0.4, p + 1.6, p - 0.5, p + 1.5, 40)]
+
+
+def follow_long() -> list[Bar]:
+    """Ten days of waves; in the last hour the coin rises a little, Bitcoin a lot."""
+    out = wave(2880, 1000, 6, 96)
+    p = out[-1][3]
+    out += moves([(0, p), (12, p + 1.5)])
+    p = out[-1][3]
+    return [*out, (p, p + 0.5, p - 0.6, p - 0.4, 10), (p - 0.4, p + 1.6, p - 0.5, p + 1.5, 40)]

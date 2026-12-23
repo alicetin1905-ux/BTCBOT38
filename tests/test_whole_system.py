@@ -149,6 +149,7 @@ def test_from_exchange_messages_to_the_report(tmp_path: Path) -> None:
     # On to the first target, through a day of reports, to the last one.
     pos = next(x for x in w.paper.positions if x.symbol == BTC)
     assert pos.entry_price > p.entry_price  # a buyer pays the spread and the slippage
+    assert pos.take_profits
     asyncio.run(w.run(60, pos.take_profits[0] + 1))
     asyncio.run(w.run(10))
     after = next(x for x in w.paper.positions if x.symbol == BTC)

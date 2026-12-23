@@ -16,6 +16,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
 from btcbot.backtest.identity import SIGNAL_CODE, code_digest, data_digest, sha
@@ -52,6 +53,14 @@ OWN_CHANGES: dict[str, dict[str, tuple[Any, ...]]] = {
         "min_relative_volume": (1.25, 1.5, 1.75),
         "max_extension_atr": (0.75, 1.0, 1.25),
     },
+    "drift": {"lookback_bars": (120, 168, 240), "stop_atr": (1.75, 2.25, 2.75)},
+    "superflip": {"factor": (2.0, 3.0, 4.0), "stop_atr": (2.25, 2.75, 3.25)},
+    "chandelier": {
+        "atr_bars": (14, 18, 22),
+        "factor": (3.0, 4.0, 5.0),
+        "zlsma_bars": (28, 38, 50),
+    },
+    "follow": {"min_btc_atr": (1.5, 2.0, 3.0), "stop_atr": (1.25, 1.75, 2.25)},
 }
 
 
@@ -90,6 +99,11 @@ def slots(cfg: AppConfig, neighbours: bool = True, only: str | None = None) -> d
             continue
         for section, changes in (("common", SHARED_CHANGES), (cls.id, OWN_CHANGES[cls.id])):
             for name, values in changes.items():
+                # A setting that changes nothing would count as a stable neighbour.
+                if name == "min_room_r" and not cls.needs_room:
+                    continue
+                if name == "stop_buffer_atr" and cls.trails:
+                    continue  # the stop is the line itself
                 for v in values:
                     raw = cfg.model_dump()
                     if float(raw["strategies"][section][name]) == v:
@@ -110,14 +124,22 @@ def windows(start: datetime, end: datetime, days: int) -> list[tuple[datetime, d
 
 
 def analyses(
-    repo: MarketRepository, cfg: AppConfig, symbols: Sequence[str], start: datetime, end: datetime
+    repo: MarketRepository,
+    cfg: AppConfig,
+    symbols: Sequence[str],
+    start: datetime,
+    end: datetime,
+    have: Mapping[Key, Analysis] = MappingProxyType({}),
 ) -> dict[Key, Analysis]:
-    """The candles that open in [start, end) and close by ``end``. A coin without any is absent."""
+    """The candles that open in [start, end) and close by ``end``. A coin without any is absent.
+    ``have``: analyses of the same period, to use again."""
     tfs = cfg.timeframes
     own = (tfs.regime, tfs.trend, tfs.setup, tfs.momentum, tfs.entry)
     want: list[Key] = [(BTC, tf) for tf in REQUIRED] + [(s, tf) for s in symbols for tf in own]
-    out: dict[Key, Analysis] = {}
+    out: dict[Key, Analysis] = {k: have[k] for k in want if k in have}
     for sym, tf in dict.fromkeys(want):
+        if (sym, tf) in out:
+            continue
         candles = repo.get_candles(sym, tf, start, end - tf.duration + timedelta(milliseconds=1))
         if candles:
             out[(sym, tf)] = analyse(Bars.from_candles(candles), cfg.quant)

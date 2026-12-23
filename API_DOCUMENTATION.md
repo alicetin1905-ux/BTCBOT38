@@ -34,7 +34,7 @@ strings so they round-trip exactly.
 ```
 
 ### `GET /api/v1/tournament`
-The four strategies with version, permitted regimes, status, passed stages and whether they may
+The strategies with version, permitted regimes, status, passed stages and whether they may
 give candidates, plus the newest stored replay (`TournamentRun`, see DATA_DICTIONARY.md). The
 database is opened read-only. Without a database or a run: `status` and `latest_run` are `null`.
 ```json
@@ -66,6 +66,7 @@ One part of the dashboard. `symbol` matters for `structure`, `liquidity`, `order
 | `scanner` | Every coin: decision, signal, levels, cost, BTC influence, order book, event risk and all reasons |
 | `committee` | The last 50 decisions, and the newest in full: agents, debate, disagreements, veto |
 | `strategies` | Status, validation stages and study results per version, and results on paper, apart |
+| `watching` | Strategies followed without trades: since when, hypothetical figures, trades and open positions, what is missing |
 | `trading` | Open positions, waiting orders, closed trades and their figures |
 | `risk` | Balance, equity, margin, open risk, limits, lock, exposure and the equity curve |
 | `structure`, `liquidity`, `orderflow`, `btc` | The analysis of one coin |

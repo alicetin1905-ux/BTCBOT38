@@ -108,13 +108,16 @@ def test_every_decision_of_a_study_is_remembered(
     assert max(asked) <= run.period_end
     records = _all(conn)
     assert got["decisions"] == len(records) > 0
-    trades = sum(len(journals[s.strategy_id]) for s in run.strategies)
+    # A trade that ends at a moving stop is not rebuilt: its decisions are left out, and it says so.
+    kept = [s.strategy_id for s in run.strategies if s.strategy_id != "chandelier"]
+    trades = sum(len(journals[k]) for k in kept)
     assert trades > 0
     assert sum(r.kind.value == "TRADE" for r in records) >= trades
     # Offered again every five minutes: the first refusal is kept, and the entry if it came.
     kinds = Counter((r.setup_id, r.kind.value) for r in records)
     assert set(kinds.values()) == {1}
     assert "REJECTED" in {k for _, k in kinds}
+    assert "chandelier" not in {r.strategy_id for r in records}
     assert {r.source for r in records} == {source_of(run.run_id)}
     assert all(START <= r.as_of < run.period_end for r in records)
     assert all(r.features.rsi is not None and r.features.trend_4h for r in records)
@@ -142,7 +145,7 @@ def test_every_decision_of_a_study_is_remembered(
     memory = MemoryRepository(conn)
     results = memory.outcomes(END, None)
     assert sorted(o.net_r for o in results.values() if o.filled) == sorted(
-        t.net_r for s in run.strategies for t in journals[s.strategy_id]
+        t.net_r for k in kept for t in journals[k]
     )
     everything = [o for a in (*Alternative, None) for o in memory.outcomes(END, a).values()]
     assert max(o.known_at for o in everything) <= run.period_end

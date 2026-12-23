@@ -1,5 +1,33 @@
 # TEST REPORT
 
+## Watching without trades — 2026-12-22
+
+| Check | Result |
+|---|---|
+| `pytest` on Python 3.13 and 3.12 | 1957 passed on each (44 new) |
+| ruff, mypy --strict, tsc | clean |
+| Same signals as the study: four periods of two days from 2023 to 2025, four coins, judged in 5 parts | All 122 signals of both strategies at the same moments, coins and directions. The one compared in full differs by 0.00000001 in its stop, because the average of 60 days starts at another hour |
+| Planted mistakes | 18 of 18 found. One was missed at first (a result that used candles after the last judged close) and got a test |
+| Live streams, 95 seconds over a 5M close, database of the development machine | Three and a third days caught up in 97 seconds; it stopped at the first missing candle. The market scan of ten coins at the same time took 27 seconds, none skipped |
+| Paper account, proposals, strategy status | Compared table by table before and after: unchanged |
+| Browser, light, dark and phone width | Every number shown is in the answer of the API |
+
+Not verified: a watch of days or weeks, and the funding rates over REST (blocked on the development machine; tested with an invented
+answer). There is no result yet, and none is claimed.
+
+## Research after Phase 13 — 2026-12-22
+
+| Check | Result |
+|---|---|
+| `pytest` on Python 3.13 and 3.12 | 1913 passed on each |
+| ruff, mypy --strict | clean |
+| `drift 1.0.0`, complete validation | **REJECTED**: 285 trades, +0.076 R, may be chance; drawdown 48% |
+| `chandelier 1.0.0`, complete validation | **REJECTED**: 286 trades, +0.161 R, 0.00 R without one trade; drawdown 64% |
+| `follow 1.0.0`, complete validation | **REJECTED**: 249 trades, −0.081 R; drawdown 54% |
+| `superflip 1.0.0` | Stopped after 2020-2021: 215 trades, −0.10 R |
+
+No strategy is approved. Rules, figures and the ideas that never reached the engine: [RESEARCH_LOG.md](RESEARCH_LOG.md).
+
 ## After 0.13.0 — the owner's computer (macOS) — 2026-12-22
 
 | Check | Result |

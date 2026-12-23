@@ -37,6 +37,7 @@ What is left out is named in every result: AI committee (D-096), order book, eve
 | Stop and target in one bar | Stop first (`STOP_FIRST`, the only accepted value) |
 | Gap beyond the stop | Filled at the open |
 | Target | Must be traded through; filled at its own price |
+| Moving stop | For a strategy without targets: its line, from the close of the candle that gives it, only towards the price. A line already passed is filled at the next open |
 | Limit entry | Must be traded through; expires otherwise. Studied as a separate scenario |
 | Fees | Taker fee on every market fill and on targets |
 | Slippage | The larger of 2 bps and half the assumed spread plus market impact from earlier bars (D-099) |
@@ -64,7 +65,8 @@ The limits are in `[validation]`. They were fixed and committed before the first
 - **Walk-forward:** 90 days training, 30 validation, 30 test, moving 30 days at a time. The best set in
   training is used only if it also beats the standard set in validation. Only trades that had closed
   by the end of a window count for the choice.
-- **Neighbours:** 42 sets with one changed parameter each, fixed in code (D-103).
+- **Neighbours:** sets with one changed parameter each, fixed in code (D-103). A setting that changes nothing for a
+  strategy is left out, because it would count as proof of stability.
 - **Overfitting:** probability of backtest overfitting (all ways to split 10 periods in two), and the
   Sharpe ratio corrected for the number of attempts.
 - **Monte Carlo:** 5,000 histories of whole weeks drawn with replacement, with costs up to twice as high.

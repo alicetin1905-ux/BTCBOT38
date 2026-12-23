@@ -185,12 +185,12 @@ Windows use the arrival time. "Median" is over the kept book history (300 s, sam
 ## Trading (`contracts/trading.py`)
 | Contract | Key fields | Invariants |
 |---|---|---|
-| StrategySignal | strategy id/version, snapshot_id, action, regime, setup_id, entry, stop, take_profits, invalidation, risk, without, evidence | NO_TRADE has no levels; LONG/SHORT need levels, invalidation, setup, regime, risk and a valid bracket. `without` names switched-off checks |
+| StrategySignal | strategy id/version, snapshot_id, action, regime, setup_id, entry, stop, take_profits, invalidation, risk, without, evidence | NO_TRADE has no levels; LONG/SHORT need a stop, three targets or none, invalidation, setup, regime, risk and a valid bracket. No targets: only the stop ends the trade. `without` names switched-off checks |
 | SignalRisk | stop distance (price, %, ATR), round-trip cost (bps, R), reward_to_risk, room_r | stop distance = distance between entry and stop. No size and no money |
-| TradeProposal | setup_id, without, direction (LONG/SHORT), order_type, entry, stop, tp1–3, committee/BTC/event scores, microstructure_state, evidence | valid bracket; computed `risk_per_unit` (1R) and `stop_distance_pct` |
+| TradeProposal | setup_id, without, direction (LONG/SHORT), order_type, entry, stop, three targets or none, committee/BTC/event scores, microstructure_state, evidence | valid bracket; computed `risk_per_unit` (1R) and `stop_distance_pct` |
 | RiskApproval | approved, risk_tier, risk_pct_applied, quantity, notional, leverage, required_margin, risk_amount, risk_budget, max_margin, max_notional, limited_by, waived, est_fees, est_slippage, checks, rejection_reasons, config_fingerprint | approve ⇒ all checks pass, qty > 0, nothing above its own limits, margin = notional/leverage, tier ≠ CRITICAL; reject ⇒ reasons given, qty 0 |
 | PaperOrder | execution_mode="paper", side, order_type, quantity, limit_price, reduce_only, purpose, status, expires_at, reason, filled_qty, avg_fill_price, fees | limit_price iff LIMIT; reduce_only iff not an entry; filled ≤ qty; FILLED ⇒ fully filled |
-| PaperPosition | execution_mode="paper", direction, state, entry, initial/current stop, tp1–3, initial/open qty, leverage, margin, realised_pnl, fees, funding, slippage, risk_at_entry, missing_funding, data_gaps | **stop never widened**; **open ≤ initial qty**; CLOSED ⇔ closed_at and qty 0 |
+| PaperPosition | execution_mode="paper", direction, state, entry, initial/current stop, three targets or none, initial/open qty, leverage, margin, realised_pnl, fees, funding, slippage, risk_at_entry, missing_funding, data_gaps | **stop never widened**; **open ≤ initial qty**; CLOSED ⇔ closed_at and qty 0 |
 | AccountSnapshot | execution_mode="paper", wallet_balance, unrealised_pnl, used/available margin, totals, start_of_day_equity, trading_day, trades_today, open_positions, daily_loss_locked | wallet = start + realised − fees − funding; computed `equity` = wallet + unrealised; computed `daily_pnl` |
 | StateTransition | entity_id, from_state, to_state, at, reason, actor | must be in `ALLOWED_TRANSITIONS` |
 
@@ -374,6 +374,15 @@ Migration `0009_live_views.sql` (Phase 12).
 | `period_reports` | report_id (content hash) | kind, period_start_ms, generated_at_ms, final (once per period), payload. No change or removal |
 
 Migration `0010_candidates.sql` (Phase 13): `candidate_outcomes`, one row per judged candidate. No change or removal.
+
+Migration `0011_watch.sql`: strategies followed without trades. **Hypothetical**, apart from every paper table.
+
+| Table | Key | Content |
+|---|---|---|
+| `watches` | watch_id (hash of strategy, version, rules, coins and start) | strategy_id, started_ms, payload (Watch JSON). No change or removal |
+| `watch_periods` | watch_id, start_ms | end_ms, payload: judged closes, errors, missing candles, hash of the code. Each starts where the last ended. No change or removal |
+| `watch_signals` | watch_id, as_of_ms, symbol | signal, btc (JSON). No change or removal |
+| `watch_results` | watch_id | until_ms, payload (WatchResult JSON): calculated again every hour and replaced |
 
 Order books, public trades and liquidations are not stored in the database. They are recorded
 on request to gzip files (below, D-045).

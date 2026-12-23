@@ -116,6 +116,9 @@ def remember_study(
     counts = {"decisions": 0, "results": 0, "alternatives": 0}
     for s in run.strategies:
         mine = ideas[s.strategy_id]
+        if any(not x.signal.take_profits for x in mine):
+            say(f"{s.strategy_id}: not remembered, the trade memory needs three targets")
+            continue
         look = market.look(
             {
                 (x.signal.strategy_id, x.signal.setup_id or "", x.signal.as_of): x

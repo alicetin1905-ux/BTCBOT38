@@ -12,6 +12,18 @@
 ### Added
 - `python -m tests.real_model`: asks the real model every kind of question once, committee and supervisor. It can
   never lead to a trade. The committee has a rehearsal mode for it (`decide(rehearse=True)`).
+- Four strategies from the research, none approved: `drift`, `superflip`, `chandelier` and `follow`. Three were
+  rejected by the complete validation, `superflip` stopped before it.
+- A strategy can have its own exit instead of three targets: a stop that follows its line, only towards the price. In
+  studies only; the Risk Engine has a 23rd check, `exit_supported`, that refuses it elsewhere.
+- Watching without trades: the market process follows `drift` and `chandelier` on live prices and shows what they would have
+  done, on the page "Strategies". Hypothetical, apart from the paper account; both stay rejected. Settings in `[watch]`.
+- Migration 0011 (four tables), API section `watching`.
+- RESEARCH_LOG.md: every idea with its rules, written before the result, also the ones that failed.
+### Changed
+- The room to the next zone is not required for strategies that decide on 4H or 1H candles; it is still reported.
+- BTC influence is calculated about four times faster, with the same results.
+- Neighbours that change nothing for a strategy no longer count as proof of stability.
 ### Documentation
 - Loading the first 65 days over REST, where Bybit's REST service answers: minutes instead of many gigabytes.
 

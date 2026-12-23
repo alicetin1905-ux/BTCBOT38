@@ -1126,3 +1126,19 @@ use a recorded fake provider. Live AI calls only after a provider decision.
 - **Blockers:** none for the program. For a paper trade: an approved strategy (there is none). Open: D-036.
 - **Exact next action:** let it run for weeks and look at the reports; then research for a better strategy with the
   challenger, one idea at a time, through every stage.
+
+### Session 18 — 2026-12-22 (research for a better strategy)
+- **Completed:** 22 ideas compared on 2020-2021, four built as strategies, three through the complete validation. A stop that
+  a strategy moves itself, in studies only (D-141).
+- **Result:** three rejected, one stopped. The system still answers NO TRADE.
+- **Tests:** 1913 passed on each; ruff and mypy clean.
+- **Blockers:** for a paper trade: an approved strategy (there is none). Open: D-036.
+- **Exact next action:** the owner chooses how the search goes on. New data says more than more ideas on the same history.
+
+### Session 19 — 2026-12-22 (watching without trades)
+- **Completed:** the owner chose to follow `drift` and `chandelier` on live prices without trades (D-145 to D-148). Rules
+  written first, then migration 0011, the calculation, the hourly work in the market process, and the dashboard.
+- **Result:** none yet. Both strategies stay rejected; the system still answers NO TRADE.
+- **Tests:** 1957 passed on each (44 new); ruff, mypy and tsc clean.
+- **Blockers:** for a paper trade: an approved strategy (there is none). Open: D-036.
+- **Exact next action:** the owner updates the program on their computer. No conclusion under 100 closed trades.

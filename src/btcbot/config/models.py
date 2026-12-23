@@ -646,12 +646,44 @@ class MomentumStrategyConfig(Contract):
     max_extension_atr: Decimal = Field(gt=0)
 
 
+class DriftStrategyConfig(Contract):
+    version: Version
+    lookback_bars: int = Field(ge=8, le=336)  # 4H; must fit in backtest.context_days
+    stop_atr: Decimal = Field(gt=0)  # before stop_buffer_atr
+
+
+class SuperflipStrategyConfig(Contract):
+    version: Version
+    atr_bars: int = Field(ge=2)
+    factor: Decimal = Field(gt=0)
+    stop_atr: Decimal = Field(gt=0)  # before stop_buffer_atr
+
+
+class ChandelierStrategyConfig(Contract):
+    version: Version
+    atr_bars: int = Field(ge=2)
+    factor: Decimal = Field(gt=0)
+    zlsma_bars: int = Field(ge=2)
+    max_stop_atr: Decimal = Field(gt=0)  # instead of the common one: the line is further away
+
+
+class FollowStrategyConfig(Contract):
+    version: Version
+    min_btc_atr: Decimal = Field(gt=0)  # one 1H candle of Bitcoin, close to close
+    max_share: Decimal = Field(gt=0, lt=1)  # of that, moved by the coin in its own ATR
+    stop_atr: Decimal = Field(gt=0)  # before stop_buffer_atr
+
+
 class StrategiesConfig(Contract):
     common: CommonStrategyConfig
     breakout: BreakoutStrategyConfig
     trend: TrendStrategyConfig
     sweep: SweepStrategyConfig
     momentum: MomentumStrategyConfig
+    drift: DriftStrategyConfig
+    superflip: SuperflipStrategyConfig
+    chandelier: ChandelierStrategyConfig
+    follow: FollowStrategyConfig
 
 
 class TournamentConfig(Contract):
@@ -717,6 +749,21 @@ class WatchdogConfig(Contract):
     max_spread_bps: float = Field(gt=0)
 
 
+class WatchConfig(Contract):
+    """Strategies that are followed on live prices without any trade, whatever their status."""
+
+    strategies: tuple[str, ...]
+    minutes: int = Field(ge=5)
+    wait_hours: int = Field(ge=1)
+
+    @field_validator("strategies")
+    @classmethod
+    def _once(cls, v: tuple[str, ...]) -> tuple[str, ...]:
+        if len(set(v)) != len(v):
+            raise ValueError("a strategy is watched once")
+        return v
+
+
 class ReportingConfig(Contract):
     timezone: str
 
@@ -758,6 +805,7 @@ class AppConfig(Contract):
     challenger: ChallengerConfig
     desk: DeskConfig
     watchdog: WatchdogConfig
+    watch: WatchConfig
     reporting: ReportingConfig
 
     @model_validator(mode="after")

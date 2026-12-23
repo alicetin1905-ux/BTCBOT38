@@ -88,6 +88,8 @@ _MARKS = {
     " (SELECT COUNT(*) FROM experiment_results)",
     "study": "SELECT (SELECT COUNT(*) FROM strategy_status) || '.' ||"
     " (SELECT COUNT(*) FROM validation_runs) || '.' || (SELECT COUNT(*) FROM backtest_runs)",
+    "watch": "SELECT (SELECT COUNT(*) FROM watches) || '.' ||"
+    " (SELECT COALESCE(SUM(until_ms), 0) FROM watch_results)",
     "reports": "SELECT COUNT(*) FROM period_reports",
     "health": "SELECT MAX(seq) FROM health_changes",
 }
@@ -97,6 +99,7 @@ DEPENDS: dict[str, tuple[tuple[str, ...], int]] = {
     "scanner": (("scan", "committee", "candidates"), 15),
     "committee": (("committee",), 0),
     "strategies": (("study", "paper"), 0),
+    "watching": (("watch",), 0),
     "trading": (("paper",), 30),
     "risk": (("paper",), 30),
     "structure": (("scan",), 30),

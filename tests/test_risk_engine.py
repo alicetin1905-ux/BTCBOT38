@@ -606,3 +606,15 @@ def test_a_study_names_what_it_waived_and_waives_nothing_else() -> None:
     a = Desk().submit(proposal(), events=event_view(EventRestriction.NO_TRADE.value))
     assert not a.approved
     assert a.checks["tier"] is False
+
+
+def test_only_a_study_accepts_a_trade_without_targets() -> None:
+    """The live process cannot move a stop along a line yet, so the trade would never end well."""
+    p, known = complete()
+    bare = p.model_copy(update={"take_profits": ()})
+    a = paper().submit(bare, **known)
+    assert not a.approved
+    assert a.checks["exit_supported"] is False
+    assert paper().submit(p, **known).approved
+    b = Desk().submit(proposal(take_profits=()))
+    assert b.approved and "exit_supported" in b.waived

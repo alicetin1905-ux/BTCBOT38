@@ -1,6 +1,6 @@
 """Strategy tournament CLI: ``python -m btcbot.tournament --db PATH <command>``.
 
-strategies   the four strategies, where they may operate, and their status
+strategies   the strategies, where they may operate, and their status
 signals      what every strategy says about one moment, with the reasons
 replay       all strategies on stored history, with journals and ablation
 leaderboard  the stored result of a run (default: the newest)

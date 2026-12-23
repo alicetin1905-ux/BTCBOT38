@@ -77,6 +77,7 @@ class BtcInfluenceEngine:
         self.shock = (
             ShockDetector(btc5, analyses.get((BTC, TF1H)), cfg) if btc5 is not None else None
         )
+        self._contexts: dict[tuple[datetime, tuple[str, ...]], BtcContext] = {}
 
     # --------------------------------------------------------------- BTC side
     @staticmethod
@@ -103,11 +104,18 @@ class BtcInfluenceEngine:
         return tuple(factors), missing
 
     def btc_context(self, t: datetime, live: tuple[str, ...] = ()) -> BtcContext:
+        """The state of BTC at ``t``: the same for every coin and direction."""
+        known = self._contexts.get((t, live))
+        if known is None:
+            known = self._contexts[(t, live)] = self._btc_context(t, live)
+        return known
+
+    def _btc_context(self, t: datetime, live: tuple[str, ...]) -> BtcContext:
         missing: list[str] = []
         snaps = {}
         for tf in REQUIRED:
             a = self.an.get((BTC, tf))
-            snap = a.as_of(t) if a is not None else None
+            snap = a.as_of(t, levels=False) if a is not None else None
             if snap is None:
                 missing.append(f"BTCUSDT {tf.value} data missing")
                 continue
@@ -301,7 +309,7 @@ class BtcInfluenceEngine:
         alt = self.an.get((target, TF1H))
         if alt is not None and target != BTC:
             rs = relative_strength(alt.bars, btc.bars, t, n)
-            sa, sb = alt.as_of(t), btc.as_of(t)
+            sa, sb = alt.as_of(t, levels=False), btc.as_of(t, levels=False)
             if rs is not None:
                 features["relative_strength_1h"] = rs
                 reasons.append(f"{target} vs BTC over {n}h: {rs:+.2%} (context, not scored)")

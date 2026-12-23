@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import itertools
 import random
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -520,6 +521,8 @@ def test_neighbours_differ_in_one_setting_only() -> None:
         assert base.parameter_hash() == cls(c).parameter_hash() or base.without
         near = {k: s for k, s in found.items() if k.startswith(cls.id + " ")}
         changes = SHARED_CHANGES | OWN_CHANGES[cls.id]
+        idle = [("min_room_r", not cls.needs_room), ("stop_buffer_atr", cls.trails)]
+        changes = {k: v for k, v in changes.items() if (k, True) not in idle}
         assert len(near) == sum(len(v) - 1 for v in changes.values())
         for k, s in near.items():
             a, b = base.parameters(), s.parameters()
@@ -582,3 +585,46 @@ def test_the_tape_ends_where_it_says() -> None:
     assert tape.step(ETH, T, D(1)) is None
     hourly = tape.hourly(ETH)
     assert hourly is not None and hourly.close_time(len(hourly.close) - 1) <= T
+
+
+# --------------------------------------------------- a stop that the strategy moves
+class _Line:
+    """A strategy whose line is known: the value of each 4H bar counts after its close."""
+
+    def __init__(self, levels: dict[datetime, float]) -> None:
+        self.levels = levels
+
+    def exit_line(self, bars: Any) -> Any:
+        return np.array([self.levels.get(t, np.nan) for t in bars.open_time])
+
+
+@pytest.mark.parametrize("side", ["LONG", "SHORT"])
+def test_a_line_moves_the_stop_from_the_close_of_its_candle(side: str) -> None:
+    s = 1 if side == "LONG" else -1
+
+    def row(a: float, b: float, c: float, d: float) -> Any:
+        return (a, b, c, d) if s > 0 else (200 - a, 200 - c, 200 - b, 200 - d)
+
+    start, four = datetime(2026, 6, 10, 12, tzinfo=UTC), timedelta(hours=4)
+    up = [row(100, 104.1, 99.9, 104)] + [row(104, 104.1, 103.9, 104)] * 60
+    repo = market({start: up})
+    fives = repo.get_candles(ETH, Timeframe.M5)
+    end = fives[-1].close_time
+    repo.upsert_candles(resample(fives, Timeframe.H4, end, end))
+    signal = idea(side, at=start).signal
+    risk = signal.risk
+    assert risk is not None
+    bare = signal.model_copy(
+        update={"take_profits": (), "risk": risk.model_copy(update={"reward_to_risk": ()})}
+    )
+    # The candle 12:00-16:00 says 102: that counts from 16:00. A line of the other side is no stop.
+    levels = {start: 100 + 2 * s, start - four: -(100 - s)}
+    lines: Any = {
+        "trend": _Line({t: s * abs(v) if v > 0 else -s * abs(v) for t, v in levels.items()})
+    }
+    (x,) = play([replace(idea(side, at=start), signal=bare)], repo, exits=lines).trades
+    assert x.exits == ("STOP",)
+    assert x.closed_at == start + 61 * M5 + M5  # 104 until 17:05, then the market is flat at 100
+    assert x.net_r == 0  # a gap from 104 to 100: filled at the open, not at 102
+    with pytest.raises(KeyError):
+        play([replace(idea(side, at=start), signal=bare)], repo)

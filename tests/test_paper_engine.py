@@ -1026,3 +1026,61 @@ def test_cli_and_api(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None
     capsys.readouterr()
     assert main(["--db", str(path), "history", "p1"]) == 0
     assert '"to_state": "CLOSED"' in capsys.readouterr().out
+
+
+# ------------------------------------------- a trade that ends at a moving stop
+@SIDES
+def test_without_targets_only_the_moving_stop_ends_the_trade(side: str) -> None:
+    k = opened(side=side, take_profits=())
+    s = 1 if side == "LONG" else -1
+
+    def line(away: float) -> bool:
+        return k.engine.tighten(ETH, D(100) + s * D(str(away)), k.now)
+
+    assert not [o for o in k.repo.orders() if o.purpose.value != "ENTRY"]
+    k.bar(*flip(side, 100, 120, 99, 119))  # far beyond every usual target
+    assert (k.state(), k.position().open_quantity) == (S.OPEN, 20)
+    assert not line(-3)  # further away than the stop of 2: refused
+    assert k.position().current_stop_loss == 100 - 2 * s
+    assert line(30)  # beyond the price: closes at the next open, not at the line
+    k.restart()
+    assert k.position().current_stop_loss == 100 + 30 * s
+    k.bar(*flip(side, 118, 119, 117, 118))
+    assert k.state() is S.CLOSED
+    assert k.equity == 2000 + 20 * 18
+
+
+@SIDES
+def test_the_stop_is_filled_at_the_line_it_was_moved_to(side: str) -> None:
+    k = opened(side=side, take_profits=())
+    s = 1 if side == "LONG" else -1
+    k.bar(*flip(side, 100, 112, 100, 111))
+    assert k.engine.tighten(ETH, D(100) + s * D("9.996"), k.now)
+    assert k.position().current_stop_loss == 100 + s * D("9.99")  # to the side of more room
+    k.audit()
+    assert not k.engine.tighten(ETH, D(100) + s * D("9.996"), k.now)  # nothing new
+    k.bar(*flip(side, 111, 112, 109, 110))
+    assert (k.state(), k.equity) == (S.CLOSED, 2000 + 20 * D("9.99"))
+
+
+def test_a_stop_cannot_be_moved_in_the_past_or_for_a_trade_with_targets() -> None:
+    k = opened(take_profits=())
+    with pytest.raises(ExecutionError, match="past"):
+        k.engine.tighten(ETH, D(99), k.now - timedelta(seconds=1))
+    with pytest.raises(ExecutionError, match="no position"):
+        k.engine.tighten("SOLUSDT", D(99), k.now)
+    with pytest.raises(ExecutionError, match="without targets"):
+        opened().engine.tighten(ETH, D(99), T + 2 * M5)
+
+
+def test_a_trade_without_targets_needs_one_minimum_order_not_three() -> None:
+    small = instrument(min_order_qty="15", qty_step="1")
+    assert not Desk().submit(proposal(), instrument=small).approved
+    assert Desk().submit(proposal(take_profits=()), instrument=small).approved
+
+
+def test_the_signal_replay_leaves_a_moving_stop_to_the_backtest() -> None:
+    s = signal(take_profits=(), risk={**signal().risk.model_dump(), "reward_to_risk": ()})  # type: ignore[union-attr]
+    bars = Bars.from_candles([candle(0, 100, 101, 99, 100)])
+    assert "backtest only" in str(follow(s, bars, bars.close_time(0), cfg(), {}))
+    assert propose(s, instrument(s.symbol), T).take_profits == ()

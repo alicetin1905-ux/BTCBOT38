@@ -40,7 +40,7 @@ class Tape:
         self._repo, self._cfg, self.end = repo, cfg, end
         self._blocks: OrderedDict[tuple[str, int], dict[datetime, Prices]] = OrderedDict()
         self._instruments: dict[tuple[str, int], Instrument | None] = {}
-        self._hourly: dict[str, Bars] = {}
+        self._slow: dict[tuple[str, Timeframe], Bars] = {}
         self._funding: dict[str, dict[datetime, Decimal]] = {}
 
     # ---------------------------------------------------------------- bars
@@ -137,12 +137,16 @@ class Tape:
     # ------------------------------------------------------ slow information
     def hourly(self, symbol: str) -> Bars | None:
         """All 1H bars; the Risk Engine only uses those closed at its decision."""
-        if symbol not in self._hourly:
-            bars = self._repo.get_candles(symbol, Timeframe.H1, end=self.end)
+        return self.bars(symbol, Timeframe.H1)
+
+    def bars(self, symbol: str, tf: Timeframe) -> Bars | None:
+        """All bars of a slow timeframe. The reader must use only those already closed."""
+        if (symbol, tf) not in self._slow:
+            bars = self._repo.get_candles(symbol, tf, end=self.end)
             if not bars:
                 return None
-            self._hourly[symbol] = Bars.from_candles(bars)
-        return self._hourly[symbol]
+            self._slow[(symbol, tf)] = Bars.from_candles(bars)
+        return self._slow[(symbol, tf)]
 
     def funding(self, symbol: str) -> dict[datetime, Decimal]:
         if symbol not in self._funding:
