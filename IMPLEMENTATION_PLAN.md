@@ -1149,3 +1149,9 @@ use a recorded fake provider. Live AI calls only after a provider decision.
 - **Tests:** 2000 passed on each (43 new); ruff and mypy clean.
 - **Blockers:** for a paper trade: an approved strategy (there is none). Open: D-036.
 - **Exact next action:** as session 19.
+
+### Session 21 — 2026-12-23 (funding rates)
+- **Completed:** the owner's computer runs the version with watching. Four ideas with funding rates tested on 2020-2021 (D-152, D-153).
+- **Result:** none goes on. No code changed. The system still answers NO TRADE.
+- **Blockers:** for a paper trade: an approved strategy (there is none). Open: D-036.
+- **Exact next action:** let the watch run. The dashboard should say "no result stored here" instead of "not tested yet".

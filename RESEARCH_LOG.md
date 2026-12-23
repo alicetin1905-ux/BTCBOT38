@@ -384,7 +384,7 @@ Sample size passes. Backtest, walk-forward, costs, Monte Carlo and regimes **fai
 **`follow 1.0.0` is REJECTED.** Final for this version.
 
 ## What the search says so far (2026-12-23)
-23 ideas on 2020-2021, three complete validations, none passed. The final test period has not been opened.
+27 ideas on 2020-2021 (round 7 with funding rates included), three complete validations, none passed. The final test period has not been opened.
 
 | Strategy | 2020-2021, real engine | 2022-2026, complete validation |
 |---|---:|---:|
@@ -522,3 +522,38 @@ ATR(14) of 4H, stop 2.5 ATR, the bot's own targets and stop moves. The numbers a
   best trades, and with at most two positions at once. New, after `atlas`: the last one also over the months of the real engine, from June 2020.
 - This is the seventh look at the same period, with 27 ideas in total. If several pass, the one with the highest average divided by its standard error goes
   on, as the only one. If none passes, none is tested further.
+
+### Result of the choosing period
+R after costs. "Real funding" replaces the fixed 0.01% by the rates of Binance. "Two at once" is from June 2020.
+
+| Idea | Setting | Trades | PF | Average R (95% by week) | LONG / SHORT | Two halves | Without 5 | Better than any moment | Real funding | Two at once |
+|---|---|---:|---:|---|---|---|---:|---:|---:|---:|
+| `crowd` | **95%** | 83 | 1.06 | +0.04 (−0.29 to +0.34) | +0.10 / −0.02 | −0.05, +0.12 | −0.11 | +0.05 | +0.10 | +0.06 |
+| | 90, 97.5% | 108, 63 | 0.80, 1.06 | −0.14, +0.04 | | | −0.26, −0.16 | −0.08, +0.12 | −0.09, +0.10 | −0.17, −0.04 |
+| `trapped` | **90%** | 86 | 0.71 | −0.20 (−0.64 to +0.23) | −0.09 / −0.32 | −0.43, +0.03 | −0.36 | −0.17 | −0.18 | −0.14 |
+| | 80, 95% | 115, 68 | 0.61, 0.77 | −0.28, −0.15 | | | −0.40, −0.35 | −0.27, −0.13 | −0.26, −0.12 | −0.19, −0.05 |
+| `cooldrift` | **50%** | 89 | 1.00 | 0.00 (−0.29 to +0.29) | +0.04 / −0.06 | +0.31, −0.31 | −0.14 | 0.00 | 0.00 | −0.01 |
+| | 35, 65% | 65, 107 | 0.93, 1.06 | −0.04, +0.03 | | | −0.24, −0.08 | −0.08, +0.08 | −0.05, +0.04 | −0.06, +0.07 |
+| `carry` | **7 days** | 72 | 1.10 | +0.06 (−0.21 to +0.33) | +0.20 / −0.06 | +0.11, +0.01 | −0.11 | +0.12 | +0.09 | +0.16 |
+| | 3, 14 days | 73, 78 | 1.40, 0.92 | +0.21, −0.05 | | | +0.06, −0.22 | +0.24, −0.05 | +0.24, −0.02 | +0.12, 0.00 |
+
+**None goes on.** The real engine and the period 2022-2026 were not used.
+- `crowd` and `carry` fail without their five best trades and in one neighbour, `crowd` also in its first half. `trapped` loses everywhere.
+- `cooldrift` is worse than `drift` without the filter (+0.16 to +0.19 R in the same calculation): the filter throws away good trades.
+- `carry` with 3 days meets the figures, but it was named as a neighbour. Taking it now would be choosing after the result.
+- Checked: ranks calculated a second way (300 of 300 equal); no signal changes when everything after it is removed (four moments, four ideas);
+  without its filter `cooldrift` gives the trades of `drift` in round 1, but for the warm-up and the five minutes.
+
+### Earning the funding itself
+Not an idea for this bot, only a look at the size, up to May 2026: what a SHORT would have received, before all costs. Holding the same
+coin beside it, so that the price does not matter, needs spot trading, which the bot does not have.
+
+| | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 | 2026, 5 months |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| BTC | 17% | 31% | 4% | 8% | 12% | 5% | 0% |
+| ETH | 28% | 38% | 1% | 8% | 13% | 5% | 0% |
+
+It was large and has nearly gone. Building spot trading for it is not worth it now.
+
+**A consequence for the earlier rounds:** they charged 0.01% per 8 hours. In 2020-2021 LONG really paid about two to three times as much, so their LONG results in that
+period look better than they were. In 2022-2026 0.01% was about right or too dear, so the validations are not flattered by it.
