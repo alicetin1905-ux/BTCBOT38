@@ -434,3 +434,30 @@ ATLAS is the owner's own dashboard, a tab of the iOSAPP page. Source: repository
 - Costs, data and all rules as in rounds 4 and 5: at least 60 trades, positive with the main setting and both neighbours, in both halves, better than any
   moment, without the five best trades, and with at most two positions at once.
 - This is the sixth look at the same period, with 23 ideas in total. A pass earns the next test and nothing more.
+
+### Result of the choosing period
+R after costs. "Two at once" is the average with at most two positions over all coins.
+
+| Limit | Variant | Trades | PF | Average R (95% by week) | LONG / SHORT | Two halves | Without 5 | Better than any moment | Two at once |
+|---|---|---:|---:|---|---|---|---:|---:|---:|
+| **25** | **A** | 636 | 1.14 | **+0.08** (−0.05 to +0.22) | +0.08 / +0.09 | +0.13, +0.04 | +0.07 | +0.14 | +0.03 |
+| 35 | A | 672 | 1.10 | +0.06 (−0.08 to +0.21) | +0.08 / +0.03 | +0.13, −0.02 | +0.04 | +0.10 | +0.10 |
+| 45 | A | 576 | 1.04 | +0.02 (−0.11 to +0.17) | +0.04 / 0.00 | −0.01, +0.05 | 0.00 | +0.07 | +0.06 |
+| 25 | B | 2152 | 0.99 | 0.00 (−0.07 to +0.06) | +0.02 / −0.02 | 0.00, −0.01 | −0.04 | +0.06 | +0.01 |
+| 35 | B | 2096 | 0.95 | −0.02 | +0.01 / −0.05 | −0.01, −0.02 | −0.05 | +0.04 | 0.00 |
+| 45 | B | 1914 | 0.88 | −0.03 | −0.01 / −0.06 | −0.04, −0.03 | −0.06 | +0.02 | −0.03 |
+
+- **Variant A meets every rule and goes on.** The advantage is small and may be chance: the interval contains zero. In its favour: LONG and SHORT earn
+  the same, and it does not lean on a few trades. Against it: a higher score is not better. "Strong" (45) earns less than 25.
+- **Variant B does not earn anything.** Leaving when the score leaves the zone means about 2,100 trades of half a day, and the costs take the advantage.
+
+### `atlas` in the bot (rules fixed before any result)
+Version 1.0.0, not approved. As with the others, the bot adds 5M confirmation, its regime and BTC checks, and its limits.
+- The score is rebuilt in Python and must equal the original code on every candle of a test set. 2H and daily candles are put together from 1H candles.
+- **Without the vote of the 1D chart:** it needs 210 daily candles and the bot loads 60 days. ATLAS itself skips a chart with too few candles.
+- The stop is exactly that of ATLAS, so the common stop buffer does nothing and is no neighbour. Allowed up to 7 ATR of 1H, as with `chandelier`.
+- An entry holds until the next 2H close. Neighbours: limit 35 and 45, stop 1.25 and 2 ATR instead of 1.5, confirmation 0.4 and 0.6.
+
+1. 2020-06 to 2021-12 with the real engine. It goes on if the average is positive with the main setting, positive in at least 70% of the neighbours, and
+   positive without the five best trades.
+2. Then once on 2022-03-15 to 2026-06-24, all stages. That is the ninth look at that period; the interval for nine looks (99.4%) is reported next to it.
