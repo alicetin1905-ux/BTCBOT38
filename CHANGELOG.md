@@ -12,7 +12,8 @@
 ### Added
 - `python -m tests.real_model`: asks the real model every kind of question once, committee and supervisor. It can
   never lead to a trade. The committee has a rehearsal mode for it (`decide(rehearse=True)`).
-- Four strategies from the research, none approved: `drift`, `superflip`, `chandelier` and `follow`. Three were
+- Five strategies from the research, none approved: `drift`, `superflip`, `chandelier`, `follow` and `atlas`, the score of the
+  owner's dashboard on 2H. Three were
   rejected by the complete validation, `superflip` stopped before it.
 - A strategy can have its own exit instead of three targets: a stop that follows its line, only towards the price. In
   studies only; the Risk Engine has a 23rd check, `exit_supported`, that refuses it elsewhere.

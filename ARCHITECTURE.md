@@ -304,7 +304,7 @@ source adapter ─▶ service (hosts, limits, back-off) ─▶ normalise ─▶ 
 closed bars, BTC influence, events, order book
         │  History.at(t): cut at the last closed bar, read-only, one snapshot id
         ▼
-  StrategyContext ──► the eight strategies   (cannot see each other)
+  StrategyContext ──► the nine strategies    (cannot see each other)
         │                     each: LONG, SHORT or NO TRADE, with reasons
         ├─ live ───► desk: approved versions only ──► committee snapshot
         └─ history ► replay: fills with one cost model ──► one ledger per strategy
@@ -316,7 +316,8 @@ closed bars, BTC influence, events, order book
 | `strategies/context` | What is known at one moment, the same for all strategies |
 | `strategies/base` | The interface and all shared checks (D-075) |
 | `strategies/breakout`, `trend`, `sweep`, `momentum` | Only the setup of each strategy |
-| `strategies/drift`, `superflip`, `chandelier`, `follow` | Slower ideas of the research after Phase 13, on 4H and 1H candles (RESEARCH_LOG.md) |
+| `strategies/drift`, `superflip`, `chandelier`, `follow`, `atlas` | Slower ideas of the research after Phase 13, on 4H, 2H and 1H candles (RESEARCH_LOG.md) |
+| `strategies/atlas_score` | The score of the owner's dashboard ATLAS, equal to its original code |
 | `tournament/fills` | What a signal would have become on the following 5M bars (D-078) |
 | `tournament/replay` | Every strategy, and every variant without one module, on the same moments |
 | `tournament/performance` | Figures in R, confidence interval, ranking (D-079) |

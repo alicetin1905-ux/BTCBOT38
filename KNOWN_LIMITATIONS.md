@@ -4,7 +4,7 @@ Current as of Phase 13 (2026-12-22). Only implemented behaviour is described as 
 
 ## Scope
 - Implemented: market data, analysis, regime, BTC influence, microstructure, events, the AI
-  committee (tried with the real model on one situation), eight strategies and their tournament, Risk Engine,
+  committee (tried with the real model on one situation), nine strategies and their tournament, Risk Engine,
   simulated account, paper execution, backtester, memory, supervisor, challenger, dashboard, reports,
   health checks, and the trading loop that takes a candidate to a paper trade.
 - No strategy is approved, so the system answers NO TRADE. No profitability is claimed or implied.
