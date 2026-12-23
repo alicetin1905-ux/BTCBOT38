@@ -412,3 +412,25 @@ not on the paper account: the program writes down what each trade would have ear
 6. A watch can never approve a strategy. With 100 trades, a 95% interval by week above zero, and a positive average without the five best trades, it is a
    reason to propose a new version, which then needs the complete validation. A clear loss is a reason to stop watching.
 7. Prices that were watched are no longer unseen. The final test period of a later version of these two strategies may not count them as such.
+
+## Round 6 — the ATLAS score on 2H (asked by the owner, 2026-12-23)
+ATLAS is the owner's own dashboard, a tab of the iOSAPP page. Source: repository `ATLAS`, `index.html`, commit `081d6d5`. The copy inside
+`iOSAPP` is older, has no 2H and adds the points differently; it is not used.
+
+### The idea, fixed before any result
+| Part | Rule |
+|---|---|
+| Score | From −100 to +100 on closed 2H candles. Four groups: trend 35%, momentum 25%, structure 20%, flow 20%. Reduced by at most 35% when 30M, 1H, 4H and 1D together point the other way |
+| Entry | The first closed 2H candle at which the score is +25 or higher (LONG), or −25 or lower (SHORT). These are the limits ATLAS itself uses for "Long" and "Short". A new entry needs a candle outside that zone first, or the other direction |
+| Stop | As in the ATLAS trade plan: 1.5 × ATR(14), or its Chandelier line (4 / 2) if that is further away |
+| Variant A | The bot's own targets and stop moves |
+| Variant B | Out at the first closed candle at which the score has left the zone, or at the stop. ATLAS names targets of 1, 2 and 3 R but no exit, so this exit is my reading of it |
+| Neighbours | Limit 35 and 45 (45 is "Strong" in ATLAS) |
+
+- The score is calculated by **the original code of ATLAS**, run on the stored candles with the same number of candles as the page loads (500, daily 400).
+- **Left out of the flow group, because their history is not stored for this period:** funding rate, open interest, long/short accounts, order book and
+  the last trades. What remains there is OBV and money flow. ATLAS shows the last four for the open coin only, so its tiles do without them as well.
+  A score on the screen can therefore differ from the score tested here.
+- Costs, data and all rules as in rounds 4 and 5: at least 60 trades, positive with the main setting and both neighbours, in both halves, better than any
+  moment, without the five best trades, and with at most two positions at once.
+- This is the sixth look at the same period, with 23 ideas in total. A pass earns the next test and nothing more.
