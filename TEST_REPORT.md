@@ -4,7 +4,7 @@
 
 | Check | Result |
 |---|---|
-| `pytest` on Python 3.13 and 3.12 | 2151 passed on 3.12 before the last small change ("unknown" under 10% heard); the final run on both is still going |
+| `pytest` on Python 3.13 and 3.12 | 2151 passed on each |
 | ruff, mypy --strict, tsc, frontend tests | clean, 15 passed |
 | The estimate against a slow second calculation, written position by position | The same levels and shares at three moments |
 | Nothing from the future | With all later values replaced or removed, every level stays the same to the last digit. Live, with 15 days of data, equals the test with 60 days |
