@@ -280,6 +280,12 @@ Current as of Phase 13 (2026-12-22). Only implemented behaviour is described as 
 - Every hour one of the three calculating processes is busy with it for about half a minute.
 - With `--symbols` for fewer coins than the settings name, the other coins are missing and the watch runs two days behind.
 
+## Launcher
+- **It has not run on a Mac yet**, only its real update and return on Linux with the real programs. What is particular to macOS (`install`, starting at login, the login of Claude Code
+  without a window) is known only after the first installation.
+- "Runs well" means that both programs work. A version that runs but calculates something wrong is not noticed; that is what the tests before a merge are for.
+- It does not keep the computer awake and does not log in.
+
 ## AI trial
 - The first real playbook (2026-12-23, one year of candles) kept one of six strategies. **The questions of the second version have not run with the real model yet**, only with answers written by the tests.
 - Of the halving cycle there are three examples, all of which the AI may remember, and coins that exist for two years saw one phase and a bit. That it helped a strategy in its test can be chance.

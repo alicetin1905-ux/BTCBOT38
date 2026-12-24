@@ -495,6 +495,10 @@ notes from when to when the stream was heard. The upkeep loads hourly open inter
 What was written and decided cannot be changed; only results are recalculated. The simulated accounts use the Risk Engine through
 `backtest/simulate`. The paper account, proposals and the strategy register cannot be reached from here.
 
+## 9l. Launcher (D-172 to D-175)
+`scripts/launcher.py` is outside the package and imports nothing of it. macOS keeps it running; it keeps `btcbot.orchestrator` and `btcbot.api` running, and follows the branch `main`.
+It reads one row of the database (the heartbeat) and writes `data/launcher.json`. Before a change of the database it makes a copy, only while both programs are stopped.
+
 ## 10. Database design (tables of Phases 2–13 implemented)
 
 SQLite (WAL mode) through a thin repository layer with numbered SQL migrations. Decimal

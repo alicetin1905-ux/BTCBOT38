@@ -1182,3 +1182,9 @@ use a recorded fake provider. Live AI calls only after a provider decision.
 - **Blockers:** none for the trial. For a trade on the normal paper account: an approved strategy (there is none). Open: D-036.
 - **Exact next action:** the owner updates the program on their computer, which then loads the candles and open interest since 2020 (some hours) and writes new strategies. After some days: does the
   estimate agree with the real liquidations? No conclusion about the trial under 100 closed trades.
+
+### Session 25 — 2026-12-24 (launcher)
+- **Completed:** asked by the owner: a launcher for a Mac that starts both programs after login, keeps them running and installs new versions from `main` (D-172 to D-175).
+- **Tests:** see TEST_REPORT.md. Not run on a Mac yet.
+- **Blockers:** none. Open: D-036.
+- **Exact next action:** the owner installs it once at the computer (one command, OPERATIONS.md), which is also the update to the version with the liquidations.
