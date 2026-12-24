@@ -1,5 +1,17 @@
 # TEST REPORT
 
+## Launcher for a Mac — 2026-12-24
+
+| Check | Result |
+|---|---|
+| `pytest` on Python 3.13 and 3.12 | @@ |
+| ruff, mypy --strict | clean |
+| Behaviour, with real processes, a real git repository and a real database | Restart after a crash, longer pauses, a silent process, an update, an update of texts only, a version that ends, is silent or cannot be installed (taken back with its database, two tries), an interrupted update, changed files, no connection |
+| The real programs on Linux, with live prices | From the version of 23 December to that of 24 December, database 12 to 13: 26 seconds until it was called good. Then a version broken on purpose, with a new table: both programs of the good version ran again 5 seconds after it was offered, and the table was gone. No process was left after the stop |
+| Tools on the owner's computer | Present: `launchctl`, `pgrep`, `cp`, git, uv, Python 3.13 |
+
+**Not verified:** `install`, `uninstall` and the start at login on a real Mac.
+
 ## AI trial, liquidations — 2026-12-24
 
 | Check | Result |

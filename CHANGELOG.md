@@ -29,6 +29,8 @@
 - **AI trial, liquidations**: the real liquidations of Bybit are kept from now on, with the times in which the program listened, and shown to the AI at every decision. Estimated clusters from
   hourly open interest, as information and as four words for strategies, always tested with and without. A comparison of the estimate with the real ones on the page "AI trial". Migration 0013
   (two tables). All strategies are written again once; the running trial goes on.
+- **Launcher for a Mac** (`scripts/launcher.py`): starts both programs after login and after a stop, installs a new version from `main` and takes it back if it does not run well.
+- A second market process on the same database is refused.
 - RESEARCH_LOG.md: every idea with its rules, written before the result, also the ones that failed.
 ### Changed
 - The page "Strategies" says that no result is stored in this database, instead of "not tested yet".

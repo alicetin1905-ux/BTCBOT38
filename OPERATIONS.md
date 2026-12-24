@@ -72,8 +72,27 @@ An experiment with paper money: the AI reads the candles, writes its own strateg
   are not a fact. The first time it also loads the open interest since 2020, some ten minutes more. After some days the page says whether the estimate agrees with the real ones.
 - `enabled = false` in `[trial]` stops it. What was stored stays. Another limit, cost or coin list starts from zero.
 
-### Update to a new version
-Stop both programs with Control-C, and then in the folder of the program:
+### On a Mac: start and update by itself
+Once, with both programs stopped (Control-C in both windows), in the folder of the program:
+```bash
+git pull && uv sync && uv run python scripts/launcher.py install
+```
+It says when both programs work; then every Terminal window can be closed. From then on:
+- It starts after you log in. After a restart of the computer somebody has to log in first, unless automatic login is on (not possible with FileVault).
+- A program that stops is started again. **Do not start the programs by hand any more**; a second market process is refused.
+- Every ten minutes it looks at the branch `main`. A new version is installed and gets ten minutes to run well, else the version before it comes back, with its database. It is tried once
+  more an hour later. If only texts or tests changed, nothing is restarted. Everybody who can merge into `main` decides what runs here: keep that to yourself.
+- It does not update if files of the program were changed on the computer, such as `config/default.toml`. `status` says so.
+- A restart while the AI is writing strategies begins that work again.
+
+```bash
+uv run python scripts/launcher.py status       # version, both programs, last updates and problems
+uv run python scripts/launcher.py uninstall    # stops everything; the data stay
+```
+The logs are in `~/Library/Logs/BTCBOT` (`launcher.log`, `market.log`, `dashboard.log`). After a change of the launcher itself, `install` again.
+
+### Update to a new version by hand
+Not needed with the launcher. Stop both programs with Control-C, and then in the folder of the program:
 ```bash
 git pull
 uv sync

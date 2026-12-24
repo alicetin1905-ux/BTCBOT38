@@ -16,6 +16,7 @@ import logging
 import signal
 import sys
 from pathlib import Path
+from typing import IO
 
 from btcbot.config import load_config
 from btcbot.core.logs import setup
@@ -23,6 +24,22 @@ from btcbot.orchestrator.desk import run
 from btcbot.storage.db import connect
 
 log = logging.getLogger("btcbot.desk")
+
+
+def only_one(db: str) -> IO[str]:
+    """Two market processes on one database would both trade on the same account. The system
+    frees the lock when this process ends, however it ends."""
+    lock = Path(f"{db}.lock").open("a")  # noqa: SIM115 - held as long as the process lives
+    try:
+        import fcntl
+    except ImportError:  # Windows
+        return lock
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        lock.close()
+        raise SystemExit("the market process already runs on this database") from None
+    return lock
 
 
 async def _main(db: str, symbols: list[str] | None, seconds: float | None) -> dict[str, object]:
@@ -54,7 +71,9 @@ def main(argv: list[str] | None = None) -> int:
     setup()
     db = a.db or load_config().config.data.db_path
     Path(db).parent.mkdir(parents=True, exist_ok=True)
+    lock = only_one(db)
     result = asyncio.run(_main(db, a.symbols.split(",") if a.symbols else None, a.seconds))
+    lock.close()
     print(json.dumps(result))
     return 0
 
