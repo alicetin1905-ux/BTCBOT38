@@ -18,6 +18,7 @@ from btcbot.contracts.trial import Condition, Op, Rule
 from btcbot.quant import indicators as q
 from btcbot.quant.series import FloatArray
 from btcbot.strategies.context import Frame
+from btcbot.trial import cycle
 
 MAX_SHIFT = 50
 Columns = tuple[FloatArray, FloatArray, FloatArray, FloatArray, FloatArray]
@@ -124,8 +125,22 @@ class Number:
         return self.value
 
 
-def parse(text: str) -> Value | Number:
+@dataclass(frozen=True)
+class CycleUp:
+    """The phase of the halving cycle at the close of a candle."""
+
+    def at(self, f: Frame, back: int = 0) -> float | None:
+        return float(cycle.rising(f.closed_at - back * f.timeframe.duration))
+
+
+CYCLE = "cycle_up"
+Side = Value | Number | CycleUp
+
+
+def parse(text: str) -> Side:
     text = text.replace(" ", "").lower()
+    if text == CYCLE:
+        return CycleUp()
     if _NUMBER.fullmatch(text):
         return Number(float(text))
     m = _SIDE.fullmatch(text)
@@ -145,9 +160,9 @@ def parse(text: str) -> Value | Number:
 
 @dataclass(frozen=True)
 class Check:
-    left: Value | Number
+    left: Side
     op: Op
-    right: Value | Number
+    right: Side
     text: str
 
     def holds(self, f: Frame) -> bool | None:
@@ -171,14 +186,28 @@ def read(c: Condition) -> Check:
         raise LanguageError(f"{c.left} {c.op.value} {c.right}: two numbers say nothing")
     if left == right:
         raise LanguageError(f"{c.left} {c.op.value} {c.right}: both sides are the same")
+    if (isinstance(left, CycleUp) or isinstance(right, CycleUp)) and (left, c.op, right) not in (
+        (CycleUp(), Op.ABOVE, Number(0)),
+        (CycleUp(), Op.BELOW, Number(1)),
+    ):
+        raise LanguageError(f"{CYCLE} is used as: {CYCLE} above 0, or {CYCLE} below 1")
     return Check(left, c.op, right, f"{c.left} {c.op.value.replace('_', ' ')} {c.right}")
 
 
 def read_rule(r: Rule) -> tuple[Check, ...]:
     try:
-        return tuple(read(c) for c in r.conditions)
+        checks = tuple(read(c) for c in r.conditions)
+        if all(isinstance(c.left, CycleUp) for c in checks):
+            raise LanguageError("the halving cycle alone is no moment to enter")
     except LanguageError as e:
         raise LanguageError(f"{r.name}: {e}") from e
+    return checks
+
+
+def without_cycle(r: Rule) -> Rule | None:
+    """The same rule without the halving cycle; None if it does not use it."""
+    rest = tuple(c for c in r.conditions if not isinstance(read(c).left, CycleUp))
+    return None if len(rest) == len(r.conditions) else r.model_copy(update={"conditions": rest})
 
 
 def manual() -> str:
@@ -188,4 +217,8 @@ def manual() -> str:
         f"{w.means}"
         for name, w in WORDS.items()
     ]
+    rows.append(
+        f"- {CYCLE}: 1 in the rising phase of the halving cycle of Bitcoin, 0 in the falling one."
+        f" Only as {CYCLE} above 0 or {CYCLE} below 1, next to other conditions"
+    )
     return "\n".join(rows)

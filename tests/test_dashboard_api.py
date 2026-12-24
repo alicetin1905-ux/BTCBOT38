@@ -497,6 +497,11 @@ def test_the_ai_trial_is_shown_apart_and_as_an_experiment(world: Path) -> None:
     assert (ai["result"]["trades"], ai["result"]["enough"]) == (2, False)
     assert (rules["side"], rules["balance"], rules["trades"]) == ("RULES", None, [])
     assert [r["kept"] for r in d["playbook"]["rules"]] == [True, False]
+    book = d["playbook"]
+    assert (book["tried_in_total"], book["without"]) == (3, ["BEAR", "SIDEWAYS"])
+    assert "tried" not in book  # only how many: it can be a long list
+    assert [y["year"] for y in book["rules"][0]["design"]["years"]] == [2020, 2021, 2022]
+    assert book["rules"][1]["without_cycle"]["average_r"] == 0.12
     checks = [p["check"] for x in d["decisions"] for p in x["picks"]]
     assert [x["outcome"] for x in d["decisions"]] == [
         "UNAVAILABLE", "REJECTED", "TRADE", "NO_TRADE",

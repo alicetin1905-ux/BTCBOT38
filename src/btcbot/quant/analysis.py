@@ -12,6 +12,8 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import datetime
 
+import numpy as np
+
 from btcbot.config.models import QuantConfig
 from btcbot.contracts.analysis import (
     LiquidityLevel,
@@ -128,10 +130,15 @@ class Analysis:
         )
 
 
-def analyse(bars: Bars, cfg: QuantConfig, *, smc: bool = True) -> Analysis:
+def analyse(bars: Bars, cfg: QuantConfig, *, smc: bool = True, structure: bool = True) -> Analysis:
     """``smc=False`` leaves out order blocks and other liquidity, half of the time: only for a
-    reader that never asks for them."""
+    reader that never asks for them. ``structure=False`` leaves out swings, zones and trend too,
+    nearly all of the time: only for a reader of candles and indicators."""
     ind = compute(bars, cfg)
+    if not structure:
+        nothing = np.full(len(bars), np.nan)
+        none = StructureResult((), (), (), (Bias.NEUTRAL,) * len(bars), nothing, nothing)
+        return Analysis(bars=bars, indicators=ind, structure=none, smc=SmcResult((), ()))
     st = analyse_structure(bars, ind, cfg)
     levels = analyse_smc(bars, ind, st, cfg) if smc else SmcResult((), ())
     return Analysis(bars=bars, indicators=ind, structure=st, smc=levels)

@@ -87,14 +87,14 @@ export interface Watching { note: string; watched: Watched[] }
 
 export interface RuleTest {
   signals: number; trades: number; win_rate: Num; average_r: Num; without_best_5: Num; profit_factor: Num; net_pnl: number;
-  max_drawdown_pct: number;
+  max_drawdown_pct: number; years: { year: number; trades: number; average_r: Num }[];
 }
 export interface WrittenRule {
   rule: {
     name: string; trend: string; direction: string; chart: string; stop_atr: number; idea: string;
     conditions: { left: string; op: string; right: string }[];
   };
-  design: RuleTest; unseen: RuleTest | null; kept: boolean; why: string;
+  design: RuleTest; unseen: RuleTest | null; without_cycle: RuleTest | null; kept: boolean; why: string;
 }
 export interface TrialAccount {
   side: string; start: string; balance: Dec; until: string | null; result: null | Played; trades: PlayedTrade[]; open: PlayedOpen[];
@@ -114,6 +114,7 @@ export interface AiTrial {
     playbook_id: string; number: number; made_at: string; model: string; design_from: string; design_until: string;
     unseen_until: string; rounds: number; chosen_round: number; summary: string;
     observations: Record<string, Record<string, string[]>>; rules: WrittenRule[]; design_together: RuleTest; unseen_together: RuleTest;
+    method: number; asked_for: string[]; all_written: string; without: string[]; tried_in_total: number;
   };
   accounts: TrialAccount[]; counts: Record<string, number>; decisions: TrialChoice[];
 }

@@ -9,12 +9,13 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from contextlib import closing
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
 
 import numpy as np
 
+from btcbot.btc_influence.engine import BTC
 from btcbot.committee.gather import event_risk
 from btcbot.config.models import AppConfig
 from btcbot.contracts.committee import canonical_json
@@ -28,12 +29,18 @@ from btcbot.regime.classifier import classify
 from btcbot.storage.db import connect_read_only
 from btcbot.storage.live_repo import MICRO, TICKER, LiveRepository
 from btcbot.storage.market_repo import MarketRepository
+from btcbot.trial import cycle
 
 H4, H1, M30, M5 = Timeframe.H4, Timeframe.H1, Timeframe.M30, Timeframe.M5
 DAY = timedelta(days=1)
-#: Rows per question about one coin's history, and per coin of a live question.
-READ_ROWS = {H4: 1200, H1: 480}
+WEEK = timedelta(days=7)
+#: Rows per question about one coin's history, and per coin of a live question. A question has
+#: room for about 90 kB, so of the past the AI reads whole weeks and one stretch of 4H candles
+#: from the middle of each phase of the halving cycle. Its strategies are tested on every candle.
+READ_ROWS = {DAY: 180, H4: 420, H1: 360}
+STRETCH = 150
 LIVE_ROWS = {H4: 90, H1: 96, M30: 48, M5: 24}
+_MONDAY = timedelta(days=4)  # 1 January 1970 was a Thursday
 LETTER = {Trend.BULL: "U", Trend.BEAR: "D", Trend.SIDEWAYS: "S", None: "-"}
 #: How far back is read live: the trend and the ATR need more than what is shown.
 _READ = {H4: timedelta(days=60), H1: timedelta(days=60), M30: 2 * DAY, M5: DAY}
@@ -74,37 +81,44 @@ def trends(a: Analysis, cfg: AppConfig, first: int = 0) -> list[Trend | None]:
     return out
 
 
-def rows_of(b: Bars, last: int, letters: Sequence[Trend | None] | None = None) -> list[Row]:
-    first = max(0, len(b) - last)
+def rows_of(
+    b: Bars, last: int, letters: Sequence[Trend | None] | None = None, until: int | None = None
+) -> list[Row]:
+    """The ``last`` candles before index ``until``, or before the end."""
+    until = len(b) if until is None else until
+    first = max(0, until - last)
     return [
         (
             b.open_time[i], float(b.open[i]), float(b.high[i]), float(b.low[i]),
             float(b.close[i]), float(b.volume[i]), LETTER[letters[i]] if letters else "",
         )
-        for i in range(first, len(b))
+        for i in range(first, until)
     ]  # fmt: skip
 
 
-def days_of(b: Bars) -> list[Row]:
-    """Whole UTC days from 4H candles; a day with a missing candle is left out."""
-    by_day: dict[datetime, list[int]] = {}
+def longer(b: Bars, step: timedelta) -> list[Row]:
+    """Whole UTC days, or weeks from Monday on, from 4H candles; one with a missing candle is
+    left out."""
+    by_time: dict[datetime, list[int]] = {}
     for i, t in enumerate(b.open_time):
-        by_day.setdefault(floor(t, DAY), []).append(i)
+        by_time.setdefault(floor(t - _MONDAY, step) + _MONDAY, []).append(i)
     return [
         (
             t, float(b.open[k[0]]), float(b.high[k].max()), float(b.low[k].min()),
             float(b.close[k[-1]]), float(b.volume[k].sum()), "",
         )
-        for t, k in sorted(by_day.items())
-        if len(k) == DAY // H4.duration
+        for t, k in sorted(by_time.items())
+        if len(k) == step // H4.duration
     ]  # fmt: skip
 
 
-def behaviour(b: Bars, letters: Sequence[Trend | None]) -> str:
-    """How often each trend was there and what the price did in the day after, in numbers."""
+def behaviour(b: Bars, letters: Sequence[Trend | None], phase: bool | None = None) -> str:
+    """How often each trend was there and what the price did in the day after, in numbers.
+    ``phase``: only in the rising or the falling phases of the halving cycle."""
+    inside = [phase is None or cycle.rising(b.close_time(i)) is phase for i in range(len(b))]
     out = []
     for trend in Trend:
-        at = [i for i, x in enumerate(letters) if x is trend]
+        at = [i for i, x in enumerate(letters) if x is trend and inside[i]]
         starts = sum(1 for i in at if i == 0 or letters[i - 1] is not trend)
         if not at:
             out.append(f"{trend.value}: never")
@@ -136,17 +150,64 @@ def history_text(db: str, cfg: AppConfig, symbol: Symbol, start: datetime, end: 
         return ""
     a = analyse(slow, cfg.quant, smc=False)
     letters = trends(a, cfg)
+    newest = rows_of(slow, READ_ROWS[H4], letters)
     parts = [
-        f"{symbol}, candles closed before {end:%Y-%m-%d %H:%M} UTC. Columns: open high low close"
-        " volume, where volume 100 is the average of its table. The last column of the 4H table is"
-        " the trend at that close: U = BULL, D = BEAR, S = SIDEWAYS, - = not known yet.",
-        f"THE TRENDS IN THE 4H CANDLES\n{behaviour(slow, letters)}",
-        table(f"{symbol} 1D", DAY, days_of(slow)),
-        table(f"{symbol} 4H", H4.duration, rows_of(slow, READ_ROWS[H4], letters)),
+        f"{symbol}, candles closed before {end:%Y-%m-%d %H:%M} UTC, from"
+        f" {slow.open_time[0]:%Y-%m-%d} on. Columns: open high low close volume, where"
+        " volume 100 is the average of its table. The last column of a 4H table is"
+        " the trend at that close: U = BULL, D = BEAR,"
+        " S = SIDEWAYS, - = not known yet.",
+        f"THE HALVING CYCLE\n{CYCLE_NOTE}\nWhat {symbol} did in each phase:\n"
+        + cycle.history_text(slow.close_time(0), end, lambda t: _close_at(slow, t)),
+        f"THE TRENDS IN ALL {len(slow)} CANDLES OF 4H\n{behaviour(slow, letters)}",
+        *(
+            f"THE SAME, ONLY IN THE {cycle.name(up)} PHASES\n{behaviour(slow, letters, up)}"
+            for up in (True, False)
+        ),
+        table(f"{symbol} 1W, all weeks", WEEK, longer(slow, WEEK)),
+        table(f"{symbol} 1D, the last ones", DAY, longer(slow, DAY)[-READ_ROWS[DAY] :]),
     ]
+    for p in cycle.phases(slow.open_time[0], end):
+        middle = slow.closed_by(p.start + (p.end - p.start) / 2) + STRETCH // 2
+        old = rows_of(slow, STRETCH, letters, min(middle, len(slow)))
+        if old and old[-1][0] < newest[0][0]:
+            title = (
+                f"{symbol} 4H, from the middle of the {cycle.name(p.rising)} phase of {p.start:%Y}"
+            )
+            parts.append(table(title, H4.duration, old))
+    parts.append(table(f"{symbol} 4H, the last ones", H4.duration, newest))
     if hours is not None:
-        parts.append(table(f"{symbol} 1H", H1.duration, rows_of(hours, READ_ROWS[H1])))
+        title = f"{symbol} 1H, the last ones"
+        parts.append(table(title, H1.duration, rows_of(hours, READ_ROWS[H1])))
     return "\n\n".join(parts)
+
+
+CYCLE_NOTE = (
+    "The idea of the owner of this experiment: Bitcoin rises from 500 days before a halving until"
+    " 500 days after it, and falls in between. That happened three times, which can be chance. It"
+    " says something about many months, never about the next trade."
+)
+
+
+def _close_at(b: Bars, t: datetime) -> float | None:
+    k = b.closed_by(t)
+    return float(b.close[k - 1]) if k else None
+
+
+def cycle_text(m: MarketRepository, cfg: AppConfig, t: datetime) -> str:
+    """The halving cycle at ``t``, with what Bitcoin did in the phases of which there are
+    candles."""
+
+    def close(at: datetime) -> float | None:
+        found = _bars(m, BTC, H4, at - DAY, at)
+        return float(found.close[-1]) if found else None
+
+    start = datetime.combine(cfg.trial.history_from, time(), UTC)
+    stored = m.open_times(BTC, H4, start, t - H4.duration)
+    first = stored[0] + H4.duration if stored else t
+    return "\n".join(
+        x for x in (CYCLE_NOTE, cycle.now_text(t), cycle.history_text(first, t, close)) if x
+    )
 
 
 # ----------------------------------------------------------------------- live
@@ -238,11 +299,13 @@ def live_text(
                 }
             )
             known[s] = coin, fresh, letters, state
+        cycle_now = cycle_text(m, cfg, t)
     order = sorted(known, key=lambda s: (s not in first, -abs(known[s][0].strength), s))
     shown = order[: max(cfg.trial.coins_shown, sum(s in known for s in first))]
     lines = [f"{s}: {known[s][3]}" for s in order]
     parts = [
         f"THE MARKET AT {t:%Y-%m-%d %H:%M} UTC\n" + "\n".join([*lines, *out]),
+        f"THE HALVING CYCLE\n{cycle_now}",
         "CANDLES, oldest first. Columns: open high low close volume, where volume 100 is the"
         " average of its table. The last column of a 4H table is the trend: U, D or S.",
     ]

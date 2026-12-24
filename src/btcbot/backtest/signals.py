@@ -12,7 +12,7 @@ from __future__ import annotations
 import gzip
 import json
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -23,7 +23,7 @@ from btcbot.backtest.identity import SIGNAL_CODE, code_digest, data_digest, sha
 from btcbot.btc_influence.engine import BTC, REQUIRED, BtcInfluenceEngine, Key
 from btcbot.config.models import AppConfig
 from btcbot.contracts.analysis import BTCInfluenceAssessment
-from btcbot.contracts.common import Direction, SignalAction
+from btcbot.contracts.common import Direction, SignalAction, Timeframe
 from btcbot.contracts.trading import StrategySignal
 from btcbot.quant.analysis import Analysis, analyse
 from btcbot.quant.series import Bars
@@ -132,9 +132,11 @@ def analyses(
     end: datetime,
     have: Mapping[Key, Analysis] = MappingProxyType({}),
     smc: bool = True,
+    plain: Collection[Timeframe] = (),
 ) -> dict[Key, Analysis]:
     """The candles that open in [start, end) and close by ``end``. A coin without any is absent.
-    ``have``: analyses of the same period, to use again. ``smc``: see ``analyse``."""
+    ``have``: analyses of the same period, to use again. ``smc``: see ``analyse``. ``plain``:
+    timeframes of which only candles and indicators are read (no ``structure``)."""
     tfs = cfg.timeframes
     own = (tfs.regime, tfs.trend, tfs.setup, tfs.momentum, tfs.entry)
     want: list[Key] = [(BTC, tf) for tf in REQUIRED] + [(s, tf) for s in symbols for tf in own]
@@ -144,7 +146,8 @@ def analyses(
             continue
         candles = repo.get_candles(sym, tf, start, end - tf.duration + timedelta(milliseconds=1))
         if candles:
-            out[(sym, tf)] = analyse(Bars.from_candles(candles), cfg.quant, smc=smc)
+            bars = Bars.from_candles(candles)
+            out[(sym, tf)] = analyse(bars, cfg.quant, smc=smc, structure=tf not in plain)
     return out
 
 

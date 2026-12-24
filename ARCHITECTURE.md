@@ -467,24 +467,25 @@ every public trade ─► steps of 5 seconds ─► paper engine: entries, stops
 Both lines run next to each other, so a meeting of the committee never delays a stop. The model is opened only for a
 candidate that passed everything before it. The supervisor's rules and the Risk Engine do not depend on an AI answer.
 
-## 9k. AI trial (paper only, D-154 to D-159)
+## 9k. AI trial (paper only, D-154 to D-166)
 
 ```
-a year of candles ─► AI reads, coin by coin ─► AI writes strategies ─► code tests them ─► AI improves (3 rounds) ─► playbook
+candles since 2020 ─► AI reads, coin by coin ─► AI writes strategies ─► code tests them ─► AI improves (3 rounds) ─► playbook
 close of a candle ─► signals of the playbook, or every 4 hours ─► AI decides ─► second reader ─► first close after the answer
    ─► shared checks of every strategy ─► account AI          the same signals, without the AI ─► account RULES
 ```
 
 | Module | Role |
 |---|---|
+| `trial/cycle` | The phase of the halving cycle at a moment, with only what was known then |
 | `trial/language` | The fixed words of a strategy. Text of the AI is looked up, never run |
 | `trial/rules` | A strategy or a trade of the AI in the form of a normal strategy, so that every shared check applies |
-| `trial/history` | Signals and tests, with `signals` and `simulate` of the studies. Live and test go through the same functions |
+| `trial/history` | Signals and tests, with `signals` and `simulate` of the studies. Live and test go through the same functions. One year per piece of work, each on an account of its own |
 | `trial/material` | Candles and market as text, up to a given moment and not further |
 | `trial/prompts`, `mind` | Versioned questions and strict answers, over the line and budget of the committee |
 | `trial/strategist`, `trader` | The first and the second line above |
 | `trial/account` | Both accounts, recalculated from what was decided |
-| `orchestrator/trial` | Does it live, in processes that end after each round |
+| `orchestrator/trial` | Does it live, in processes that end after each round. Strategies are written in a task of its own next to it |
 
 What was written and decided cannot be changed; only results are recalculated. The simulated accounts use the Risk Engine through
 `backtest/simulate`. The paper account, proposals and the strategy register cannot be reached from here.

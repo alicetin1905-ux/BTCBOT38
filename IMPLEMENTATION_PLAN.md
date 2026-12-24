@@ -1163,3 +1163,12 @@ use a recorded fake provider. Live AI calls only after a provider decision.
 - **Tests:** 2086 passed on each; ruff, mypy and tsc clean.
 - **Blockers:** none for the trial. For a trade on the normal paper account: an approved strategy (there is none). Open: D-036.
 - **Exact next action:** the owner updates the program on their computer. Then look at the first real playbook and the first answers. No conclusion under 100 closed trades.
+
+### Session 23 — 2026-12-23 (AI trial, second version of the design)
+- **Completed:** asked by the owner: candles since 2020, the halving cycle as information, every strategy with it also tested without it, and three improvements: a trend
+  without a strategy is tried again the next day, the AI sees what it tried before, and a strategy must earn without its five best trades (D-160 to D-166).
+- **Found on the way:** testing seven years at once needs too much memory and one bad year hides the rest (now one account per year); the health check of the clock read the whole candle table.
+- **Result:** none yet. The running trial goes on with the same accounts. No strategy is approved; the normal system still answers NO TRADE.
+- **Tests:** see TEST_REPORT.md.
+- **Blockers:** none for the trial. For a trade on the normal paper account: an approved strategy (there is none). Open: D-036.
+- **Exact next action:** the owner updates the program on their computer, which then loads the candles since 2020 (some hours) and writes new strategies. No conclusion under 100 closed trades.

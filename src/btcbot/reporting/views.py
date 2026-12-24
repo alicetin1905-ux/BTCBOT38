@@ -58,6 +58,7 @@ from btcbot.storage.watch_repo import WatchRepository
 from btcbot.strategies.catalog import STRATEGIES
 from btcbot.tournament.governance import Registry
 from btcbot.trial.account import current as current_trial
+from btcbot.trial.strategist import lessons
 
 ZERO = Decimal(0)
 
@@ -514,7 +515,13 @@ def ai_trial(x: Source) -> View:
     made = repo.playbook(trial.trial_id)
     missing = () if made else ("the AI has not written its strategies yet",)
     if made is not None:
-        data["playbook"] = made.model_dump(mode="json", exclude={"trial_id", "coins"})
+        data["playbook"] = made.model_dump(
+            mode="json", exclude={"trial_id", "coins", "tried", "full_at"}
+        ) | {
+            "all_written": made.all_written,
+            "without": made.without,
+            "tried_in_total": lessons(repo.playbooks(trial.trial_id))[1],
+        }
     entries: dict[tuple[str, str], TrialEntry] = {
         (e.decision_id, e.signal.symbol): e for e in repo.entries(trial.trial_id)
     }

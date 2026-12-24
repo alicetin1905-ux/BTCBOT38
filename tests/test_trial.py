@@ -30,6 +30,7 @@ from btcbot.config.models import AppConfig
 from btcbot.contracts.committee import TrialRole
 from btcbot.contracts.common import Direction, SignalAction, Timeframe
 from btcbot.contracts.trial import (
+    METHOD,
     AskedBecause,
     Chart,
     Condition,
@@ -77,18 +78,18 @@ DAY, HOUR = timedelta(days=1), timedelta(hours=1)
 LAST = datetime.fromisoformat("2026-06-14T12:00:00+00:00")
 RAW = cfg(
     universe={"symbols": (BTC, ETH)},
-    trial={"history_days": 120, "unseen_days": 14, "rounds": 2, "min_test_trades": 10},
+    trial={
+        "history_from": (LAST - 76 * DAY).date(),
+        "unseen_days": 14,
+        "rounds": 2,
+        "min_test_trades": 10,
+    },
 )
 
 
 def short(c: AppConfig) -> AppConfig:
     """Fewer days than the settings allow, so that the tests are quick: the trend needs 34."""
-    return c.model_copy(
-        update={
-            "backtest": c.backtest.model_copy(update={"context_days": 36}),
-            "trial": c.trial.model_copy(update={"history_days": 76}),
-        }
-    )
+    return c.model_copy(update={"backtest": c.backtest.model_copy(update={"context_days": 36})})
 
 
 CFG = short(RAW)
@@ -342,22 +343,28 @@ def test_rules_that_disagree_cancel_each_other(spoken: dict[str, Any]) -> None:
 def test_a_test_uses_no_candle_outside_its_period(db: str, spoken: dict[str, Any]) -> None:
     """The result on the design part does not change when the newer candles are other ones."""
     a, b = LAST - 30 * DAY, LAST - 20 * DAY
-    before = history.tested(db, CFG, spoken, None, (BTC, ETH), a, b)
+    before = history.play(db, CFG, spoken, (BTC, ETH), (a, b), b)
     with closing(connect(db)) as c:
         c.execute(
             "UPDATE candles SET high='90000', low='1' WHERE open_time_ms >= ?",
             (int(b.timestamp()) * 1000,),
         )
-    assert history.tested(db, CFG, spoken, None, (BTC, ETH), a, b) == before
-    assert sum(t.trades for t in before[0].values()) > 5
+    assert history.play(db, CFG, spoken, (BTC, ETH), (a, b), b) == before
+    assert sum(len(p.trades) for p in before.values()) > 5
 
 
 def test_what_a_rule_needs_to_be_used() -> None:
-    ok = {"signals": 50, "trades": 10, "average_r": 0.1}
+    ok = {"signals": 50, "trades": 10, "average_r": 0.1, "without_best_5": 0.01}
     assert worth(CFG, RuleTest(**ok)) == ""
     assert "only 9 trades" in worth(CFG, RuleTest(**(ok | {"trades": 9})))
     assert "lost" in worth(CFG, RuleTest(**(ok | {"average_r": 0.0})))
     assert "only 0" in worth(CFG, RuleTest(signals=0, trades=0))
+    assert "five best" in worth(CFG, RuleTest(**(ok | {"without_best_5": 0.0})))
+    # With the halving cycle it has to be better than the same strategy without it.
+    good = RuleTest(**ok)
+    assert worth(CFG, good, RuleTest(**(ok | {"average_r": 0.09}))) == ""
+    assert "did not help" in worth(CFG, good, good)
+    assert worth(CFG, good, RuleTest(signals=0, trades=0)) == ""
 
 
 # --------------------------------------------------------------- the strategist
@@ -423,6 +430,9 @@ def test_strategies_are_written_tested_and_improved(
     # Kept or not is decided by the design part.
     for x in book.rules:
         assert x.kept == (not worth(CFG, x.design))
+    # What the other round tried is kept for next time.
+    assert {x.rule.chart for x in (*book.rules, *book.tried)} == {Chart.H1, Chart.H4}
+    assert all(x.unseen is None for x in book.tried)
     assert book.rounds == 2 and book.observations[ETH][Trend.BEAR] == ("c",)
 
 
@@ -469,10 +479,13 @@ def test_no_usable_strategies_is_no_playbook(db: str, conn: sqlite3.Connection) 
 
 
 # -------------------------------------------------------------------- the trader
-def book_of(trial_id: str, rules: Sequence[Rule], made: datetime, number: int = 1) -> Playbook:
+def book_of(
+    trial_id: str, rules: Sequence[Rule], made: datetime, number: int = 1, method: int = METHOD
+) -> Playbook:
     t = RuleTest(signals=30, trades=20, average_r=0.2, win_rate=0.5)
     return Playbook(
         playbook_id=f"trial-design-{number}", trial_id=trial_id, number=number, made_at=made,
+        method=method,
         model="scripted", coins=(BTC, ETH), design_from=made - 60 * DAY,
         design_until=made - 20 * DAY, unseen_until=made, rounds=1, chosen_round=1,
         summary="synthetic", observations={}, design_together=t, unseen_together=t,
@@ -697,8 +710,9 @@ class Desk:
         self.repo = TrialRepository(self.conn)
         self.later = forget_after(self.conn, self.now) if self.fresh else []
 
-        async def history(start: datetime) -> bool:
+        async def history(start: datetime, tell: Any) -> bool:
             self.loaded.append(start)
+            tell("loading")
             return True
 
         async def funding(_: datetime) -> bool:
@@ -724,7 +738,19 @@ class Desk:
         if arrived:
             bring_back(self.conn, arrived)
         self.later = left
-        asyncio.run(self.runner.work())
+        self.work()
+
+    def work(self) -> None:
+        """One round; strategies that are written next to it are waited for, and used by the
+        round after it."""
+
+        async def once() -> None:
+            await self.runner.work()
+            if self.runner.writing is not None and not self.runner.writing.done():
+                await self.runner.writing
+                await self.runner.work()
+
+        asyncio.run(once())
 
     @property
     def decisions(self) -> list[TrialDecision]:
@@ -856,7 +882,7 @@ def test_a_moment_is_asked_once_and_never_late(db: str, conn: sqlite3.Connection
     assert "candles are missing" in d.beats[-1]["problem"]
     # After a restart in the middle of things the past is not decided again.
     again = Desk(db, conn, chooses(), d.now, fresh=False)
-    asyncio.run(again.runner.work())
+    again.work()
     assert again.provider.requests == []
 
 
@@ -906,10 +932,10 @@ def test_switched_off_or_with_a_coin_that_is_not_followed(
     db: str, conn: sqlite3.Connection
 ) -> None:
     d = Desk(db, conn, chooses(), LAST - DAY, c=changed(trial={"enabled": False}))
-    asyncio.run(d.runner.work())
+    d.work()
     d = Desk(db, conn, chooses(), LAST - 2 * DAY,
              c=changed(universe={"symbols": (BTC, ETH, "SOLUSDT")}))  # fmt: skip
-    asyncio.run(d.runner.work())
+    d.work()
     assert d.repo.newest() is None and d.provider.requests == []
     assert d.beats[-1]["doing"] == "stopped"
 
@@ -983,10 +1009,11 @@ def test_no_question_while_the_account_is_full(db: str, conn: sqlite3.Connection
 
 
 def test_a_new_text_needs_a_new_version() -> None:
-    parts = [prompts.SYSTEM, prompts.READ, prompts.DESIGN, prompts.AGAIN, prompts.DECIDE,
-             prompts.SECOND, manual(), json.dumps(prompts.DESIGN_SCHEMA)]  # fmt: skip
+    parts = [prompts.SYSTEM, prompts.READ, prompts.DESIGN, prompts.AGAIN,
+             prompts.TRIED, prompts.DECIDE, prompts.SECOND, manual(),
+             json.dumps(prompts.DESIGN_SCHEMA)]  # fmt: skip
     found = hashlib.sha256("\n".join(parts).encode()).hexdigest()[:16]
-    assert (prompts.PROMPT_VERSION, found) == ("trial-1", "2e041f0c35f8af30")
+    assert (prompts.PROMPT_VERSION, found) == ("trial-2", "fc0d06ec639a0123")
 
 
 def test_the_questions_say_the_real_limits() -> None:

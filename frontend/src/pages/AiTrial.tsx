@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useSection } from "../api";
 import { sentence, words } from "../format";
 import type { AiTrial as Data, RuleTest, TrialChoice, WrittenRule } from "../types";
@@ -127,8 +127,10 @@ function Book({ b }: { b: NonNullable<Data["playbook"]> }) {
   return (
     <>
       <p>
-        Set {b.number}, written <T v={b.made_at} style="full" />, round {b.chosen_round} of {b.rounds}. {b.summary}
+        Set {b.number}, written <T v={b.made_at} style="full" />, round {b.chosen_round} of {b.rounds}
+        {b.asked_for.length && b.asked_for.length < 3 ? <>, new for {b.asked_for.map(words).join(" and ")} only</> : null}. {b.summary}
       </p>
+      {b.without.length ? <p className="soft">No strategy passed the test for {b.without.map(words).join(" and ")}. It tries again the next day.</p> : null}
       <Table caption="Average result per trade on stored candles, after costs" rows={b.rules} id={(r) => r.rule.name} picked={x?.rule.name ?? null}
         pick={(r) => pick(r.rule.name)} empty="No strategy" columns={[
           { name: "Strategy", cell: (r) => r.rule.name },
@@ -144,6 +146,7 @@ function Book({ b }: { b: NonNullable<Data["playbook"]> }) {
         ["Studied", <><T v={b.design_from} style="full" /> to <T v={b.design_until} style="full" />, the used strategies together: <Test t={b.design_together} /></>],
         ["Not seen", <>until <T v={b.unseen_until} style="full" />, the used strategies together: <Test t={b.unseen_together} /></>],
       ]} />
+      <p className="soft">{b.tried_in_total} different strategies were tried in this trial. The more are tried, the easier one passes by luck.</p>
       <p className="soft">A good result on stored candles proves little: the AI may remember old prices, and it chose what fitted them. Only the accounts above count.</p>
       <details>
         <summary>What it saw in the candles, per coin</summary>
@@ -158,16 +161,28 @@ function Book({ b }: { b: NonNullable<Data["playbook"]> }) {
   );
 }
 
-function One({ r: { rule, why } }: { r: WrittenRule }) {
+const cycle = (c: { left: string; op: string; right: string }) => c.left === "cycle_up"
+  ? c.op === "above" ? "the halving cycle is in its rising phase" : "the halving cycle is in its falling phase" : null;
+
+function One({ r: { rule, why, design, without_cycle } }: { r: WrittenRule }) {
   return (
     <div className="detail" data-detail={rule.name}>
       <h3>{rule.name}</h3>
       <p>{rule.idea}</p>
       <Facts rows={[
-        ["Enters when", <Lines items={rule.conditions.map((c) => <code>{c.left} {c.op.replace("_", " ")} {c.right}</code>)} />],
+        ["Enters when", <Lines items={rule.conditions.map((c) => cycle(c) ?? <code>{c.left} {c.op.replace("_", " ")} {c.right}</code>)} />],
         ["Stop", <>{rule.stop_atr} × ATR of the {rule.chart} chart</>],
         ["Verdict of the test", sentence(why)],
+        ["Without its five best trades", design.without_best_5 == null ? <span className="soft">too few trades</span> : <N v={design.without_best_5} kind="r" sign />],
+        ...(without_cycle ? [["The same without the halving cycle", <Test t={without_cycle} />] as [string, ReactNode]] : []),
       ]} />
+      {design.years.length ? (
+        <Table caption="Per year, each on an account of its own" rows={design.years} id={(y) => String(y.year)} empty="No year" columns={[
+          { name: "Year", cell: (y) => y.year },
+          { name: "Trades", num: true, cell: (y) => <N v={y.trades} kind="int" /> },
+          { name: "Average", num: true, cell: (y) => y.trades ? <N v={y.average_r} kind="r" sign /> : <span className="soft">no trades</span> },
+        ]} />
+      ) : null}
     </div>
   );
 }

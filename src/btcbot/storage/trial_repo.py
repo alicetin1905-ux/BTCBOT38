@@ -44,6 +44,13 @@ class TrialRepository:
         )
         return Playbook.model_validate_json(found) if found else None
 
+    def playbooks(self, trial_id: str) -> list[Playbook]:
+        """All of them, newest first."""
+        rows = self._c.execute(
+            "SELECT payload FROM trial_playbooks WHERE trial_id=? ORDER BY number DESC", (trial_id,)
+        )
+        return [Playbook.model_validate_json(r[0]) for r in rows]
+
     # ------------------------------------------------------------- decisions
     def add_decision(self, d: TrialDecision) -> None:
         self._c.execute(

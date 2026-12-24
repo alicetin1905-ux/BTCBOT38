@@ -432,6 +432,18 @@ so with paper money on an account apart, **without an approved strategy**. That 
 8. Other limits, costs or coins are another trial, from zero. The old one is kept. A new version of the questions is named in the record of every question.
 9. The trial reads candles after 2026-06-24. The final test period was not opened for the other strategies, but it can never serve as unseen for a strategy the AI wrote.
 
+### Second version of the design (asked by the owner; rules fixed before any result, 2026-12-23)
+The trial is the same one: accounts, limits, costs, coins and the count of 100 trades go on. Only the way strategies are written changes. It replaces rules 1 and 2:
+
+1. The candles go back to 2020, per coin as far as they exist. The AI reads all weeks, the last days, and a stretch of 4H candles from the middle of every phase of the
+   halving cycle. Code tests on every candle, each calendar year on an account of its own.
+2. A strategy is used if it has at least 20 trades, a positive average, **and a positive average without its five best trades**. The newest 45 days stay apart as before.
+3. The cycle of the owner: rising from 500 days before until 500 days after a halving, falling in between. **Three cycles are no proof.** On the four halvings known the phases began
+   on 2020-01-01 or earlier, 2021-09-23, 2022-12-26, 2025-09-02 and 2026-12-04. A strategy that uses it must be better than the same strategy without it.
+4. A trend without a strategy is tried again after one day. **Every new try makes a lucky one more likely**, so the number tried is shown next to the strategies. It changes nothing in
+   rule 3 above: a result on stored candles is no evidence, only trades after the start of the trial count.
+5. Trades of strategies of the first and the second version count in the same account. The record of every decision says which strategies it had.
+
 ## Round 6 — the ATLAS score on 2H (asked by the owner, 2026-12-23)
 ATLAS is the owner's own dashboard, a tab of the iOSAPP page. Source: repository `ATLAS`, `index.html`, commit `081d6d5`. The copy inside
 `iOSAPP` is older, has no 2H and adds the points differently; it is not used.

@@ -281,14 +281,18 @@ Current as of Phase 13 (2026-12-22). Only implemented behaviour is described as 
 - With `--symbols` for fewer coins than the settings name, the other coins are missing and the watch runs two days behind.
 
 ## AI trial
-- **It has not run with the real model yet**: the questions were tested with answers written by the tests. The first real run is on the owner's computer.
+- The first real playbook (2026-12-23, one year of candles) kept one of six strategies. **The questions of the second version have not run with the real model yet**, only with answers written by the tests.
+- Of the halving cycle there are three examples, all of which the AI may remember, and coins that exist for two years saw one phase and a bit. That it helped a strategy in its test can be chance.
+- The AI does not read every candle since 2020: that is far more than one question can hold. It reads weeks, days and chosen stretches. Its strategies are tested on every candle.
+- Before the listing of a coin there is nothing, so the first years are tested on few coins, and only on coins that still exist today. That makes old results look better than they were.
+- Every day that a trend has no strategy adds tries, and with enough tries one passes by luck.
 - An AI cannot be tested honestly on old prices, because it may remember them. The test of its strategies on stored candles only sorts out what cannot work.
-- The strategies are chosen after several rounds on the same year. Expect them to do worse live than in their test.
+- The strategies are chosen after several rounds on the same candles. Expect them to do worse live than in their test.
 - The two accounts do not enter at the same moment: `RULES` at the close of the signal, `AI` after its answer. In a fast market that is a difference in price.
 - The AI cannot close a trade early or move a stop. It decides on entries only.
 - Order book, news and funding rate are in the question, but `RULES` does not use the order book, and neither account is filled from a real one: slippage is an estimate.
 - The trial does not look at the health checks. It has its own: complete candles at every moment, known event risk, and an answer in time.
-- A design keeps two processor cores and 1.5 GB of memory busy for some minutes, a decision for some seconds. In that time the trial decides nothing else.
+- A design keeps two processor cores and 1.5 GB of memory busy for one to three hours. Decisions go on meanwhile, with two more processes for some seconds.
 - It shares the subscription of the owner. When its limit is reached, nothing is decided until it is free again.
 
 ## Dashboard and reports

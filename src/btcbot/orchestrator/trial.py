@@ -1,9 +1,10 @@
 """Runs the AI trial next to everything else. It only writes its own tables: never the paper
 account, a proposal or the status of a strategy. PAPER ONLY.
 
-One round after another: strategies (new or older than ``redesign_days``), then the trades that wait
-for their first close, then a decision when a candle closed, then both accounts. Calculations run
-in processes of their own, which end after each round so that their memory is free again.
+One round after another: the trades that wait for their first close, then a decision when a candle
+closed, then both accounts. New strategies are written next to that, because loading and testing
+every candle since 2020 takes hours: until they are there, the old ones count. Calculations run
+in processes of their own, which end after each piece of work so that their memory is free again.
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ from btcbot.backtest.watch import complete
 from btcbot.committee.provider import AiProvider
 from btcbot.config.models import AppConfig
 from btcbot.contracts.common import Timeframe
-from btcbot.contracts.trial import AskedBecause, Playbook, Side, Trial, TrialOutcome
+from btcbot.contracts.trial import METHOD, AskedBecause, Playbook, Side, Trial, TrialOutcome
 from btcbot.contracts.watching import WatchedSignal, WatchResult
 from btcbot.core.time import floor, utc_now
 from btcbot.storage.committee_repo import CommitteeRepository
@@ -39,10 +40,12 @@ M5, M30, H4 = Timeframe.M5.duration, Timeframe.M30.duration, Timeframe.H4.durati
 JOBS = 2
 DESIGNS_A_DAY = 2
 AGAIN = timedelta(hours=6)  # after a design that failed
+SOON = timedelta(minutes=15)  # after something else that failed, such as the connection
 PATIENCE = timedelta(minutes=4)  # for the candles of a close; later there is no decision
 MEASURE = timedelta(minutes=5)
 FUNDING = timedelta(hours=1)
 Ai = Callable[[], tuple[AiProvider | None, str]]
+Tell = Callable[[str], None]
 
 
 class Apartment:
@@ -61,6 +64,13 @@ class Apartment:
             self._pool.shutdown(wait=False, cancel_futures=True)
             self._pool = None
 
+    def stop(self) -> None:
+        """Also what is being calculated now; else the program waits for it when it stops."""
+        running = list((self._pool._processes or {}).values()) if self._pool else []
+        self.close()
+        for p in running:
+            p.terminate()
+
 
 class TrialRunner:
     def __init__(
@@ -69,7 +79,7 @@ class TrialRunner:
         conn: sqlite3.Connection,
         db: str,
         ai: Ai,
-        history: Callable[[datetime], Awaitable[bool]],
+        history: Callable[[datetime, Tell], Awaitable[bool]],
         funding: Callable[[datetime], Awaitable[bool]],
         beat: Callable[..., None],
         symbols: Sequence[str],
@@ -80,24 +90,31 @@ class TrialRunner:
         self.cfg, self._db, self._ai, self._clock, self._sleep = cfg, db, ai, clock, sleep
         self._history, self._funding, self._beat = history, funding, beat
         self._followed = set(symbols)
-        self._own = Apartment()
+        self._own, self._study = Apartment(), Apartment()
         self._apart: Apart = apart or self._own
+        self._apart_study: Apart = apart or self._study
+        self.writing: asyncio.Task[None] | None = None
         self._repo, self._market = TrialRepository(conn), MarketRepository(conn)
         self._calls = CommitteeRepository(conn)
         self._done = floor(clock(), M30)  # the first decision follows the next close
         self._not_before: datetime | None = None
         self._measured: datetime | None = None
         self._paid: datetime | None = None
-        self._why = ""
+        self._why = self._why_not_written = ""
+        self._doing, self._step = "", ""
+        self._book: Playbook | None = None
 
     # ------------------------------------------------------------------ state
-    def _say(self, doing: str, book: Playbook | None = None) -> None:
+    def _say(self, doing: str | None = None, step: str | None = None) -> None:
+        """``doing``: of the trading; ``step``: of the writing of strategies next to it."""
+        self._doing = self._doing if doing is None else doing
+        self._step = self._step if step is None else step
         self._beat(
             "ai trial",
-            doing=doing,
-            strategies=len(book.kept) if book else 0,
-            playbook=book.number if book else 0,
-            problem=self._why or None,
+            doing="; ".join(x for x in (self._doing, self._step) if x),
+            strategies=len(self._book.kept) if self._book else 0,
+            playbook=self._book.number if self._book else 0,
+            problem="; ".join(x for x in (self._why_not_written, self._why) if x) or None,
         )
 
     def _mind(self) -> Mind:
@@ -115,59 +132,86 @@ class TrialRunner:
             return
         try:
             trial = register(self._repo, cfg, self._clock())
-            book = self._repo.playbook(trial.trial_id)
-            if self._old(book):
-                book = await self._design(trial, book)
+            self._book = book = self._repo.playbook(trial.trial_id)
+            if self.writing is None or self.writing.done():
+                self._start_writing(trial)
             if book is not None:
                 await self._enter(trial)
                 await self._decide(trial, book)
                 await self._measure(trial)
-            self._say("waiting for the next close" if book else "no strategies yet", book)
+            self._say("waiting for the next close" if book else "no strategies yet")
         finally:
             self._own.close()
 
-    # ------------------------------------------------------------- strategies
-    def _old(self, book: Playbook | None) -> bool:
-        now = self._clock()
-        if self._not_before is not None and now < self._not_before:
-            return False
-        return book is None or now - book.made_at >= timedelta(days=self.cfg.trial.redesign_days)
+    async def close(self) -> None:
+        """Stops the writing of strategies. What was not finished starts again next time."""
+        if self.writing is not None and not self.writing.done():
+            self.writing.cancel()
+            self._study.stop()
+            await asyncio.wait([self.writing], timeout=5)
+        self._own.stop()
 
-    async def _design(self, trial: Trial, book: Playbook | None) -> Playbook | None:
-        """A new playbook, or the one there was. After a failure it waits some hours."""
-        now = self._clock()
-        self._not_before = now + AGAIN
+    # ------------------------------------------------------------- strategies
+    def _due(self) -> str:
+        """``all``: every trend is written; ``again``: only those without a strategy."""
+        now, book = self._clock(), self._book
+        if self._not_before is not None and now < self._not_before:
+            return ""
+        days = self.cfg.trial
+        if book is None or book.method < METHOD:
+            return "all"
+        if now - book.all_written >= timedelta(days=days.redesign_days):
+            return "all"
+        if book.without and now - book.made_at >= timedelta(days=days.retry_days):
+            return "again"
+        return ""
+
+    def _start_writing(self, trial: Trial) -> None:
+        now, due = self._clock(), self._due()
+        if not due:
+            return
+        self._not_before = now + AGAIN  # after a failure it waits some hours
         if self._calls.trial_questions(DESIGN, now) >= DESIGNS_A_DAY:
-            return book
-        mind = self._mind()
-        if why := mind.closed(len(trial.symbols) + self.cfg.trial.rounds):
-            self._why = why
-            log.warning("no new strategies of the AI", extra={"why": why})
-            return book
-        self._say("loading the candles of the past", book)
-        if not await self._history(Periods.until(now, self.cfg).read):
-            log.warning("the AI trial uses the candles that are there: REST does not work")
+            return
+        self.writing = asyncio.create_task(self._write(trial, due == "again"))
+
+    async def _write(self, trial: Trial, again: bool) -> None:
+        def tell(step: str) -> None:
+            self._say(step=f"new strategies: {step}")
+
         try:
-            made = await design(
-                mind,
-                self._apart,
-                self._db,
-                self.cfg,
-                trial,
-                book.number + 1 if book else 1,
-                lambda doing: self._say(doing, book),
+            made = await self._design(trial, again, tell)
+            self._not_before, self._why_not_written = None, ""
+            if self._book is None:  # the first decision follows the next close
+                self._done = max(self._done, floor(self._clock(), M30))
+            log.info(
+                "the AI wrote strategies",
+                extra={"number": made.number, "kept": ", ".join(r.name for r in made.kept)},
             )
         except NoAnswerError as e:
-            self._why = str(e)
+            self._why_not_written = str(e)
             log.warning("no new strategies of the AI", extra={"why": str(e)})
-            return book
-        self._repo.add_playbook(made)
-        self._not_before, self._why = None, ""
-        self._done = max(self._done, floor(self._clock(), M30))
-        log.info(
-            "the AI wrote strategies",
-            extra={"number": made.number, "kept": ", ".join(r.name for r in made.kept)},
+        except Exception as e:
+            self._why_not_written = f"no new strategies: {type(e).__name__}"
+            self._not_before = self._clock() + SOON  # what was loaded is kept
+            log.exception("writing strategies failed")
+        finally:
+            self._study.close()
+            self._say(step="")
+
+    async def _design(self, trial: Trial, again: bool, tell: Tell) -> Playbook:
+        cfg, mind = self.cfg, self._mind()
+        if why := mind.closed((0 if again else len(trial.symbols)) + cfg.trial.rounds):
+            raise NoAnswerError(why)
+        tell("loading the candles of the past")
+        if not await self._history(Periods.until(self._clock(), cfg).read, tell):
+            log.warning("the AI trial uses the candles that are there: REST does not work")
+        books = self._repo.playbooks(trial.trial_id)
+        number = books[0].number + 1 if books else 1
+        made = await design(
+            mind, self._apart_study, self._db, cfg, trial, number, tell, books, again
         )
+        self._repo.add_playbook(made)
         return made
 
     # ---------------------------------------------------------------- entries
@@ -224,7 +268,7 @@ class TrialRunner:
             if offered:
                 self._repo.add_decision(not_asked(book, self._clock(), t, offered, outcome, why))
             return
-        self._say("deciding", book)
+        self._say("deciding")
         first = [x.signal.symbol for x in offered]
         shown = await self._apart(live_text, self._db, cfg, trial.symbols, first, t)
         d = await decide(

@@ -44,7 +44,7 @@ something is wrong, daily, weekly and monthly reports in Brussels time, and Dock
 record, tested with every fault of the specification, and a risk audit. **It can trade on paper, and it does not,
 because no strategy is approved.** The search for a better strategy: [RESEARCH_LOG.md](RESEARCH_LOG.md).
 Two rejected strategies are followed on live prices without any trade, to see what they do on prices nobody has seen.
-**AI trial:** an AI reads the candles, writes its own strategies for rising, falling and sideways markets, and trades them with paper money on an
+**AI trial:** an AI reads the candles since 2020, writes its own strategies for rising, falling and sideways markets, and trades them with paper money on an
 account apart. It is an experiment without a result so far, and it cannot approve anything.
 What is built, tested, proven and not proven:
 [CERTIFICATION_REPORT.md](CERTIFICATION_REPORT.md).

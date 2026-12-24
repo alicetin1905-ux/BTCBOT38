@@ -1,5 +1,25 @@
 # TEST REPORT
 
+## AI trial, second version of the design — 2026-12-23
+
+| Check | Result |
+|---|---|
+| `pytest` on Python 3.13 and 3.12 | 2121 passed on each |
+| ruff, mypy --strict, tsc | clean |
+| Phases of the halving cycle | A halving taken out of the list changes nothing before its date (195 weeks compared). Every moment agrees with its phase, 2017 to 2033 |
+| Signals per year or in one go, and with fewer calculations on the fast candles | The same on synthetic candles; the same numbers of signals on a year of real candles |
+| The newest candles | Replaced by others: every figure and verdict of the design stays the same |
+| Planted mistakes | 23: 20 found at once. Three were missed (tests that ran into the newest days, a missing result on those days, asking for years before a coin existed) and each got a test |
+| Real candles (four coins, 2022 to 2026), real separate processes, **answers from a script** | One round with four strategies and one twin: 8 minutes on two busy cores. Then a retry of the two trends without a strategy, with the kept one tested again (same figures): 8 minutes. The scripted strategies say nothing about the AI |
+| Memory | At most 0.75 GB per process, two processes, for any number of years |
+| Size of a question | Reading one coin over five years: 52 to 58 kB; seven years stay under 80 kB. The limit is 90 kB |
+| Rules of the running trial on the owner's computer | The same identity as before the change: its accounts go on |
+| Stop during a calculation | The processes end at once; before, the program would wait for them |
+| Browser, light and dark, phone width | No error, nothing beyond the screen |
+
+**Not verified: any answer of the real model to the new questions, and loading seven years from the real exchange** (its REST service is blocked on the development
+machine; the loading was tested with a stand-in). There is no result yet, and none is claimed.
+
 ## AI trial — 2026-12-23
 
 | Check | Result |

@@ -389,7 +389,7 @@ Migration `0012_trial.sql`: the AI trial (D-154). **An experiment with paper mon
 | Table | Key | Content |
 |---|---|---|
 | `trials` | trial_id (hash of rules, coins and start) | started_ms, payload (Trial JSON). No change or removal |
-| `trial_playbooks` | playbook_id | trial_id, number, made_ms, payload: the strategies of the AI, what it saw, their tests on studied and unseen candles. No change or removal |
+| `trial_playbooks` | playbook_id | trial_id, number, made_ms, payload: the strategies of the AI, what it saw, their tests on studied and unseen candles per year and without the halving cycle, what was tried and not used, `method` (1: one year of candles, 2: since 2020). No change or removal |
 | `trial_decisions` | decision_id; one per trial and moment | as_of_ms, enters_ms, outcome, payload: signals offered, view, trades, verdict of the second reader, problems. No change or removal |
 | `trial_entries` | decision_id, symbol | payload: the trade after the shared checks, at the first close after the answer. No change or removal |
 | `trial_results` | trial_id, side (`AI`, `RULES`) | until_ms, payload (WatchResult JSON): calculated again and replaced |
