@@ -389,14 +389,32 @@ Migration `0012_trial.sql`: the AI trial (D-154). **An experiment with paper mon
 | Table | Key | Content |
 |---|---|---|
 | `trials` | trial_id (hash of rules, coins and start) | started_ms, payload (Trial JSON). No change or removal |
-| `trial_playbooks` | playbook_id | trial_id, number, made_ms, payload: the strategies of the AI, what it saw, their tests on studied and unseen candles per year and without the halving cycle, what was tried and not used, `method` (1: one year of candles, 2: since 2020). No change or removal |
+| `trial_playbooks` | playbook_id | trial_id, number, made_ms, payload: the strategies of the AI, what it saw, their tests on studied and unseen candles per year, without the halving cycle and without the estimated liquidations, what was tried and not used, `method` (1: one year of candles, 2: since 2020, 3: with estimated liquidations). No change or removal |
 | `trial_decisions` | decision_id; one per trial and moment | as_of_ms, enters_ms, outcome, payload: signals offered, view, trades, verdict of the second reader, problems. No change or removal |
 | `trial_entries` | decision_id, symbol | payload: the trade after the shared checks, at the first close after the answer. No change or removal |
 | `trial_results` | trial_id, side (`AI`, `RULES`) | until_ms, payload (WatchResult JSON): calculated again and replaced |
 
 The questions of the trial are in `ai_calls`, with decision ids that start with `trial-`.
 
-Order books, public trades and liquidations are not stored in the database. They are recorded
+Migration `0013_liquidations.sql` (D-167): kept from the first start of this version on. There is no history before it.
+
+| Table | Key | Content |
+|---|---|---|
+| `liquidations` | — | symbol, at_ms, side of the **position** (`LONG`, `SHORT`), size, price (bankruptcy price). No change or removal |
+| `liquidations_heard` | symbol, start_ms | end_ms: the stream was heard from start to end. Outside these times nothing is known |
+
+The newest state for the dashboard is in `latest_views`: `liquidations`, and `liquidations check` (the comparison of the estimate with the real ones).
+
+| Estimate (D-168, not a fact) | Definition |
+|---|---|
+| New positions | Rise of open interest in an hour, entered at (high + low + close) / 3 of that hour, as many long as short, a quarter each at 5, 10, 25 and 50 times |
+| Level | Long: entry × (1 − 1/leverage + 0.5%). Short: entry × (1 + 1/leverage − 0.5%) |
+| Gone | When a later 1H candle touches it, or after 14 days. When open interest falls, all shrink by the same part |
+| Share | % of all open positions on that side |
+| Cluster | Levels in the same step of 0.5% of price. The largest at most 10% from the close is named |
+| Unknown | More than 2% of the hours of those 14 days missing, or no value for the newest hour |
+
+Order books and public trades are not stored in the database. They, and liquidations, are recorded
 on request to gzip files (below, D-045).
 
 ### Microstructure recording (`btcbot-microstructure`, version 1)

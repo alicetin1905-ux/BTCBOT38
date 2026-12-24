@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { useSection } from "../api";
 import { sentence, words } from "../format";
-import type { AiTrial as Data, RuleTest, TrialChoice, WrittenRule } from "../types";
+import type { AiTrial as Data, CoinLiquidations, RuleTest, TrialChoice, WrittenRule } from "../types";
 import { Badge, Facts, Lines, N, Panel, Side, T, Table, Tile, Tiles, type Tone } from "../ui";
 import { Span } from "./Strategies";
 
@@ -18,6 +18,7 @@ export function AiTrial() {
     <>
       <Panel title="AI trial" from={from} wide>{(d) => <Accounts d={d} />}</Panel>
       <Panel title="What the AI decided" from={from} wide>{(d) => <Choices d={d} />}</Panel>
+      <Panel title="Liquidations" from={from} wide>{(d) => <Liquidations d={d} />}</Panel>
       <Panel title="The strategies it wrote" from={from} wide>{(d) => d.playbook ? <Book b={d.playbook} /> : <p className="empty">None yet</p>}</Panel>
     </>
   );
@@ -117,6 +118,47 @@ function Choice({ c }: { c: TrialChoice }) {
   );
 }
 
+const Unknown = () => <span className="soft">unknown</span>;
+
+function Heard({ c, hours, side }: { c: CoinLiquidations; hours: number; side: "longs_usdt" | "shorts_usdt" }) {
+  const x = c.real?.[`last_${hours}h`];
+  return x ? <><N v={x[side]} kind="int" />{x.heard_pct == null ? null : <span className="soft"> (heard {x.heard_pct}%)</span>}</> : <Unknown />;
+}
+
+function Nearest({ at }: { at: number[] | undefined }) {
+  return at ? <><N v={at[0]} kind="price" /> <span className="soft">(<N v={at[1]} kind="pct" sign plain />)</span></> : <span className="soft">none</span>;
+}
+
+function Liquidations({ d }: { d: Data }) {
+  const x = d.liquidations, check = d.liquidations_check;
+  if (!x) return <p className="empty">Nothing calculated yet</p>;
+  const rows = Object.entries(x.coins).map(([symbol, c]) => ({ symbol, c }));
+  return (
+    <>
+      <Table caption="Really liquidated on Bybit, in USDT, as far as the bot was listening" rows={rows} id={(r) => r.symbol} empty="No coin" columns={[
+        { name: "Coin", cell: (r) => r.symbol },
+        { name: "Longs, 4 hours", num: true, cell: (r) => <Heard c={r.c} hours={4} side="longs_usdt" /> },
+        { name: "Shorts, 4 hours", num: true, cell: (r) => <Heard c={r.c} hours={4} side="shorts_usdt" /> },
+        { name: "Longs, 24 hours", num: true, cell: (r) => <Heard c={r.c} hours={24} side="longs_usdt" /> },
+        { name: "Shorts, 24 hours", num: true, cell: (r) => <Heard c={r.c} hours={24} side="shorts_usdt" /> },
+      ]} />
+      <Table caption={`Estimate: the largest cluster at most ${x.reach_pct}% away`} rows={rows} id={(r) => r.symbol} empty="No coin" columns={[
+        { name: "Coin", cell: (r) => r.symbol },
+        { name: "Price", num: true, cell: (r) => <N v={r.c.close} kind="price" /> },
+        { name: "Longs, below", num: true, cell: (r) => r.c.estimated ? <Nearest at={r.c.estimated.longs_below[0]} /> : <Unknown /> },
+        { name: "Shorts, above", num: true, cell: (r) => r.c.estimated ? <Nearest at={r.c.estimated.shorts_above[0]} /> : <Unknown /> },
+      ]} />
+      <p className="soft">The estimate comes from open interest and assumed leverages of 5, 10, 25 and 50 times. It is not a fact.</p>
+      {check ? (
+        <Facts rows={[
+          ["Does the estimate agree with what was really liquidated?", sentence(check.verdict)],
+          ["Compared", <><N v={check.hours} kind="int" /> of {check.needed_hours} hours needed{check.agreement == null ? null : <>, agreement {check.agreement.toFixed(2)} (0 = none, 1 = complete)</>}</>],
+        ]} />
+      ) : null}
+    </>
+  );
+}
+
 const Test = ({ t }: { t: RuleTest | null }) => t
   ? t.trades ? <><N v={t.average_r} kind="r" sign /> in {t.trades} trades</> : <span className="soft">no trades</span>
   : <span className="soft">not tested</span>;
@@ -164,7 +206,7 @@ function Book({ b }: { b: NonNullable<Data["playbook"]> }) {
 const cycle = (c: { left: string; op: string; right: string }) => c.left === "cycle_up"
   ? c.op === "above" ? "the halving cycle is in its rising phase" : "the halving cycle is in its falling phase" : null;
 
-function One({ r: { rule, why, design, without_cycle } }: { r: WrittenRule }) {
+function One({ r: { rule, why, design, without_cycle, without_clusters } }: { r: WrittenRule }) {
   return (
     <div className="detail" data-detail={rule.name}>
       <h3>{rule.name}</h3>
@@ -175,6 +217,7 @@ function One({ r: { rule, why, design, without_cycle } }: { r: WrittenRule }) {
         ["Verdict of the test", sentence(why)],
         ["Without its five best trades", design.without_best_5 == null ? <span className="soft">too few trades</span> : <N v={design.without_best_5} kind="r" sign />],
         ...(without_cycle ? [["The same without the halving cycle", <Test t={without_cycle} />] as [string, ReactNode]] : []),
+        ...(without_clusters ? [["The same without the estimated liquidations", <Test t={without_clusters} />] as [string, ReactNode]] : []),
       ]} />
       {design.years.length ? (
         <Table caption="Per year, each on an account of its own" rows={design.years} id={(y) => String(y.year)} empty="No year" columns={[

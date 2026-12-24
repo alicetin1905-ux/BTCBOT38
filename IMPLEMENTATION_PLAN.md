@@ -1172,3 +1172,13 @@ use a recorded fake provider. Live AI calls only after a provider decision.
 - **Tests:** see TEST_REPORT.md.
 - **Blockers:** none for the trial. For a trade on the normal paper account: an approved strategy (there is none). Open: D-036.
 - **Exact next action:** the owner updates the program on their computer, which then loads the candles since 2020 (some hours) and writes new strategies. No conclusion under 100 closed trades.
+
+### Session 24 — 2026-12-24 (AI trial, liquidations)
+- **Completed:** asked by the owner: the AI sees the real liquidations of the last hours, the program keeps them from now on, and estimated liquidation clusters from open interest, as
+  information and as words for strategies, always tested with and without (D-167 to D-171).
+- **Found on the way:** silence on the liquidation stream looks the same as not listening, also while the computer sleeps. So the time that was heard is stored with it.
+- **Result:** none yet. The running trial goes on with the same accounts; all strategies are written again once. No strategy is approved; the normal system still answers NO TRADE.
+- **Tests:** see TEST_REPORT.md.
+- **Blockers:** none for the trial. For a trade on the normal paper account: an approved strategy (there is none). Open: D-036.
+- **Exact next action:** the owner updates the program on their computer, which then loads the candles and open interest since 2020 (some hours) and writes new strategies. After some days: does the
+  estimate agree with the real liquidations? No conclusion about the trial under 100 closed trades.

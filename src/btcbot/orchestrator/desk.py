@@ -52,20 +52,25 @@ from btcbot.events.service import EventService, SourceHttp
 from btcbot.execution.engine import ExecutionError, PaperEngine
 from btcbot.microstructure.engine import MicrostructureEngine
 from btcbot.orchestrator.following import Follower, Tee
+from btcbot.orchestrator.liquidations import LiquidationLog
 from btcbot.orchestrator.trading import Seen, Trader, alternatives, look_again
 from btcbot.orchestrator.trial import TrialRunner
 from btcbot.reporting.make import make_due
 from btcbot.storage.event_repo import EventRepository
+from btcbot.storage.liquidation_repo import LiquidationRepository
 from btcbot.storage.live_repo import MICRO, TICKER, VIEW, LiveRepository
 from btcbot.storage.market_repo import MarketRepository
 from btcbot.storage.paper_repo import PaperRepository
 from btcbot.storage.watch_repo import WatchRepository
 from btcbot.tournament.scan import View, scan_coin
+from btcbot.trial import clusters
 from btcbot.watchdog.checks import examine
 
 log = logging.getLogger("btcbot.desk")
 M5 = Timeframe.M5
 _MINUTE = timedelta(minutes=1)
+HOUR = timedelta(hours=1)
+INTEREST_PIECE = timedelta(days=8)  # 193 values: one answer of Bybit holds 200
 WARM_UP = timedelta(seconds=30)  # streams need a moment before silence means something
 Scanner = Callable[
     [str, datetime, MicrostructureAssessment | None, LiveStress | None],
@@ -251,6 +256,7 @@ class Upkeep:
         self.started = clock()
         self.last_health: SystemHealth | None = None
         self._rest_works, self._rest_tried = False, asyncio.Event()
+        self._interest_seen: set[str] = set()  # coins of which old holes were asked
 
     def beat(self, component: str, **details: int | str | bool | None) -> None:
         self._views.beat(
@@ -366,7 +372,63 @@ class Upkeep:
                 known = {t for t in self._market.funding_rates(s) if t >= first}
                 if len(known) * timedelta(hours=8) < (end - first) * 0.99:
                     await backfill_funding(rest, self._market, s, first, end)
+                tell(f"loading the open interest of {s}, coin {k} of {len(self.symbols)}")
+                try:
+                    await self._interest_past(rest, s, first, end)
+                except RestError:  # without it only the estimated liquidations are unknown
+                    log.exception("open interest failed", extra={"symbol": s})
         return True
+
+    async def _interest_past(
+        self, rest: BybitRestClient, symbol: str, first: datetime, end: datetime
+    ) -> None:
+        """From new to old, until there is none: it may begin later than the candles."""
+        b = end
+        while b > first:
+            a = max(first, b - INTEREST_PIECE)
+            known = len(self._market.open_interest(symbol, "1h", a, b))
+            enough = known * HOUR >= (b - a) * 0.98
+            if not enough and not await self._load_interest(rest, symbol, a, b) and not known:
+                return
+            await asyncio.sleep(0)
+            b = a
+
+    async def _load_interest(
+        self, rest: BybitRestClient, symbol: str, start: datetime, end: datetime
+    ) -> int:
+        """Only values of at least an hour ago: a newer one might still change, and what is
+        stored stays."""
+        found = await rest.open_interest(symbol, "1h", start, end)
+        old = [x for x in found if x.source_ts <= self._clock() - HOUR]
+        self._market.save_open_interest(old)
+        return len(old)
+
+    async def interest(self) -> None:
+        """Keeps the open interest of every full hour. The first time also the days before, as
+        far as the estimate of liquidations looks back."""
+        await self._rest_tried.wait()
+        if not self._rest_works:
+            return
+        end = floor(self._clock(), HOUR) - HOUR
+        first = end - clusters.WINDOW - timedelta(days=9)
+        async with self._rest() as rest:
+            for s in self.symbols:
+                known = self._market.open_interest(s, "1h", first, end + HOUR)
+                since = max(known, default=first)
+                if s not in self._interest_seen:
+                    hours = (first + k * HOUR for k in range(int((end - first) / HOUR)))
+                    since = next((t for t in hours if t not in known), end)
+                if end not in known:
+                    since = min(since, end - HOUR)
+                try:
+                    while since < end:
+                        until = min(since + INTEREST_PIECE, end)
+                        await self._load_interest(rest, s, since, until)
+                        since = until
+                except RestError:  # the other coins go on, and this one is asked again
+                    log.exception("open interest failed", extra={"symbol": s})
+                    continue
+                self._interest_seen.add(s)
 
     async def _first(
         self, rest: BybitRestClient, symbol: str, start: datetime, end: datetime
@@ -517,7 +579,8 @@ async def run(
     topics = build_topics(symbols, frames, cfg.microstructure.orderbook_depth, liquidations=True)
     engine = MicrostructureEngine(cfg.microstructure, cfg.data, symbols)
     market = MarketRepository(conn)
-    live = LiveMarketData(cfg.data, market, topics, observer=engine)
+    kept = LiquidationLog(engine, LiquidationRepository(conn), symbols)
+    live = LiveMarketData(cfg.data, market, topics, observer=kept)
     upkeep, size = Upkeep(cfg, conn, symbols), largest_notional(cfg)
 
     def book(s: str, now: datetime) -> MicrostructureAssessment:
@@ -573,13 +636,16 @@ async def run(
                 entry_rule=entry_rule,
                 fetch=upkeep.missed,
             )
-            live.observe(Tee(engine, follower))
+            live.observe(Tee(kept, follower))
         desk = MarketDesk(
             cfg, conn, symbols, live, engine, scan, offer=trader.offer if trader else None
         )
 
         async def look_at_market() -> None:
             desk.tick()
+
+        async def keep_liquidations() -> None:
+            kept.store(subscribed=not live.ws.stats.subscribe_failures)
 
         async def follow() -> None:
             if follower is not None:
@@ -618,6 +684,8 @@ async def run(
             asyncio.create_task(every(1, stop, "market view", look_at_market)),
             asyncio.create_task(every(1, stop, "open positions", follow)),
             asyncio.create_task(every(5, stop, "trading state", beat)),
+            asyncio.create_task(every(5, stop, "liquidations", keep_liquidations)),
+            asyncio.create_task(every(300, stop, "open interest", upkeep.interest)),
             asyncio.create_task(every(60, stop, "health", upkeep.health)),
             asyncio.create_task(every(60, stop, "news and calendars", upkeep.poll_events)),
             asyncio.create_task(
@@ -636,6 +704,7 @@ async def run(
         await asyncio.wait(parts, timeout=15)
         for p in parts:
             p.cancel()
+        await keep_liquidations()
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(desk.finish(), 60)
     return {

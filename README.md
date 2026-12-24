@@ -45,7 +45,7 @@ record, tested with every fault of the specification, and a risk audit. **It can
 because no strategy is approved.** The search for a better strategy: [RESEARCH_LOG.md](RESEARCH_LOG.md).
 Two rejected strategies are followed on live prices without any trade, to see what they do on prices nobody has seen.
 **AI trial:** an AI reads the candles since 2020, writes its own strategies for rising, falling and sideways markets, and trades them with paper money on an
-account apart. It is an experiment without a result so far, and it cannot approve anything.
+account apart. It also sees real liquidations and estimated liquidation clusters. It is an experiment without a result so far, and it cannot approve anything.
 What is built, tested, proven and not proven:
 [CERTIFICATION_REPORT.md](CERTIFICATION_REPORT.md).
 See [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) for authoritative progress.

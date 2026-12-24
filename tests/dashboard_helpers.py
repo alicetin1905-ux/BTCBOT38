@@ -64,7 +64,14 @@ from btcbot.risk.engine import Evidence
 from btcbot.storage.committee_repo import CommitteeRepository
 from btcbot.storage.db import connect
 from btcbot.storage.event_repo import EventRepository
-from btcbot.storage.live_repo import MICRO, TICKER, VIEW, LiveRepository
+from btcbot.storage.live_repo import (
+    AGREEMENT,
+    LIQUIDATIONS,
+    MICRO,
+    TICKER,
+    VIEW,
+    LiveRepository,
+)
 from btcbot.storage.market_repo import MarketRepository
 from btcbot.storage.memory_repo import MemoryRepository
 from btcbot.storage.paper_repo import PaperRepository
@@ -363,7 +370,8 @@ def tried(conn: sqlite3.Connection, now: datetime) -> None:
                 TestedRule(rule=rules[0], design=good, unseen=bad, kept=True, why="it earned"),
                 TestedRule(
                     rule=rules[1].model_copy(update={"conditions": up}), design=bad,
-                    without_cycle=good, kept=False, why="only 4 trades in the test",
+                    without_cycle=good, without_clusters=good, kept=False,
+                    why="only 4 trades in the test",
                 ),
             ),
             method=METHOD,
@@ -410,6 +418,30 @@ def tried(conn: sqlite3.Connection, now: datetime) -> None:
     ]
     sim.equity = [EquityPoint(day=now.date(), equity=D("2035"), drawdown_pct=0.5)]
     repo.put_result(trial.trial_id, TrialSide.AI, played(conn, now, sim, "tried", "ai-trial"))
+    heard = {"longs_usdt": 412000, "shorts_usdt": 98000, "most_near_price": 2978.0}
+    show_liquidations(
+        conn,
+        now,
+        {
+            BTC: {"close": 60000.0, "real": None, "estimated": None},
+            ETH: {
+                "close": 3000.0,
+                "real": {"last_4h": heard, "last_24h": {**heard, "heard_pct": 41}},
+                "estimated": {
+                    "shorts_above": [[3062.0, 2.07, 1.8]], "longs_below": [],
+                    "within_3_pct": {"shorts_above": 2.4, "longs_below": 0.0},
+                },
+            },
+        },
+    )  # fmt: skip
+
+
+def show_liquidations(conn: sqlite3.Connection, now: datetime, coins: dict[str, Any]) -> None:
+    views = LiveRepository(conn)
+    state = {"as_of": floor5(now).isoformat(), "reach_pct": 10, "coins": coins}
+    views.put(LIQUIDATIONS, "", now, json.dumps(state))
+    check = {"hours": 37, "needed_hours": 500, "agreement": None, "verdict": "too early to say"}
+    views.put(AGREEMENT, "", now, json.dumps(check))
 
 
 def build_world(path: Path, now: datetime) -> None:

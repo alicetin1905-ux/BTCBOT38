@@ -14,7 +14,7 @@ from btcbot.contracts.common import Direction
 from btcbot.contracts.trial import Chart, Op, Trend
 from btcbot.trial.language import manual
 
-PROMPT_VERSION = "trial-2"
+PROMPT_VERSION = "trial-3"
 
 SYSTEM = """\
 You trade crypto perpetual futures in an experiment with paper money. No real money is traded. \
@@ -69,6 +69,10 @@ average, and still did so without its five best trades. So do not stack so many 
 it almost never happens. Simple ideas survive better than precise numbers that happen to fit.
 You may use the halving cycle, but you do not have to, and it is never a reason to be only LONG. \
 A strategy that uses it is also tested without it, and is used only if the cycle made it better.
+You may also use the estimated liquidations, for example a run through a cluster and what follows. \
+They are calculated from open interest with assumed leverages, so they may be wrong. They need at \
+least one condition next to them that uses only candles, and they too are used only if they made \
+the strategy better than the same one without them. They are unknown where no open interest exists.
 Give each strategy a short name in lower case with hyphens and explain the \
 idea in one or two sentences."""
 
@@ -89,7 +93,8 @@ tried, so one that just passes may be luck."""
 DECIDE = """\
 It is your decision moment. Below are your own strategies with their test results, your account, \
 and the market with candles. Decide yourself: follow a signal of one of your strategies, ignore \
-it, or trade on your own judgement on a coin that is shown. No trade is a normal answer.
+it, or trade on your own judgement on a coin that is shown. No trade is a normal answer. \
+Liquidations are one more fact to weigh; an estimated cluster alone is no reason for a trade.
 
 For each trade: symbol; direction; strategy = the name of the strategy whose signal you follow, \
 or null for your own judgement; confidence 0 to 100; reason = the two or three facts that decide \

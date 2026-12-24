@@ -33,7 +33,7 @@ from btcbot.contracts.trial import (
 )
 from btcbot.core.time import floor
 from btcbot.trial.history import Said, figures, play, said, together, worth, years
-from btcbot.trial.language import LanguageError, read_rule, without_cycle
+from btcbot.trial.language import LanguageError, read_rule, without_clusters, without_cycle
 from btcbot.trial.material import history_text
 from btcbot.trial.mind import DESIGN, Mind, NoAnswerError, new_id
 from btcbot.trial.prompts import (
@@ -51,7 +51,11 @@ from btcbot.trial.prompts import (
 log = logging.getLogger("btcbot.trial")
 DAY = timedelta(days=1)
 MOST_LESSONS = 30
-PLAIN = " without the cycle"  # no name of a strategy can end like this
+#: The same strategy without one part of it. No name of a strategy can end like these.
+TWINS: Mapping[str, Callable[[Rule], Rule | None]] = {
+    " without the cycle": without_cycle,
+    " without the clusters": without_clusters,
+}
 Apart = Callable[..., Awaitable[Any]]
 Observations = dict[str, dict[Trend, tuple[str, ...]]]
 
@@ -89,6 +93,7 @@ class Draft:
     signals: Said
     alone: Mapping[str, RuleTest]
     without_cycle: Mapping[str, RuleTest]
+    without_clusters: Mapping[str, RuleTest]
     verdict: Mapping[str, str]  # why a strategy is not used; empty if it is
     all: RuleTest
 
@@ -103,6 +108,7 @@ class Draft:
             design=self.alone[r.name],
             unseen=unseen,
             without_cycle=self.without_cycle.get(r.name),
+            without_clusters=self.without_clusters.get(r.name),
             kept=not why,
             why=why or "it earned more than it lost, also without its five best trades",
         )
@@ -172,6 +178,10 @@ def _draft(d: Draft) -> dict[str, Any]:
         row = r.model_dump(mode="json") | {"result": _figures(d.alone[r.name])}
         if r.name in d.without_cycle:
             row["average_r_without_the_cycle"] = d.without_cycle[r.name].average_r
+        if r.name in d.without_clusters:
+            row["average_r_without_the_estimated_liquidations"] = d.without_clusters[
+                r.name
+            ].average_r
         rows.append(row | {"verdict": d.verdict[r.name] or "ok"})
     return {
         "strategies": rows,
@@ -289,26 +299,32 @@ async def _try(
     written: tuple[str, tuple[Rule, ...], tuple[str, ...]],
     stay: Sequence[Rule],
 ) -> Draft:
-    """The test of one set: every strategy alone, those with the halving cycle also without it,
-    and then the good ones on one account. The tape ends where the unseen part begins."""
+    """The test of one set: every strategy alone, those with the halving cycle or the estimated
+    liquidations also without them, and then the good ones on one account. The tape ends where the
+    unseen part begins."""
     summary, new, refused = written
     rules = (*new, *stay)
     twins = {
-        r.name: x.model_copy(update={"name": r.name + PLAIN})
-        for r in rules
-        if (x := without_cycle(r)) is not None
+        kind: {
+            r.name: x.model_copy(update={"name": r.name + kind})
+            for r in rules
+            if (x := part(r)) is not None
+        }
+        for kind, part in TWINS.items()
     }
-    every = [*rules, *twins.values()]
+    every = [*rules, *(x for of in twins.values() for x in of.values())]
     found = await signals(apart, db, cfg, every, number, symbols, p.design, p.end)
     parts = years(p.design, p.unseen)
     results = await accounts(apart, db, cfg, found, symbols, parts)
-    without = {k: results[x.name] for k, x in twins.items()}
-    verdict = {r.name: worth(cfg, results[r.name], without.get(r.name)) for r in rules}
+    cycle, clusters = ({name: results[x.name] for name, x in of.items()} for of in twins.values())
+    verdict = {
+        r.name: worth(cfg, results[r.name], cycle.get(r.name), clusters.get(r.name)) for r in rules
+    }
     mine = {r.name: found[r.name] for r in rules}
     kept = together({k: v for k, v in mine.items() if not verdict[k]})
     all_ = (await accounts(apart, db, cfg, {"all": kept}, symbols, parts))["all"]
     alone = {r.name: results[r.name] for r in rules}
-    return Draft(summary, rules, len(new), refused, mine, alone, without, verdict, all_)
+    return Draft(summary, rules, len(new), refused, mine, alone, cycle, clusters, verdict, all_)
 
 
 async def design(

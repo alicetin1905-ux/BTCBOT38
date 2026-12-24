@@ -5,7 +5,8 @@ They are never in the catalogue: only the trial can make one, and nothing can ap
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
+from types import MappingProxyType
 from typing import Any
 
 from btcbot.config.models import AppConfig
@@ -14,6 +15,7 @@ from btcbot.contracts.common import Direction
 from btcbot.contracts.trial import Pick, Rule, Trend
 from btcbot.strategies.base import Module, Permitted, Setup, Strategy, sign, value
 from btcbot.strategies.context import StrategyContext
+from btcbot.trial.clusters import Estimates
 from btcbot.trial.language import read_rule
 
 
@@ -53,10 +55,17 @@ class RuleStrategy(_OfTheAI):
     """One rule of a playbook. It speaks only at the close of its own candle."""
 
     def __init__(
-        self, cfg: AppConfig, rule: Rule, number: int, without: Collection[Module] = ()
+        self,
+        cfg: AppConfig,
+        rule: Rule,
+        number: int,
+        without: Collection[Module] = (),
+        estimates: Mapping[str, Estimates] = MappingProxyType({}),
     ) -> None:
+        """``estimates``: the estimated liquidations per coin; without one they are unknown."""
         super().__init__(cfg, without)
         self.rule, self._number, self._checks = rule, number, read_rule(rule)
+        self._estimates = estimates
 
     @property
     def version(self) -> str:
@@ -82,9 +91,9 @@ class RuleStrategy(_OfTheAI):
         if f.closed_at != ctx.closed_at:
             return f"no {r.chart.value} candle closed now"
         for c in self._checks:
-            holds = c.holds(f)
+            holds = c.holds(f, self._estimates.get(ctx.symbol))
             if holds is None:
-                return f"not enough candles for {c.text}"
+                return f"not enough data for {c.text}"
             if not holds:
                 return f"not true: {c.text}"
         atr = value(f, "atr")
@@ -136,10 +145,14 @@ def _named[S: _OfTheAI](kind: type[S], name: str, title: str) -> type[S]:
 
 
 def rule_strategy(
-    cfg: AppConfig, rule: Rule, number: int, without: Collection[Module] = ()
+    cfg: AppConfig,
+    rule: Rule,
+    number: int,
+    without: Collection[Module] = (),
+    estimates: Mapping[str, Estimates] = MappingProxyType({}),
 ) -> RuleStrategy:
     made = _named(RuleStrategy, rule_id(rule.name), rule.name)
-    return made(cfg, rule, number, without)
+    return made(cfg, rule, number, without, estimates)
 
 
 def pick_strategy(

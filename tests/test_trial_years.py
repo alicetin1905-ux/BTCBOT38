@@ -34,6 +34,7 @@ from btcbot.contracts.trial import (
 from btcbot.contracts.trial import TestedRule as Judged
 from btcbot.core.time import floor
 from btcbot.data.ingest import IngestReport
+from btcbot.data.rest_client import BybitRestClient
 from btcbot.orchestrator import desk as desks
 from btcbot.orchestrator.desk import Upkeep
 from btcbot.orchestrator.trial import Apartment
@@ -516,12 +517,19 @@ def test_history_is_loaded_from_the_listing_of_a_coin_and_only_once(
 
     monkeypatch.setattr(desks, "recover_gaps_rest", recover)
     monkeypatch.setattr(desks, "backfill_funding", funding)
+
+    async def no_interest(*_: Any) -> list[Any]:
+        return []
+
+    monkeypatch.setattr(BybitRestClient, "open_interest", no_interest)
     u = Upkeep(CFG, conn, (ETH,), lambda: now)
     u._rest_tried.set()
     u._rest_works = True
     told: list[str] = []
     assert asyncio.run(u.history(day("2020-01-01"), told.append))
-    assert told == [f"loading the candles of {ETH}, coin 1 of 1"]
+    assert told == [
+        f"loading the {what} of {ETH}, coin 1 of 1" for what in ("candles", "open interest")
+    ]
     assert min(calls) > listed - 2 * timedelta(days=160)  # not all years before the listing
     end = floor(now, 4 * HOUR)
     for tf in list(Timeframe)[:-1]:

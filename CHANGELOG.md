@@ -26,6 +26,9 @@
 - **AI trial, second version of the design**: candles since 2020; the halving cycle of the owner as information and as a condition, always tested with and without; tests per
   calendar year; no strategy that earns with five trades only; a trend without a strategy is tried again the next day; the AI sees what it tried before. Written next to the trading,
   so the running trial goes on. Settings `history_from` (was `history_days`) and `retry_days`.
+- **AI trial, liquidations**: the real liquidations of Bybit are kept from now on, with the times in which the program listened, and shown to the AI at every decision. Estimated clusters from
+  hourly open interest, as information and as four words for strategies, always tested with and without. A comparison of the estimate with the real ones on the page "AI trial". Migration 0013
+  (two tables). All strategies are written again once; the running trial goes on.
 - RESEARCH_LOG.md: every idea with its rules, written before the result, also the ones that failed.
 ### Changed
 - The page "Strategies" says that no result is stored in this database, instead of "not tested yet".

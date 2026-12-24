@@ -220,7 +220,8 @@ def test_a_database_of_an_older_version(tmp_path: Path, monkeypatch: pytest.Monk
     path = tmp_path / "old.sqlite"
     with monkeypatch.context() as m:
         every = database._available()
-        m.setattr(database, "_available", lambda: every[:-1])
+        # Without the tables of the trial. Those of version 13 are not read by the dashboard.
+        m.setattr(database, "_available", lambda: every[:11])
         connect(str(path)).close()
     c = client(path)
     r = c.get("/api/v1/dashboard/market")
@@ -502,6 +503,11 @@ def test_the_ai_trial_is_shown_apart_and_as_an_experiment(world: Path) -> None:
     assert "tried" not in book  # only how many: it can be a long list
     assert [y["year"] for y in book["rules"][0]["design"]["years"]] == [2020, 2021, 2022]
     assert book["rules"][1]["without_cycle"]["average_r"] == 0.12
+    assert book["rules"][1]["without_clusters"]["average_r"] == 0.12
+    coins = d["liquidations"]["coins"]
+    assert coins["BTCUSDT"]["real"] is None  # unknown, not zero
+    assert coins["ETHUSDT"]["real"]["last_24h"]["heard_pct"] == 41
+    assert d["liquidations_check"]["verdict"] == "too early to say"
     checks = [p["check"] for x in d["decisions"] for p in x["picks"]]
     assert [x["outcome"] for x in d["decisions"]] == [
         "UNAVAILABLE", "REJECTED", "TRADE", "NO_TRADE",

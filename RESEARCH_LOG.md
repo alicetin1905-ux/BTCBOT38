@@ -444,6 +444,26 @@ The trial is the same one: accounts, limits, costs, coins and the count of 100 t
    rule 3 above: a result on stored candles is no evidence, only trades after the start of the trial count.
 5. Trades of strategies of the first and the second version count in the same account. The record of every decision says which strategies it had.
 
+### Third version of the design: liquidations (asked by the owner; rules fixed before any result, 2026-12-24)
+The same trial again; accounts, limits and the count of 100 trades go on.
+
+1. At every decision the AI sees the real liquidations that were heard in the last 1, 4 and 24 hours. They are kept, and cannot be used in a strategy, because there is no history to test it on.
+2. Estimated clusters are calculated from hourly open interest with fixed assumptions (D-168) that will not be tuned on a result.
+3. A strategy with the estimate needs a condition on candles next to it and must have a better average than the same strategy without it, on the same moments.
+4. The estimate is compared with the real liquidations, with the size of the price move taken out. Under 500 hours there is no conclusion. "Says something" is a rank correlation of at least 0.1.
+
+**Looked at while building it:** open interest and candles of Binance for four coins, January 2022 to 23 June 2026 (not Bybit, not in this repository). What the price did in the 24 hours after a
+4H candle ran through the largest estimated cluster, against all candles:
+
+| | all candles | up through shorts | down through longs |
+|---|---:|---:|---:|
+| BTC | +0.05% (51% higher) | +0.54% (57%, 186 candles) | +0.39% (58%, 207) |
+| ETH | +0.01% (50%) | +0.11% (51%, 283) | +0.09% (51%, 276) |
+| SOL | +0.08% (49%) | +0.45% (51%, 443) | +0.16% (53%, 418) |
+| XRP | +0.11% (48%) | +0.98% (47%, 299) | +0.85% (54%, 325) |
+
+Before costs, without a test of chance, and a candle that runs through a cluster is a big candle anyway. **This is no evidence for a strategy**, and nothing was changed because of it.
+
 ## Round 6 — the ATLAS score on 2H (asked by the owner, 2026-12-23)
 ATLAS is the owner's own dashboard, a tab of the iOSAPP page. Source: repository `ATLAS`, `index.html`, commit `081d6d5`. The copy inside
 `iOSAPP` is older, has no 2H and adds the points differently; it is not used.

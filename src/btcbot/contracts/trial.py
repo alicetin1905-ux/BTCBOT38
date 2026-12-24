@@ -110,12 +110,14 @@ class TestedRule(Contract):
     design: RuleTest  # on the candles the AI could see
     unseen: RuleTest | None = None  # on the newest candles, which it did not see
     without_cycle: RuleTest | None = None  # the same rule without the halving cycle, if it uses it
+    without_clusters: RuleTest | None = None  # the same without the estimated liquidations
     kept: bool
     why: NonEmptyStr
 
 
 #: 1: one year of candles. 2: every candle from 2020 on, the halving cycle, and stricter.
-METHOD = 2
+#: 3: also estimated liquidations.
+METHOD = 3
 
 
 class Playbook(Contract):

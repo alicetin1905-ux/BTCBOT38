@@ -27,9 +27,10 @@ from btcbot.quant.analysis import Analysis, analyse
 from btcbot.quant.series import Bars
 from btcbot.regime.classifier import classify
 from btcbot.storage.db import connect_read_only
+from btcbot.storage.liquidation_repo import LiquidationRepository
 from btcbot.storage.live_repo import MICRO, TICKER, LiveRepository
 from btcbot.storage.market_repo import MarketRepository
-from btcbot.trial import cycle
+from btcbot.trial import clusters, cycle, liquidations
 
 H4, H1, M30, M5 = Timeframe.H4, Timeframe.H1, Timeframe.M30, Timeframe.M5
 DAY = timedelta(days=1)
@@ -146,6 +147,7 @@ def history_text(db: str, cfg: AppConfig, symbol: Symbol, start: datetime, end: 
     with closing(connect_read_only(db)) as conn:
         m = MarketRepository(conn)
         slow, hours = _bars(m, symbol, H4, start, end), _bars(m, symbol, H1, start, end)
+        estimates = clusters.load(m, symbol, start, end)
     if slow is None:
         return ""
     a = analyse(slow, cfg.quant, smc=False)
@@ -164,6 +166,9 @@ def history_text(db: str, cfg: AppConfig, symbol: Symbol, start: datetime, end: 
             f"THE SAME, ONLY IN THE {cycle.name(up)} PHASES\n{behaviour(slow, letters, up)}"
             for up in (True, False)
         ),
+        "ESTIMATED LIQUIDATIONS (calculated from open interest, not a fact), what the price did"
+        " after a candle that\n"
+        + (liquidations.past_text(estimates, slow) or "unknown: no open interest is stored"),
         table(f"{symbol} 1W, all weeks", WEEK, longer(slow, WEEK)),
         table(f"{symbol} 1D, the last ones", DAY, longer(slow, DAY)[-READ_ROWS[DAY] :]),
     ]
@@ -263,6 +268,7 @@ def live_text(
     out: list[str] = []
     with closing(connect_read_only(db)) as conn:
         m, views = MarketRepository(conn), LiveRepository(conn)
+        heard = LiquidationRepository(conn)
         for s in symbols:
             bars = {tf: _bars(m, s, tf, t - _READ[tf], t) for tf in LIVE_ROWS}
             fresh = {
@@ -288,6 +294,7 @@ def live_text(
             strength = change / (atr * 24**0.5)
             coin = Coin(s, fresh[M5].close_d[-1], atr, letters[-1], strength)
             ticker = views.latest(TICKER).get(s)
+            estimates = clusters.load(m, s, t - liquidations.BEFORE, t)
             state = canonical_json(
                 {
                     "trend": coin.trend.value,
@@ -296,6 +303,9 @@ def live_text(
                     "order_book": _book(views, s, t),
                     "news": _news(e),
                     "funding_rate": ticker[1].get("funding_rate") if ticker else None,
+                    "real_liquidations": liquidations.real(heard, s, t) or "unknown",
+                    "estimated_liquidations": liquidations.estimated(estimates, t, close)
+                    or "unknown",
                 }
             )
             known[s] = coin, fresh, letters, state
@@ -305,6 +315,7 @@ def live_text(
     lines = [f"{s}: {known[s][3]}" for s in order]
     parts = [
         f"THE MARKET AT {t:%Y-%m-%d %H:%M} UTC\n" + "\n".join([*lines, *out]),
+        liquidations.NOTE,
         f"THE HALVING CYCLE\n{cycle_now}",
         "CANDLES, oldest first. Columns: open high low close volume, where volume 100 is the"
         " average of its table. The last column of a 4H table is the trend: U, D or S.",

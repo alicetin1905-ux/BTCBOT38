@@ -40,6 +40,8 @@ from btcbot.storage.db import connect_read_only
 from btcbot.storage.market_repo import MarketRepository
 from btcbot.strategies.base import Module, Strategy
 from btcbot.strategies.context import History, Key
+from btcbot.trial.clusters import Estimates, load
+from btcbot.trial.language import without_clusters
 from btcbot.trial.rules import pick_strategy, rule_strategy
 
 #: Of these only candles and indicators are used by what is judged here. Their swings and zones
@@ -63,16 +65,21 @@ def _judge(
     moments: Sequence[datetime],
     live: bool,
     refusals: bool = False,
+    estimates: dict[str, Estimates] | None = None,
 ) -> dict[str, list[WatchedSignal]]:
     """What every strategy says at these closes; NO_TRADE only with ``refusals``, because a year
     of them needs gigabytes. One coin at a time for the same reason. ``live``: with news and
-    calendars as known at that moment."""
+    calendars as known at that moment. ``estimates``: filled with the estimated liquidations of
+    the coin that is judged, for strategies that look there."""
     out: dict[str, list[WatchedSignal]] = {k: [] for k in strategies}
     first, last = _span(cfg, moments)
     with closing(connect_read_only(db)) as conn:
         market = MarketRepository(conn)
         btc_only = analyses(market, cfg, (BTC,), first, last, smc=False, plain=PLAIN)
         for symbol in symbols:
+            if estimates is not None:
+                estimates.clear()
+                estimates[symbol] = load(market, symbol, first, last)
             for key, said_ in _one(
                 conn, cfg, symbol, strategies, moments, btc_only, live, refusals
             ):
@@ -129,10 +136,14 @@ def _one(
 
 
 def _speaking(
-    cfg: AppConfig, rules: Sequence[Rule], number: int, live: bool
+    cfg: AppConfig,
+    rules: Sequence[Rule],
+    number: int,
+    live: bool,
+    estimates: Mapping[str, Estimates],
 ) -> dict[str, Strategy]:
     without = LIVE if live else NOT_IN_HISTORY
-    return {r.name: rule_strategy(cfg, r, number, without) for r in rules}
+    return {r.name: rule_strategy(cfg, r, number, without, estimates) for r in rules}
 
 
 def said(
@@ -155,7 +166,10 @@ def said(
         t += step
     if not moments:
         return {r.name: [] for r in rules}
-    return _judge(db, cfg, symbols, _speaking(cfg, rules, number, live), moments, live)
+    seen: dict[str, Estimates] = {}
+    speaking = _speaking(cfg, rules, number, live, seen)
+    look = any(without_clusters(r) for r in rules)
+    return _judge(db, cfg, symbols, speaking, moments, live, estimates=seen if look else None)
 
 
 def together(by_rule: Said) -> list[WatchedSignal]:
@@ -244,19 +258,29 @@ def figures(parts: Sequence[Played]) -> RuleTest:
     )
 
 
-def worth(cfg: AppConfig, t: RuleTest, without_cycle: RuleTest | None = None) -> str:
-    """Why a rule is not used after its test; empty if it is."""
+def worth(
+    cfg: AppConfig,
+    t: RuleTest,
+    without_cycle: RuleTest | None = None,
+    without_clusters: RuleTest | None = None,
+) -> str:
+    """Why a rule is not used after its test; empty if it is. The last two: the same rule without
+    the halving cycle, and without the estimated liquidations, if it uses them."""
     if t.trades < cfg.trial.min_test_trades:
         return f"only {t.trades} trades in the test, {cfg.trial.min_test_trades} are needed"
     if t.average_r is None or t.average_r <= 0:
         return f"it lost in the test: {t.average_r or 0:+.2f} R on average"
     if t.without_best_5 is None or t.without_best_5 <= 0:
         return f"without its five best trades it lost: {t.without_best_5 or 0:+.2f} R on average"
-    if without_cycle is not None and (without_cycle.average_r or 0) >= t.average_r:
-        return (
-            "the halving cycle did not help: without it the average was"
-            f" {without_cycle.average_r or 0:+.2f} R instead of {t.average_r:+.2f} R"
-        )
+    for what, other in (
+        ("the halving cycle did not help: without it", without_cycle),
+        ("the estimated liquidations did not help: without them", without_clusters),
+    ):
+        if other is not None and (other.average_r or 0) >= t.average_r:
+            return (
+                f"{what} the average was {other.average_r or 0:+.2f} R instead of"
+                f" {t.average_r:+.2f} R"
+            )
     return ""
 
 
