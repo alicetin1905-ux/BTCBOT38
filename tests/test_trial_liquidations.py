@@ -216,6 +216,8 @@ def test_unknown_is_not_zero(conn: sqlite3.Connection) -> None:
     assert found["last_4h"]["longs_usdt"] == 1500 and found["last_4h"]["shorts_usdt"] == 120
     assert found["last_4h"]["most_near_price"] == 100.03
     assert "heard_pct" not in found["last_4h"] and found["last_24h"]["heard_pct"] == 25
+    early = real(repo, ETH, LAST - 5 * HOUR)  # one hour of the last four and of the last day
+    assert early is not None and set(early) == {"last_1h", "last_4h"}
     quiet = real(repo, ETH, LAST + HOUR)
     assert quiet is not None and "last_1h" not in quiet  # it did not listen in that hour
 

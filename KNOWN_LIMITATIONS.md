@@ -292,6 +292,8 @@ Current as of Phase 13 (2026-12-22). Only implemented behaviour is described as 
 - The AI cannot close a trade early or move a stop. It decides on entries only.
 - **The estimated liquidations are a guess with a formula.** Real leverages, entries, added margin and closed positions of others are unknown. One hour of open interest shows only the
   difference between what was opened and closed. A real level can lie elsewhere. Whether the estimate agrees with real liquidations is not known yet: that needs some days of listening.
+- "Better than without" can be a very small difference, for the estimate as for the halving cycle. In a try-out with a strategy written by a test, +0.194 R against +0.189 R was enough. A filter
+  that does nothing useful wins such a comparison about every other time. Only the trades after the start of the trial count.
 - Bybit gives no history of liquidations. The real ones begin with the first start of this version, only while the program runs, and no strategy can be tested on them yet.
 - The comparison is by coin and by hour; it does not check the price of a cluster. Hours that follow each other are alike, so 500 hours say less than 500 separate events.
 - Open interest over years is loaded from the exchange as its documentation describes. That was not tried against the real service, which is blocked on the development machine. If a coin has

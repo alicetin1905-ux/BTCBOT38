@@ -22,6 +22,7 @@ from btcbot.trial.clusters import HOUR, REACH, WIDTH, WINDOW, Estimates, load
 BEFORE = WINDOW + timedelta(days=1)  # candles and open interest an estimate needs
 HOURS = (1, 4, 24)
 ENOUGH_HEARD = 0.95
+LEAST_HEARD = 0.1  # a sum over less than this says nothing about the whole time
 CHECK_DAYS = 30
 CHECK_HOURS = 500  # of all coins together, both sides counted once
 AGREES = 0.1
@@ -36,12 +37,12 @@ NOTE = (
 
 
 def real(r: LiquidationRepository, symbol: str, t: datetime) -> dict[str, Any] | None:
-    """What was heard before ``t``; None if nothing was listened to at all."""
+    """What was heard before ``t``; None if it hardly listened."""
     out: dict[str, Any] = {}
     for h in HOURS:
         a = t - timedelta(hours=h)
         share = r.heard_share(symbol, a, t)
-        if not share:
+        if share < LEAST_HEARD:
             continue
         found = r.between(symbol, a, t)
         row: dict[str, Any] = {

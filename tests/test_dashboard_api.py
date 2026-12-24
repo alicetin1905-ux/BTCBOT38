@@ -220,7 +220,8 @@ def test_a_database_of_an_older_version(tmp_path: Path, monkeypatch: pytest.Monk
     path = tmp_path / "old.sqlite"
     with monkeypatch.context() as m:
         every = database._available()
-        m.setattr(database, "_available", lambda: every[:-1])
+        # Without the tables of the trial. Those of version 13 are not read by the dashboard.
+        m.setattr(database, "_available", lambda: every[:11])
         connect(str(path)).close()
     c = client(path)
     r = c.get("/api/v1/dashboard/market")

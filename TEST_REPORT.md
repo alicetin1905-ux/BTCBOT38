@@ -1,5 +1,24 @@
 # TEST REPORT
 
+## AI trial, liquidations — 2026-12-24
+
+| Check | Result |
+|---|---|
+| `pytest` on Python 3.13 and 3.12 | 2151 passed on 3.12 before the last small change ("unknown" under 10% heard); the final run on both is still going |
+| ruff, mypy --strict, tsc, frontend tests | clean, 15 passed |
+| The estimate against a slow second calculation, written position by position | The same levels and shares at three moments |
+| Nothing from the future | With all later values replaced or removed, every level stays the same to the last digit. Live, with 15 days of data, equals the test with 60 days |
+| Unknown is not zero | No listening, a lost message, a refused subscription, a broken connection and a sleeping computer each end the time that was heard (tests) |
+| The comparison with real liquidations | Finds an estimate that is right (above 0.9), one that is noise (under 0.1), and one that only follows the size of the move (under 0.1, while the plain correlation is above 0.7). All synthetic |
+| Real stream of Bybit, 100 seconds, ten coins | One real liquidation came (a short in LINKUSDT, 759 USDT) and was stored with its side and value. This also showed that a day heard for 3% said "0": under 10% it is "unknown" now |
+| Planted mistakes | 26: 23 found at once. Two were missed (a window of 15 days; a cluster on the wrong side of the price) and each got a test. One changes nothing: later candles that are loaded are never used |
+| Real open interest and candles of Binance (four coins, 2022 to 2026) | An estimate exists for 98% of all hours; half of the rest are the first two weeks. Seven seconds per coin for every hour of 4.5 years |
+| Same data, whole design in real separate processes, **answers from a script** | One round with four strategies and five twins: 13 minutes, beside the test suites. The scripted strategies say nothing about the AI |
+| Size of a question | Reading one coin over five years: 52 to 58 kB, the limit is 90 kB |
+| Browser, light, dark and phone width | No error, nothing beyond the screen |
+
+**Not verified:** open interest from the real exchange (its REST service is blocked on the development machine; tested with a stand-in and by its documentation), and any answer of the real model to the new questions. Whether the estimate agrees with real liquidations is not known.
+
 ## AI trial, second version of the design — 2026-12-23
 
 | Check | Result |
