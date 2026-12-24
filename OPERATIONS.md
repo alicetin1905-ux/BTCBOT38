@@ -68,6 +68,8 @@ An experiment with paper money: the AI reads the candles, writes its own strateg
 - It decides at a signal of its strategies and every four hours. Every week it writes all strategies again. A trend without a strategy is tried again after `retry_days`.
 - If the AI does not answer, the page says why and nothing is traded. After a failed design it tries again six hours later, twice a day at most; after a lost connection a quarter of an hour later.
 - Leave the computer on. A moment that was missed is not decided afterwards; open trades are calculated from the candles.
+- **Liquidations** on the same page: the real ones on Bybit, kept while the program runs ("unknown" or "heard 41%" means that it was not listening), and the estimated clusters, which
+  are not a fact. The first time it also loads the open interest since 2020, some ten minutes more. After some days the page says whether the estimate agrees with the real ones.
 - `enabled = false` in `[trial]` stops it. What was stored stays. Another limit, cost or coin list starts from zero.
 
 ### Update to a new version

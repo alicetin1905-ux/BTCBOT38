@@ -1013,7 +1013,7 @@ def test_a_new_text_needs_a_new_version() -> None:
              prompts.TRIED, prompts.DECIDE, prompts.SECOND, manual(),
              json.dumps(prompts.DESIGN_SCHEMA)]  # fmt: skip
     found = hashlib.sha256("\n".join(parts).encode()).hexdigest()[:16]
-    assert (prompts.PROMPT_VERSION, found) == ("trial-2", "fc0d06ec639a0123")
+    assert (prompts.PROMPT_VERSION, found) == ("trial-3", "d4abecdb7e21a19e")
 
 
 def test_the_questions_say_the_real_limits() -> None:

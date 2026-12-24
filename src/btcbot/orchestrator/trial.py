@@ -10,6 +10,7 @@ in processes of their own, which end after each piece of work so that their memo
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import sqlite3
 from collections.abc import Awaitable, Callable, Sequence
@@ -26,8 +27,10 @@ from btcbot.contracts.trial import METHOD, AskedBecause, Playbook, Side, Trial, 
 from btcbot.contracts.watching import WatchedSignal, WatchResult
 from btcbot.core.time import floor, utc_now
 from btcbot.storage.committee_repo import CommitteeRepository
+from btcbot.storage.live_repo import AGREEMENT, LIQUIDATIONS, LiveRepository
 from btcbot.storage.market_repo import MarketRepository
 from btcbot.storage.trial_repo import TrialRepository
+from btcbot.trial import liquidations
 from btcbot.trial.account import account_text, full, measure, register
 from btcbot.trial.history import entries, together
 from btcbot.trial.material import live_text
@@ -95,11 +98,12 @@ class TrialRunner:
         self._apart_study: Apart = apart or self._study
         self.writing: asyncio.Task[None] | None = None
         self._repo, self._market = TrialRepository(conn), MarketRepository(conn)
-        self._calls = CommitteeRepository(conn)
+        self._calls, self._views = CommitteeRepository(conn), LiveRepository(conn)
         self._done = floor(clock(), M30)  # the first decision follows the next close
         self._not_before: datetime | None = None
         self._measured: datetime | None = None
         self._paid: datetime | None = None
+        self._compared: datetime | None = None
         self._why = self._why_not_written = ""
         self._doing, self._step = "", ""
         self._book: Playbook | None = None
@@ -307,3 +311,16 @@ class TrialRunner:
         results: dict[Side, WatchResult] = await self._apart(measure, self._db, self.cfg, now)
         for side, r in results.items():
             self._repo.put_result(trial.trial_id, side, r)
+        try:
+            await self._show_liquidations(trial, now)
+        except Exception:  # only something to look at: no decision depends on it
+            log.exception("the liquidations for the dashboard failed")
+
+    async def _show_liquidations(self, trial: Trial, now: datetime) -> None:
+        """For the dashboard only. The comparison with what was really liquidated once an hour."""
+        found = await self._apart(liquidations.state, self._db, self.cfg, trial.symbols, now)
+        self._views.put(LIQUIDATIONS, "", now, json.dumps(found))
+        if self._compared is None or now - self._compared >= timedelta(hours=1):
+            self._compared = now
+            found = await self._apart(liquidations.agreement, self._db, trial.symbols, now)
+            self._views.put(AGREEMENT, "", now, json.dumps(found))

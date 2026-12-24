@@ -260,6 +260,17 @@ class MarketRepository:
             ],
         )
 
+    def open_interest(
+        self, symbol: str, interval: str, start: datetime, end: datetime
+    ) -> dict[datetime, float]:
+        """In [start, end), oldest first. In coins, of both sides together."""
+        rows = self._conn.execute(
+            "SELECT ts_ms, open_interest FROM open_interest WHERE symbol=? AND interval=?"
+            " AND ts_ms>=? AND ts_ms<? ORDER BY ts_ms",
+            (symbol, interval, to_epoch_ms(start), to_epoch_ms(end)),
+        )
+        return {from_epoch_ms(t): float(x) for t, x in rows}
+
     def save_long_short(self, items: Sequence[LongShortRatio]) -> int:
         return self._insert_ignore(
             "INSERT OR IGNORE INTO long_short_ratio (symbol, period, ts_ms, buy_ratio, sell_ratio,"

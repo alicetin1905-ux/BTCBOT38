@@ -94,7 +94,8 @@ export interface WrittenRule {
     name: string; trend: string; direction: string; chart: string; stop_atr: number; idea: string;
     conditions: { left: string; op: string; right: string }[];
   };
-  design: RuleTest; unseen: RuleTest | null; without_cycle: RuleTest | null; kept: boolean; why: string;
+  design: RuleTest; unseen: RuleTest | null; without_cycle: RuleTest | null;
+  without_clusters: RuleTest | null; kept: boolean; why: string;
 }
 export interface TrialAccount {
   side: string; start: string; balance: Dec; until: string | null; result: null | Played; trades: PlayedTrade[]; open: PlayedOpen[];
@@ -117,6 +118,13 @@ export interface AiTrial {
     method: number; asked_for: string[]; all_written: string; without: string[]; tried_in_total: number;
   };
   accounts: TrialAccount[]; counts: Record<string, number>; decisions: TrialChoice[];
+  liquidations: null | { as_of: string; reach_pct: number; coins: Record<string, CoinLiquidations> };
+  liquidations_check: null | { hours: number; needed_hours: number; agreement: Num; verdict: string };
+}
+export interface HeardLiquidations { longs_usdt: number; shorts_usdt: number; heard_pct?: number; most_near_price?: number }
+export interface CoinLiquidations {
+  close: Num; real: null | Record<string, HeardLiquidations>;
+  estimated: null | { shorts_above: number[][]; longs_below: number[][]; within_3_pct: { shorts_above: number; longs_below: number } };
 }
 export interface Strategies {
   note: string; strategies: Strategy[];

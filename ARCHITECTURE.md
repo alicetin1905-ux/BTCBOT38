@@ -467,7 +467,7 @@ every public trade ─► steps of 5 seconds ─► paper engine: entries, stops
 Both lines run next to each other, so a meeting of the committee never delays a stop. The model is opened only for a
 candidate that passed everything before it. The supervisor's rules and the Risk Engine do not depend on an AI answer.
 
-## 9k. AI trial (paper only, D-154 to D-166)
+## 9k. AI trial (paper only, D-154 to D-171)
 
 ```
 candles since 2020 ─► AI reads, coin by coin ─► AI writes strategies ─► code tests them ─► AI improves (3 rounds) ─► playbook
@@ -478,6 +478,8 @@ close of a candle ─► signals of the playbook, or every 4 hours ─► AI dec
 | Module | Role |
 |---|---|
 | `trial/cycle` | The phase of the halving cycle at a moment, with only what was known then |
+| `trial/clusters` | Estimated liquidation levels from open interest, at a moment, with only what was known then |
+| `trial/liquidations` | Real and estimated liquidations as text and for the dashboard, and whether they agree |
 | `trial/language` | The fixed words of a strategy. Text of the AI is looked up, never run |
 | `trial/rules` | A strategy or a trade of the AI in the form of a normal strategy, so that every shared check applies |
 | `trial/history` | Signals and tests, with `signals` and `simulate` of the studies. Live and test go through the same functions. One year per piece of work, each on an account of its own |
@@ -486,6 +488,9 @@ close of a candle ─► signals of the playbook, or every 4 hours ─► AI dec
 | `trial/strategist`, `trader` | The first and the second line above |
 | `trial/account` | Both accounts, recalculated from what was decided |
 | `orchestrator/trial` | Does it live, in processes that end after each round. Strategies are written in a task of its own next to it |
+
+`orchestrator/liquidations` stands before the order book engine on the live stream: it passes every message on, keeps each liquidation and
+notes from when to when the stream was heard. The upkeep loads hourly open interest: all of it before strategies are written, then the new hours.
 
 What was written and decided cannot be changed; only results are recalculated. The simulated accounts use the Risk Engine through
 `backtest/simulate`. The paper account, proposals and the strategy register cannot be reached from here.
@@ -501,7 +506,7 @@ UTC epoch milliseconds.
 overwrite each other), `funding_rates`, `open_interest`, `long_short_ratio` (added) and
 `data_quality_events`; migration 0002 the four `event_*` tables; migration 0004 the four
 committee tables; migration 0005 the five strategy tables; migration 0006 the paper trading
-tables; migration 0007 the five backtest tables; migration 0008 the six tables of Phase 11; migration 0009 the five of Phase 12; migration 0010 `candidate_outcomes`; migration 0011 the four `watch*` tables; migration 0012 the five `trial*` tables.
+tables; migration 0007 the five backtest tables; migration 0008 the six tables of Phase 11; migration 0009 the five of Phase 12; migration 0010 `candidate_outcomes`; migration 0011 the four `watch*` tables; migration 0012 the five `trial*` tables; migration 0013 `liquidations` and `liquidations_heard`.
 
 | Table | Key | Purpose | Phase |
 |---|---|---|---|

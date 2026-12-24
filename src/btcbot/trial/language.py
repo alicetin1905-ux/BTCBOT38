@@ -19,6 +19,7 @@ from btcbot.quant import indicators as q
 from btcbot.quant.series import FloatArray
 from btcbot.strategies.context import Frame
 from btcbot.trial import cycle
+from btcbot.trial.clusters import REACH, Estimates
 
 MAX_SHIFT = 50
 Columns = tuple[FloatArray, FloatArray, FloatArray, FloatArray, FloatArray]
@@ -107,7 +108,7 @@ class Value:
     length: int
     shift: int
 
-    def at(self, f: Frame, back: int = 0) -> float | None:
+    def at(self, f: Frame, back: int = 0, e: Estimates | None = None) -> float | None:
         """At the last candle of the frame, or ``back`` candles before it."""
         w = WORDS[self.word]
         x = f.stretch(f"trial {self.word}({self.length})", lambda *c: w.compute(c, self.length))
@@ -121,7 +122,7 @@ class Value:
 class Number:
     value: float
 
-    def at(self, f: Frame, back: int = 0) -> float | None:
+    def at(self, f: Frame, back: int = 0, e: Estimates | None = None) -> float | None:
         return self.value
 
 
@@ -129,12 +130,45 @@ class Number:
 class CycleUp:
     """The phase of the halving cycle at the close of a candle."""
 
-    def at(self, f: Frame, back: int = 0) -> float | None:
+    def at(self, f: Frame, back: int = 0, e: Estimates | None = None) -> float | None:
         return float(cycle.rising(f.closed_at - back * f.timeframe.duration))
 
 
+#: Of ``trial.clusters``: word, longest length, meaning.
+ESTIMATES: dict[str, tuple[int, str]] = {
+    "liq_above": (REACH, "shorts that would be liquidated if the price rose n %, in % of all"),
+    "liq_below": (REACH, "longs that would be liquidated if the price fell n %, in % of all"),
+    "cluster_above": (0, f"price of the largest cluster of them at most {REACH}% above the close"),
+    "cluster_below": (0, f"price of the largest cluster of them at most {REACH}% below the close"),
+}
+KNOWN = "estimates_known"  # not for the AI: it keeps a comparison to the same moments
+
+
+@dataclass(frozen=True)
+class Estimated:
+    """A value of the estimated liquidations at the close of a candle. ``e``: of this coin."""
+
+    word: str
+    length: int
+    shift: int
+
+    def at(self, f: Frame, back: int = 0, e: Estimates | None = None) -> float | None:
+        k = len(f) - 1 - self.shift - back
+        if e is None or k < 0:
+            return None
+        t, close = f.opened(k) + f.timeframe.duration, float(f.close[k])
+        if self.word == KNOWN:
+            return None if e.at(t) is None else 1.0
+        if self.word == "liq_above":
+            return e.above(t, close, self.length)
+        if self.word == "liq_below":
+            return e.below(t, close, self.length)
+        found = e.clusters(t, close, self.word == "cluster_above")
+        return found[0].price if found else None
+
+
 CYCLE = "cycle_up"
-Side = Value | Number | CycleUp
+Side = Value | Number | CycleUp | Estimated
 
 
 def parse(text: str) -> Side:
@@ -144,9 +178,13 @@ def parse(text: str) -> Side:
     if _NUMBER.fullmatch(text):
         return Number(float(text))
     m = _SIDE.fullmatch(text)
-    if m is None or m[1] not in WORDS:
+    if text == KNOWN:
+        return Estimated(KNOWN, 0, 0)
+    if m is None or (m[1] not in WORDS and m[1] not in ESTIMATES):
         raise LanguageError(f"{text[:40]!r} is not a number or a word of the language")
-    longest, n, shift = WORDS[m[1]].longest, m[2], int(m[3] or 0)
+    estimate = m[1] in ESTIMATES
+    longest = ESTIMATES[m[1]][0] if estimate else WORDS[m[1]].longest
+    n, shift = m[2], int(m[3] or 0)
     if (longest == 0) != (n is None):
         raise LanguageError(f"{text!r}: {m[1]} takes {'no length' if n else 'a length, as (20)'}")
     if n is not None and not _SHORTEST.get(m[1], 1) <= int(n) <= longest:
@@ -155,7 +193,7 @@ def parse(text: str) -> Side:
         )
     if shift > MAX_SHIFT:
         raise LanguageError(f"{text!r}: at most {MAX_SHIFT} candles earlier")
-    return Value(m[1], int(n or 0), shift)
+    return (Estimated if estimate else Value)(m[1], int(n or 0), shift)
 
 
 @dataclass(frozen=True)
@@ -165,16 +203,26 @@ class Check:
     right: Side
     text: str
 
-    def holds(self, f: Frame) -> bool | None:
-        """None: not enough candles, or a value that does not exist."""
-        a, b = self.left.at(f), self.right.at(f)
+    @property
+    def estimated(self) -> bool:
+        return isinstance(self.left, Estimated) or isinstance(self.right, Estimated)
+
+    @property
+    def plain(self) -> bool:
+        """Only candles: not the halving cycle, and no estimate."""
+        return not (self.estimated or isinstance(self.left, CycleUp))
+
+    def holds(self, f: Frame, e: Estimates | None = None) -> bool | None:
+        """None: not enough candles, or a value that does not exist. ``e``: the estimated
+        liquidations of this coin."""
+        a, b = self.left.at(f, 0, e), self.right.at(f, 0, e)
         if a is None or b is None:
             return None
         if self.op is Op.ABOVE:
             return a > b
         if self.op is Op.BELOW:
             return a < b
-        a0, b0 = self.left.at(f, 1), self.right.at(f, 1)
+        a0, b0 = self.left.at(f, 1, e), self.right.at(f, 1, e)
         if a0 is None or b0 is None:
             return None
         return a > b and a0 <= b0 if self.op is Op.CROSSES_ABOVE else a < b and a0 >= b0
@@ -199,6 +247,11 @@ def read_rule(r: Rule) -> tuple[Check, ...]:
         checks = tuple(read(c) for c in r.conditions)
         if all(isinstance(c.left, CycleUp) for c in checks):
             raise LanguageError("the halving cycle alone is no moment to enter")
+        if not any(c.plain for c in checks):
+            raise LanguageError(
+                "estimated liquidations need a condition next to them that uses only candles:"
+                " without one it cannot be tested whether the estimate helps"
+            )
     except LanguageError as e:
         raise LanguageError(f"{r.name}: {e}") from e
     return checks
@@ -210,12 +263,26 @@ def without_cycle(r: Rule) -> Rule | None:
     return None if len(rest) == len(r.conditions) else r.model_copy(update={"conditions": rest})
 
 
+def without_clusters(r: Rule) -> Rule | None:
+    """The same rule without the estimated liquidations; None if it does not use them. It speaks
+    only at moments at which they were known, so that both are tested on the same candles."""
+    rest = tuple(c for c in r.conditions if not read(c).estimated)
+    if len(rest) == len(r.conditions):
+        return None
+    known = Condition(left=KNOWN, op=Op.ABOVE, right="0")
+    return r.model_copy(update={"conditions": (*rest, known)})
+
+
 def manual() -> str:
     """The language, for the prompt."""
     rows = [
         f"- {name}{f'(n), n = {_SHORTEST.get(name, 1)} to {w.longest}' if w.longest else ''}: "
         f"{w.means}"
         for name, w in WORDS.items()
+    ]
+    rows += [
+        f"- {name}{f'(n), n = 1 to {longest}' if longest else ''}: ESTIMATED, {means}"
+        for name, (longest, means) in ESTIMATES.items()
     ]
     rows.append(
         f"- {CYCLE}: 1 in the rising phase of the halving cycle of Bitcoin, 0 in the falling one."

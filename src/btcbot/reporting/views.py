@@ -48,7 +48,7 @@ from btcbot.storage.backtest_repo import BacktestRepository
 from btcbot.storage.committee_repo import CommitteeRepository
 from btcbot.storage.event_repo import EventRepository
 from btcbot.storage.experiment_repo import ExperimentRepository
-from btcbot.storage.live_repo import MICRO, TICKER, VIEW, LiveRepository
+from btcbot.storage.live_repo import AGREEMENT, LIQUIDATIONS, MICRO, TICKER, VIEW, LiveRepository
 from btcbot.storage.market_repo import MarketRepository
 from btcbot.storage.memory_repo import MemoryRepository
 from btcbot.storage.paper_repo import PaperRepository
@@ -504,6 +504,8 @@ def ai_trial(x: Source) -> View:
         "accounts": [],
         "counts": {},
         "decisions": [],
+        "liquidations": x.live.latest(LIQUIDATIONS).get("", (None, None))[1],
+        "liquidations_check": x.live.latest(AGREEMENT).get("", (None, None))[1],
     }
     if beat := x.live.beats().get("ai trial"):
         data |= {k: beat.details.get(k) for k in ("doing", "problem")}

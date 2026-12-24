@@ -22,6 +22,7 @@ from btcbot.contracts.operations import (
 from btcbot.core.time import from_epoch_ms, to_epoch_ms
 
 TICKER, MICRO, VIEW, BEAT = "ticker", "microstructure", "coin", "heartbeat:"
+LIQUIDATIONS, AGREEMENT = "liquidations", "liquidations check"
 
 
 class LiveRepository:

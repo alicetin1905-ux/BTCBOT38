@@ -502,6 +502,11 @@ def test_the_ai_trial_is_shown_apart_and_as_an_experiment(world: Path) -> None:
     assert "tried" not in book  # only how many: it can be a long list
     assert [y["year"] for y in book["rules"][0]["design"]["years"]] == [2020, 2021, 2022]
     assert book["rules"][1]["without_cycle"]["average_r"] == 0.12
+    assert book["rules"][1]["without_clusters"]["average_r"] == 0.12
+    coins = d["liquidations"]["coins"]
+    assert coins["BTCUSDT"]["real"] is None  # unknown, not zero
+    assert coins["ETHUSDT"]["real"]["last_24h"]["heard_pct"] == 41
+    assert d["liquidations_check"]["verdict"] == "too early to say"
     checks = [p["check"] for x in d["decisions"] for p in x["picks"]]
     assert [x["outcome"] for x in d["decisions"]] == [
         "UNAVAILABLE", "REJECTED", "TRADE", "NO_TRADE",
