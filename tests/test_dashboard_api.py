@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import shutil
 import sqlite3
 import threading
@@ -26,7 +27,7 @@ from btcbot.contracts.operations import CandidateStage, SystemHealth
 from btcbot.reporting.views import Source, View, risk, trading
 from btcbot.storage import db as database
 from btcbot.storage.db import connect
-from btcbot.storage.live_repo import TICKER, LiveRepository
+from btcbot.storage.live_repo import PLAN, TICKER, LiveRepository
 from btcbot.storage.paper_repo import PaperRepository
 from btcbot.storage.trial_repo import TrialRepository
 from btcbot.storage.watch_repo import WatchRepository
@@ -519,6 +520,27 @@ def test_the_ai_trial_is_shown_apart_and_as_an_experiment(world: Path) -> None:
     assert not [s for s in strategies if s["strategy_id"].startswith("ai:")]
     trading = ask(client(world), "trading")["data"]
     assert not any("tried" in p["position_id"] for p in trading["closed"])
+
+
+def test_the_plan_of_the_ai_is_only_shown_while_it_says_something(desk: Path) -> None:
+    def plan() -> Any:
+        return ask(client(desk), "ai-trial")["data"]["plan"]
+
+    found = plan()
+    assert [(r["symbol"], r["true"], r["of"]) for r in found["rows"]] == [
+        ("ETHUSDT", 2, 3), ("BTCUSDT", 0, 3),
+    ]  # fmt: skip
+    with closing(connect(str(desk))) as conn:
+        views = LiveRepository(conn)
+        at, _ = views.latest(PLAN)[""]
+        views.put(PLAN, "", at, json.dumps(found | {"playbook_id": "another"}))
+        assert plan() is None  # of strategies that were replaced
+        views.put(PLAN, "", at, json.dumps(found))
+        assert plan() == found
+        conn.execute(
+            "UPDATE latest_views SET at_ms = at_ms - 16 * 60000 WHERE component=?", (PLAN,)
+        )
+        assert plan() is None  # too old to say something about now
 
 
 def test_a_new_decision_of_the_ai_reaches_the_screen(desk: Path) -> None:

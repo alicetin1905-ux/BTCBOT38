@@ -1,5 +1,21 @@
 # TEST REPORT
 
+## What the AI is waiting for — 2026-12-25
+
+| Check | Result |
+|---|---|
+| `pytest` on Python 3.13 and 3.12 | 2185 passed on each |
+| ruff, mypy --strict, `npm test` and build | clean |
+| Equal to the bot | At five closes, for ten strategies on two coins: a strategy that has everything according to the view is never refused for its trend or conditions, and the reverse |
+| Planted mistakes | 14 of 15 found. The other one changes nothing: later candles are not read at all |
+| Real browser | Every number on every screen is in the API; light, dark and phone; nothing too wide |
+| Real candles of four coins | Plausible values for a 4H breakout. The strategies in that check were written by hand |
+
+**Found on the owner's computer:** the first loading of all history from Bybit's REST stopped at XRPUSDT, 2021: one candle contradicts itself. BTCUSDT, ETHUSDT and SOLUSDT were complete,
+with open interest from 2020 and 2021 on. Fixed (D-178) and tested with such candles inside a page, at its end and at the end of all pages.
+
+**Not verified:** the loading of the other seven coins, and the view on the owner's computer with the real strategies of the AI.
+
 ## Launcher for a Mac — 2026-12-24
 
 | Check | Result |

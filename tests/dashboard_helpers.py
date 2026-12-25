@@ -68,6 +68,7 @@ from btcbot.storage.live_repo import (
     AGREEMENT,
     LIQUIDATIONS,
     MICRO,
+    PLAN,
     TICKER,
     VIEW,
     LiveRepository,
@@ -419,6 +420,7 @@ def tried(conn: sqlite3.Connection, now: datetime) -> None:
     sim.equity = [EquityPoint(day=now.date(), equity=D("2035"), drawdown_pct=0.5)]
     repo.put_result(trial.trial_id, TrialSide.AI, played(conn, now, sim, "tried", "ai-trial"))
     heard = {"longs_usdt": 412000, "shorts_usdt": 98000, "most_near_price": 2978.0}
+    show_plan(conn, now)
     show_liquidations(
         conn,
         now,
@@ -434,6 +436,38 @@ def tried(conn: sqlite3.Connection, now: datetime) -> None:
             },
         },
     )  # fmt: skip
+
+
+def show_plan(conn: sqlite3.Connection, now: datetime) -> None:
+    """One strategy that lacks a little and one that lacks a lot."""
+
+    def row(symbol: str, trend: str | None, *conditions: dict[str, Any]) -> dict[str, Any]:
+        true = (trend == "BULL") + sum(bool(c["holds"]) for c in conditions)
+        return {
+            "strategy": "pullback-in-the-trend", "symbol": symbol, "direction": "LONG",
+            "chart": "1H", "closes_at": (floor5(now) + timedelta(minutes=35)).isoformat(),
+            "price": 3000.5, "trend": trend, "wanted_trend": "BULL", "conditions": conditions,
+            "true": true, "of": 3,
+        }  # fmt: skip
+
+    def condition(text: str, holds: bool | None, left: float | None, right: float,
+                  away: float | None = None, too_late: bool = False) -> dict[str, Any]:  # fmt: skip
+        return {"text": text, "holds": holds, "left": left, "right": right,
+                "is_price": away is not None, "away_pct": away, "too_late": too_late}  # fmt: skip
+
+    volume = "volume_ratio(20) above 1.5"
+    rows = [
+        row(ETH, "BULL", condition("close above highest(20)", False, 3000.5, 3021.0, 0.683),
+            condition(volume, True, 1.72, 1.5)),
+        row(BTC, None, condition("close crosses above ema(20)", False, 60010.0, 59000.0, -1.683,
+                                 True), condition(volume, None, None, 1.5)),
+    ]  # fmt: skip
+    plan = {
+        "as_of": floor5(now).isoformat(), "next_look": (now + timedelta(hours=2)).isoformat(),
+        "closed_coins": {BTC: "closed for new trades by news (synthetic)"}, "rows": rows,
+        "playbook_id": "trial-design-1", "full": "",
+    }  # fmt: skip
+    LiveRepository(conn).put(PLAN, "", now, json.dumps(plan))
 
 
 def show_liquidations(conn: sqlite3.Connection, now: datetime, coins: dict[str, Any]) -> None:

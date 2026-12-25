@@ -37,6 +37,7 @@ from btcbot.contracts.operations import CoinScan, Heartbeat, MarketSample, Syste
 from btcbot.contracts.paper import AccountKind
 from btcbot.contracts.trading import StrategySignal
 from btcbot.core.time import floor, utc_now
+from btcbot.data.bybit_parse import ParseError
 from btcbot.data.ingest import (
     backfill_archive,
     backfill_funding,
@@ -375,7 +376,10 @@ class Upkeep:
                 tell(f"loading the open interest of {s}, coin {k} of {len(self.symbols)}")
                 try:
                     await self._interest_past(rest, s, first, end)
-                except RestError:  # without it only the estimated liquidations are unknown
+                except (
+                    RestError,
+                    ParseError,
+                ):  # only the estimates are unknown
                     log.exception("open interest failed", extra={"symbol": s})
         return True
 
@@ -425,7 +429,10 @@ class Upkeep:
                         until = min(since + INTEREST_PIECE, end)
                         await self._load_interest(rest, s, since, until)
                         since = until
-                except RestError:  # the other coins go on, and this one is asked again
+                except (
+                    RestError,
+                    ParseError,
+                ):  # asked again; the others go on
                     log.exception("open interest failed", extra={"symbol": s})
                     continue
                 self._interest_seen.add(s)

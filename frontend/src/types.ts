@@ -117,9 +117,19 @@ export interface AiTrial {
     observations: Record<string, Record<string, string[]>>; rules: WrittenRule[]; design_together: RuleTest; unseen_together: RuleTest;
     method: number; asked_for: string[]; all_written: string; without: string[]; tried_in_total: number;
   };
+  plan: null | {
+    as_of: string; next_look: string; playbook_id: string; full: string; closed_coins: Record<string, string>; rows: PlanRow[];
+  };
   accounts: TrialAccount[]; counts: Record<string, number>; decisions: TrialChoice[];
   liquidations: null | { as_of: string; reach_pct: number; coins: Record<string, CoinLiquidations> };
   liquidations_check: null | { hours: number; needed_hours: number; agreement: Num; verdict: string };
+}
+export interface PlanRow {
+  strategy: string; symbol: string; direction: string; chart: string; closes_at: string; price: Num;
+  trend: string | null; wanted_trend: string; true: number; of: number;
+  conditions: {
+    text: string; holds: boolean | null; left: Num; right: Num; is_price: boolean; away_pct: Num; too_late: boolean;
+  }[];
 }
 export interface HeardLiquidations { longs_usdt: number; shorts_usdt: number; heard_pct?: number; most_near_price?: number }
 export interface CoinLiquidations {
