@@ -9,7 +9,7 @@ import pytest
 
 from btcbot.contracts.common import Side, Timeframe
 from btcbot.contracts.market import OrderBookSnapshot, OrderBookUpdate
-from btcbot.core.time import from_epoch_ms
+from btcbot.core.time import from_epoch_ms, to_epoch_ms
 from btcbot.data import bybit_parse as bp
 from btcbot.data.ticker_state import TickerState
 from tests.conftest import ws_pick
@@ -111,6 +111,31 @@ def test_rest_klines_sorted_and_confirmation_by_server_time(rest_docs: dict[str,
 def test_rest_kline_short_row_rejected() -> None:
     with pytest.raises(bp.ParseError):
         bp.parse_rest_klines("BTCUSDT", Timeframe.H1, [["1670608800000", "1"]], NOW, NOW)
+
+
+GOOD = ["100", "101", "99", "100", "1", "100"]
+WRONG = ["100", "100.5", "99", "101", "1", "100"]  # it closed above its high
+
+
+def test_a_candle_that_contradicts_itself_is_left_out_and_named() -> None:
+    hour = Timeframe.H1.duration
+    rows = [[str(to_epoch_ms(NOW - k * hour)), *(WRONG if k == 2 else GOOD)] for k in (1, 2, 3)]
+    args = ("BTCUSDT", Timeframe.H1, rows, NOW, NOW)
+    with pytest.raises(bp.ParseError):
+        bp.parse_rest_klines(*args)
+    bad: list[Any] = []
+    assert [c.open_time for c in bp.parse_rest_klines(*args, bad)] == [NOW - 3 * hour, NOW - hour]
+    ((at, why),) = bad
+    assert at == NOW - 2 * hour and "100, 100.5, 99, 101" in why
+
+
+def test_another_format_is_still_an_error() -> None:
+    hour = Timeframe.H1.duration
+    rows = [[str(to_epoch_ms(NOW - k * hour)), *WRONG] for k in range(1, 101)]
+    with pytest.raises(bp.ParseError, match="none of 100"):
+        bp.parse_rest_klines("BTCUSDT", Timeframe.H1, rows, NOW, NOW, [])
+    with pytest.raises(bp.ParseError, match="fields"):
+        bp.parse_rest_klines("BTCUSDT", Timeframe.H1, [rows[0][:3]], NOW, NOW, [])
 
 
 def test_instrument_from_docs(rest_docs: dict[str, Any]) -> None:

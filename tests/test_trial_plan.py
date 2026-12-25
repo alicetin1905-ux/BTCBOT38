@@ -20,6 +20,7 @@ from btcbot.regime import classifier
 from btcbot.storage.db import connect
 from btcbot.storage.live_repo import PLAN, LiveRepository
 from btcbot.storage.market_repo import MarketRepository
+from btcbot.trial import history
 from btcbot.trial import plan as plans
 from btcbot.trial.clusters import load
 from btcbot.trial.history import _judge, _speaking
@@ -225,3 +226,24 @@ def test_the_dashboard_gets_it_and_nothing_depends_on_it(
 
 def test_timedelta_of_a_look_divides_a_day() -> None:
     assert timedelta(days=1) % timedelta(hours=CFG.trial.look_hours) == timedelta(0)
+
+
+def test_strategies_are_tested_across_a_candle_that_does_not_exist(
+    db: str, conn: sqlite3.Connection
+) -> None:
+    """The exchange has a few candles that contradict themselves; those stay a hole."""
+    rules = both("4H", often=True)
+    start, end = LAST - 12 * 24 * HOUR, LAST
+    before = history.said(db, CFG, rules, 1, COINS, start, end)
+    hole = LAST - 5 * 24 * HOUR + minutes(25)
+    conn.execute(
+        "DELETE FROM candles WHERE symbol=? AND timeframe='5' AND open_time_ms=?",
+        (ETH, int(hole.timestamp()) * 1000),
+    )
+    after = history.said(db, CFG, rules, 1, COINS, start, end)
+    assert sum(map(len, before.values())) > 5
+    assert {k: [x.signal.as_of for x in v] for k, v in after.items()} == {
+        k: [x.signal.as_of for x in v] for k, v in before.items()
+    }
+    played = history.play(db, CFG, {"all": history.together(after)}, COINS, (start, end), end)
+    assert played["all"].trades

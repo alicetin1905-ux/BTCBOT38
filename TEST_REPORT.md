@@ -11,7 +11,10 @@
 | Real browser | Every number on every screen is in the API; light, dark and phone; nothing too wide |
 | Real candles of four coins | Plausible values for a 4H breakout. The strategies in that check were written by hand |
 
-**Not verified:** the view on the owner's computer with the real strategies of the AI.
+**Found on the owner's computer:** the first loading of all history from Bybit's REST stopped at XRPUSDT, 2021: one candle contradicts itself. BTCUSDT, ETHUSDT and SOLUSDT were complete,
+with open interest from 2020 and 2021 on. Fixed (D-178) and tested with such candles inside a page, at its end and at the end of all pages.
+
+**Not verified:** the loading of the other seven coins, and the view on the owner's computer with the real strategies of the AI.
 
 ## Launcher for a Mac — 2026-12-24
 

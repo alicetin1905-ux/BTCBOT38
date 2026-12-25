@@ -53,6 +53,9 @@ _METADATA_FIELDS = (
 )
 
 
+RECENT = timedelta(days=2)
+
+
 @dataclass
 class IngestReport:
     inserted: int = 0
@@ -303,7 +306,26 @@ async def backfill_rest(
     end: datetime,
     clock: Callable[[], datetime] = utc_now,
 ) -> IngestReport:
-    candles = await rest.klines(symbol, timeframe, start, end)
+    bad: list[tuple[datetime, str]] = []
+    candles = await rest.klines(symbol, timeframe, start, end, bad)
+    if bad:  # a hole stays a hole; an old one says nothing about the data of now
+        now = clock()
+        repo.record_quality_events(
+            [
+                DataQualityEvent(
+                    kind=QualityIssueKind.INVALID_RECORD,
+                    severity=QualitySeverity.WARNING if now - t < RECENT else QualitySeverity.INFO,
+                    detected_at=now,
+                    symbol=symbol,
+                    timeframe=timeframe,
+                    stream="rest:/v5/market/kline",
+                    window_start=t,
+                    window_end=t + timeframe.duration,
+                    details=f"candle left out: {why}",
+                )
+                for t, why in bad
+            ]
+        )
     return CandleIngestor(repo, clock).ingest(candles)
 
 

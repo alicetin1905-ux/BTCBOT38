@@ -31,6 +31,7 @@ from btcbot.contracts.market import (
 from btcbot.core.time import from_epoch_ms
 
 JSON = Mapping[str, Any]
+MANY = 100  # this many candles of which none is right: not a bad candle but another format
 
 
 class ParseError(ValueError):
@@ -70,13 +71,15 @@ def parse_rest_klines(
     rows: Sequence[Sequence[str]],
     server_time: datetime,
     ingest_ts: datetime,
+    bad: list[tuple[datetime, str]] | None = None,
 ) -> list[Candle]:
     """REST kline rows (newest first). A bar is confirmed only if it closed
-    at or before the server time of the response."""
+    at or before the server time of the response.
+
+    With ``bad``, a candle that contradicts itself, such as a high below its close, is left out
+    and named there: one of them must not cost all others. It is never repaired."""
 
     def build(row: Sequence[str]) -> Candle:
-        if len(row) < 7:
-            raise KeyError(f"kline row has {len(row)} fields, expected 7")
         open_time = _ms(row[0])
         return Candle(
             symbol=symbol,
@@ -94,7 +97,19 @@ def parse_rest_klines(
             confirmed=open_time + timeframe.duration <= server_time,
         )
 
-    candles = [_wrap("kline", build, r) for r in rows]
+    candles: list[Candle] = []
+    for r in rows:
+        if len(r) < 7:
+            raise ParseError(f"invalid kline: {len(r)} fields, expected 7")
+        try:
+            candles.append(_wrap("kline", build, r))
+        except ParseError as e:
+            if bad is None or not isinstance(e.__cause__, ValidationError):
+                raise
+            why = e.__cause__.errors(include_url=False)[0]["msg"]
+            bad.append((_ms(r[0]), f"{why}: open, high, low, close {', '.join(map(str, r[1:5]))}"))
+    if not candles and len(rows) >= MANY:
+        raise ParseError(f"invalid kline: none of {len(rows)} candles is right")
     return sorted(candles, key=lambda c: c.open_time)
 
 

@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 ### Fixed
+- One old candle of the exchange that contradicts itself no longer stops the loading of all history. It is left out and named.
 - One contract that cannot be read no longer hides the specifications of all other contracts. It is left out, listed
   by `discover`, and never traded. A coin name of one character ("4USDT") can be read now.
 - The first repair of missing candles waits until it is known whether REST works. It started too early, so the bars

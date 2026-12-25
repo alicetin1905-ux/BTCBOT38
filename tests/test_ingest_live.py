@@ -130,6 +130,47 @@ def test_recover_gaps_via_rest(repo: MarketRepository) -> None:
     assert missing_ranges(repo, "BTCUSDT", Timeframe.M5, T, T + 4 * M5) == []
 
 
+@pytest.mark.parametrize("wrong", [2, 4, 1])  # in a page, its oldest, and the oldest of all
+def test_one_wrong_candle_of_the_exchange_does_not_stop_the_rest(
+    repo: MarketRepository, wrong: int
+) -> None:
+    """Seen in the history of a real coin. Pages of three, so the paging is part of it."""
+    now, asked = T + timedelta(days=30), []
+
+    def handler(r: httpx2.Request) -> httpx2.Response:
+        s, e = int(r.url.params["start"]), int(r.url.params["end"])
+        asked.append((s, e))
+        times = [t for t in range(e - e % 300_000, s - 1, -300_000) if t >= s][:3]
+        high = {to_epoch_ms(T + wrong * M5): "99.5"}
+        rows = [[str(t), "100", high.get(t, "101"), "99", "100", "1", "100"] for t in times]
+        return httpx2.Response(
+            200, json={"retCode": 0, "result": {"list": rows}, "time": to_epoch_ms(now)}
+        )
+
+    def load() -> Any:
+        async def go() -> Any:
+            rest = BybitRestClient(
+                "https://api.bybit.com",
+                rate_per_second=1000,
+                transport=httpx2.MockTransport(handler),
+            )
+            return await recover_gaps_rest(
+                rest, repo, "BTCUSDT", Timeframe.M5, T + M5, T + 7 * M5, lambda: now
+            )
+
+        return asyncio.run(go())
+
+    assert load().inserted == 5
+    hole = T + wrong * M5
+    assert missing_ranges(repo, "BTCUSDT", Timeframe.M5, T + M5, T + 7 * M5) == [(hole, hole)]
+    found = [e for e in repo.quality_events() if e.kind is QualityIssueKind.INVALID_RECORD]
+    assert [(e.window_start, e.severity.value) for e in found] == [(hole, "INFO")]
+    assert "99.5" in found[0].details
+    asked.clear()
+    assert load().inserted == 0  # only the hole is asked again, and that is no error either
+    assert len(asked) == 1
+
+
 def _archive_body(day_start: datetime, base: int) -> bytes:
     header = (
         "timestamp,symbol,side,size,price,tickDirection,trdMatchID,grossValue,"

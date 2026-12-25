@@ -280,6 +280,9 @@ Current as of Phase 13 (2026-12-22). Only implemented behaviour is described as 
 - Every hour one of the three calculating processes is busy with it for about half a minute.
 - With `--symbols` for fewer coins than the settings name, the other coins are missing and the watch runs two days behind.
 
+## History from Bybit
+- A few old candles contradict themselves. They stay a hole: after a missing 1H or 4H candle the indicators start again, so for some days there are no signals in a test.
+
 ## What it is waiting for (dashboard)
 - "As if the candle closed now": the volume of an open candle is not complete, so a condition on volume often becomes true only at the end. "Nothing missing" is therefore no promise of a signal.
 - It shows the conditions of a strategy. The checks after it (news, Bitcoin, distance of the stop, risk) are only done at a real signal. Coins that news or a calendar closes are named.

@@ -209,10 +209,16 @@ class BybitRestClient:
         raise RestError("instrument pagination did not terminate")
 
     async def klines(
-        self, symbol: str, timeframe: Timeframe, start: datetime, end: datetime
+        self,
+        symbol: str,
+        timeframe: Timeframe,
+        start: datetime,
+        end: datetime,
+        bad: list[tuple[datetime, str]] | None = None,
     ) -> list[Candle]:
         """All bars with open_time in [start, end). Includes the unconfirmed
-        current bar if it falls in range (flagged ``confirmed=False``)."""
+        current bar if it falls in range (flagged ``confirmed=False``).
+        ``bad``: see ``parse_rest_klines``."""
         start_ms, cur_end = to_epoch_ms(start), to_epoch_ms(end) - 1
         by_time: dict[datetime, Candle] = {}
         for _ in range(10_000):
@@ -230,11 +236,11 @@ class BybitRestClient:
             rows = r.result.get("list", [])
             if not rows:
                 break
-            page = bp.parse_rest_klines(symbol, timeframe, rows, r.server_time, self._clock())
+            page = bp.parse_rest_klines(symbol, timeframe, rows, r.server_time, self._clock(), bad)
             for c in page:
                 if start <= c.open_time < end:
                     by_time[c.open_time] = c
-            oldest = to_epoch_ms(page[0].open_time)
+            oldest = min(int(row[0]) for row in rows)  # also if that candle was left out
             if oldest <= start_ms or oldest - 1 >= cur_end:
                 break
             cur_end = oldest - 1
