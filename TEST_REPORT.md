@@ -4,7 +4,7 @@
 
 | Check | Result |
 |---|---|
-| `pytest` on Python 3.13 and 3.12 | @@ |
+| `pytest` on Python 3.13 and 3.12 | 2204 passed on each |
 | ruff, mypy --strict | clean |
 | Real Tailscale 1.106.8 on Linux, with a control server of its own and two devices | The dashboard opens on the other device, with live updates and in a phone browser; other names are refused; it is back by itself after a restart of Tailscale; `off` closes it |
 | Planted mistakes | 16 of 16 found, the last one after a stronger test |
