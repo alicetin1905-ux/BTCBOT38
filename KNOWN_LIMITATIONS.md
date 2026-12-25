@@ -280,9 +280,14 @@ Current as of Phase 13 (2026-12-22). Only implemented behaviour is described as 
 - Every hour one of the three calculating processes is busy with it for about half a minute.
 - With `--symbols` for fewer coins than the settings name, the other coins are missing and the watch runs two days behind.
 
+## What it is waiting for (dashboard)
+- "As if the candle closed now": the volume of an open candle is not complete, so a condition on volume often becomes true only at the end. "Nothing missing" is therefore no promise of a signal.
+- It shows the conditions of a strategy. The checks after it (news, Bitcoin, distance of the stop, risk) are only done at a real signal. Coins that news or a calendar closes are named.
+- It says nothing about trades on the AI's own judgement.
+
 ## Launcher
-- **It has not run on a Mac yet**, only its real update and return on Linux with the real programs. What is particular to macOS (`install`, starting at login, the login of Claude Code
-  without a window) is known only after the first installation.
+- **Installed on a Mac on 2026-12-25; both programs run.** Not seen there yet: a start after a restart, an update by itself, a return to the version before, and an answer of Claude Code
+  without a window. The update and the return were tried on Linux with the real programs.
 - "Runs well" means that both programs work. A version that runs but calculates something wrong is not noticed; that is what the tests before a merge are for.
 - It does not keep the computer awake and does not log in.
 

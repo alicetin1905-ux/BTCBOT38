@@ -68,6 +68,10 @@ class Frame:
         return self._i + 1 - self._start
 
     @property
+    def analysis(self) -> Analysis:
+        return self._a
+
+    @property
     def timeframe(self) -> Timeframe:
         return self._a.bars.timeframe
 
@@ -198,6 +202,11 @@ class _Series:
             row = f"|{b.open_time[i].timestamp():.0f} {exact} {b.volume[i]!r} {b.turnover[i]!r}"
             h.update(row.encode())
             self.digests.append(h.copy().hexdigest())
+
+
+def last_frame(a: Analysis) -> Frame:
+    """An analysis as known at the close of its last bar."""
+    return Frame(a, len(a.bars) - 1, _Series(a))
 
 
 @dataclass(frozen=True)

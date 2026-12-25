@@ -1188,3 +1188,10 @@ use a recorded fake provider. Live AI calls only after a provider decision.
 - **Tests:** see TEST_REPORT.md. Not run on a Mac yet.
 - **Blockers:** none. Open: D-036.
 - **Exact next action:** the owner installs it once at the computer (one command, OPERATIONS.md), which is also the update to the version with the liquidations.
+
+### Session 26 — 2026-12-25 (what the AI is waiting for)
+- **Completed:** the launcher of session 25 was installed on the owner's Mac and works: both programs run, database 13, the version of `main` is followed. Asked by the owner: a part of the
+  dashboard that shows what the AI is waiting for (D-176, D-177).
+- **Tests:** see TEST_REPORT.md.
+- **Blockers:** none. Open: D-036.
+- **Exact next action:** merge after the AI has written its new strategies: an update starts that work again.

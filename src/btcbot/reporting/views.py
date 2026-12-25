@@ -48,7 +48,15 @@ from btcbot.storage.backtest_repo import BacktestRepository
 from btcbot.storage.committee_repo import CommitteeRepository
 from btcbot.storage.event_repo import EventRepository
 from btcbot.storage.experiment_repo import ExperimentRepository
-from btcbot.storage.live_repo import AGREEMENT, LIQUIDATIONS, MICRO, TICKER, VIEW, LiveRepository
+from btcbot.storage.live_repo import (
+    AGREEMENT,
+    LIQUIDATIONS,
+    MICRO,
+    PLAN,
+    TICKER,
+    VIEW,
+    LiveRepository,
+)
 from btcbot.storage.market_repo import MarketRepository
 from btcbot.storage.memory_repo import MemoryRepository
 from btcbot.storage.paper_repo import PaperRepository
@@ -488,6 +496,9 @@ def watching(x: Source) -> View:
     return View(ViewStatus.OK, data)
 
 
+PLAN_AGE = timedelta(minutes=15)  # an older one says nothing about now
+
+
 def ai_trial(x: Source) -> View:
     """The strategies the AI wrote, what it decided, and both accounts. Never part of any other
     figure."""
@@ -504,6 +515,7 @@ def ai_trial(x: Source) -> View:
         "accounts": [],
         "counts": {},
         "decisions": [],
+        "plan": None,
         "liquidations": x.live.latest(LIQUIDATIONS).get("", (None, None))[1],
         "liquidations_check": x.live.latest(AGREEMENT).get("", (None, None))[1],
     }
@@ -524,6 +536,9 @@ def ai_trial(x: Source) -> View:
             "without": made.without,
             "tried_in_total": lessons(repo.playbooks(trial.trial_id))[1],
         }
+        at, plan = x.live.latest(PLAN).get("", (None, None))
+        if at and plan and x.now - at <= PLAN_AGE and plan["playbook_id"] == made.playbook_id:
+            data["plan"] = plan
     entries: dict[tuple[str, str], TrialEntry] = {
         (e.decision_id, e.signal.symbol): e for e in repo.entries(trial.trial_id)
     }

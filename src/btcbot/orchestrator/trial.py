@@ -27,7 +27,7 @@ from btcbot.contracts.trial import METHOD, AskedBecause, Playbook, Side, Trial, 
 from btcbot.contracts.watching import WatchedSignal, WatchResult
 from btcbot.core.time import floor, utc_now
 from btcbot.storage.committee_repo import CommitteeRepository
-from btcbot.storage.live_repo import AGREEMENT, LIQUIDATIONS, LiveRepository
+from btcbot.storage.live_repo import AGREEMENT, LIQUIDATIONS, PLAN, LiveRepository
 from btcbot.storage.market_repo import MarketRepository
 from btcbot.storage.trial_repo import TrialRepository
 from btcbot.trial import liquidations
@@ -35,6 +35,7 @@ from btcbot.trial.account import account_text, full, measure, register
 from btcbot.trial.history import entries, together
 from btcbot.trial.material import live_text
 from btcbot.trial.mind import DECIDE, DESIGN, Mind, NoAnswerError
+from btcbot.trial.plan import plan
 from btcbot.trial.strategist import Apart, Periods, design, signals
 from btcbot.trial.trader import decide, not_asked
 
@@ -312,9 +313,23 @@ class TrialRunner:
         for side, r in results.items():
             self._repo.put_result(trial.trial_id, side, r)
         try:
+            await self._show_plan(trial, results.get(Side.AI), now)
+        except Exception:  # only something to look at: no decision depends on it
+            log.exception("the plan for the dashboard failed")
+        try:
             await self._show_liquidations(trial, now)
         except Exception:  # only something to look at: no decision depends on it
             log.exception("the liquidations for the dashboard failed")
+
+    async def _show_plan(self, trial: Trial, r: WatchResult | None, now: datetime) -> None:
+        """For the dashboard only: how close each strategy is to a signal."""
+        book = self._book
+        if book is None:
+            return
+        found = await self._apart(plan, self._db, self.cfg, book.kept, trial.symbols, now)
+        waiting = sum(len(d.wanted) for d in self._repo.waiting(trial.trial_id))
+        found |= {"playbook_id": book.playbook_id, "full": full(self.cfg, r, waiting, now)}
+        self._views.put(PLAN, "", now, json.dumps(found))
 
     async def _show_liquidations(self, trial: Trial, now: datetime) -> None:
         """For the dashboard only. The comparison with what was really liquidated once an hour."""

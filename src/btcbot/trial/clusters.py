@@ -86,9 +86,12 @@ class Estimates:
         self._entry = np.concatenate([[np.nan], price[:-1]])  # of the hour that ends here
         self._bad = ~(np.isfinite(interest) & np.isfinite(low)) if n else np.zeros(0, bool)
         self._known: dict[int, Levels | None] = {}
+        self.until: datetime | None = None  # a candle that is still open counts as at this moment
 
     def at(self, t: datetime) -> Levels | None:
         """As known at the last full hour until ``t``; None if too much is missing."""
+        if self.until is not None and t > self.until:
+            t = self.until
         k = int((floor(t, HOUR) - self._start) / HOUR)
         if k not in self._known:
             self._known[k] = self._levels(k)

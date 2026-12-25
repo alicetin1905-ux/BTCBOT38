@@ -495,6 +495,10 @@ notes from when to when the stream was heard. The upkeep loads hourly open inter
 What was written and decided cannot be changed; only results are recalculated. The simulated accounts use the Risk Engine through
 `backtest/simulate`. The paper account, proposals and the strategy register cannot be reached from here.
 
+### The view "What it is waiting for" (D-176, D-177)
+`trial/plan.py`, every five minutes in the process of the calculations, only for the dashboard. It reads candles, estimates and news, and writes one row of `latest_views`.
+The open 4H candle counts for the trend only when it closes together with the candle of the strategy.
+
 ## 9l. Launcher (D-172 to D-175)
 `scripts/launcher.py` is outside the package and imports nothing of it. macOS keeps it running; it keeps `btcbot.orchestrator` and `btcbot.api` running, and follows the branch `main`.
 It reads one row of the database (the heartbeat) and writes `data/launcher.json`. Before a change of the database it makes a copy, only while both programs are stopped.

@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { useSection } from "../api";
 import { sentence, words } from "../format";
-import type { AiTrial as Data, CoinLiquidations, RuleTest, TrialChoice, WrittenRule } from "../types";
+import type { AiTrial as Data, CoinLiquidations, PlanRow, RuleTest, TrialChoice, WrittenRule } from "../types";
 import { Badge, Facts, Lines, N, Panel, Side, T, Table, Tile, Tiles, type Tone } from "../ui";
 import { Span } from "./Strategies";
 
@@ -17,6 +17,7 @@ export function AiTrial() {
   return (
     <>
       <Panel title="AI trial" from={from} wide>{(d) => <Accounts d={d} />}</Panel>
+      <Panel title="What it is waiting for" from={from} wide>{(d) => <Plan d={d} />}</Panel>
       <Panel title="What the AI decided" from={from} wide>{(d) => <Choices d={d} />}</Panel>
       <Panel title="Liquidations" from={from} wide>{(d) => <Liquidations d={d} />}</Panel>
       <Panel title="The strategies it wrote" from={from} wide>{(d) => d.playbook ? <Book b={d.playbook} /> : <p className="empty">None yet</p>}</Panel>
@@ -75,6 +76,68 @@ function Accounts({ d }: { d: Data }) {
         { name: "USDT", num: true, cell: (t) => <N v={t.net_pnl} kind="usdt" sign /> },
       ]} />
     </>
+  );
+}
+
+const missing = (r: PlanRow) => [
+  ...(r.trend === r.wanted_trend ? [] : [`the trend must be ${words(r.wanted_trend).toLowerCase()}`]),
+  ...r.conditions.filter((c) => !c.holds).map((c) => c.text),
+  ...(r.conditions.length ? [] : ["candles are missing"]),
+];
+
+function Plan({ d }: { d: Data }) {
+  const [picked, pick] = useState<string | null>(null);
+  const p = d.plan;
+  if (!p) return <p className="empty">{d.playbook ? "Not calculated in the last 15 minutes" : "No strategies yet"}</p>;
+  const id = (r: PlanRow) => `${r.strategy} ${r.symbol}`;
+  const x = p.rows.find((r) => id(r) === picked) ?? p.rows[0];
+  return (
+    <>
+      <p>
+        The AI looks at the market again at <T v={p.next_look} style="full" />, or earlier when a strategy gives a signal. It then decides
+        itself: it can ignore a signal, or trade on its own judgement. What it will choose is not known before that.
+      </p>
+      {p.full ? <p className="problem">It cannot open a trade now: {p.full}.</p> : null}
+      {[...new Set(Object.values(p.closed_coins))].map((why) => (
+        <p key={why} className="problem">{Object.keys(p.closed_coins).filter((c) => p.closed_coins[c] === why).join(", ")}: {why}.</p>
+      ))}
+      <Table caption="How close each strategy is to a signal, closest first" rows={p.rows} id={id} most={10} picked={x ? id(x) : null}
+        pick={(r) => pick(id(r))} empty="It has no strategy, so it only trades on its own judgement" columns={[
+          { name: "Coin", cell: (r) => r.symbol },
+          { name: "Strategy", cell: (r) => r.strategy },
+          { name: "Direction", cell: (r) => <Side v={r.direction} /> },
+          { name: "True now", num: true, cell: (r) => <><N v={r.true} kind="int" /> of <N v={r.of} kind="int" /></> },
+          { name: "Still missing", cell: (r) => missing(r).join("; ") || <Badge tone="good">Nothing, if it closes like this</Badge> },
+          { name: "Its candle closes", cell: (r) => <><T v={r.closes_at} /> <span className="soft">({r.chart})</span></> },
+        ]} />
+      {x ? <Row r={x} /> : null}
+      <p className="soft">
+        Calculated at <T v={p.as_of} style="full" />, as if the open candle closed at that moment. Only the real close counts. The volume of an open
+        candle still grows, so a volume condition often becomes true late. After a signal come the checks of news, Bitcoin and risk.
+      </p>
+    </>
+  );
+}
+
+const Truth = ({ v }: { v: boolean | null }) =>
+  v === null ? <Unknown /> : v ? <Badge tone="good">Yes</Badge> : <Badge>No</Badge>;
+
+function Row({ r }: { r: PlanRow }) {
+  return (
+    <div className="detail" data-detail={`${r.strategy} ${r.symbol}`}>
+      <h3>{r.symbol}, {r.strategy}</h3>
+      <Facts rows={[
+        ["Price", <N v={r.price} kind="price" />],
+        ["Trend", <>{r.trend ? words(r.trend) : <Unknown />}, it needs {words(r.wanted_trend).toLowerCase()} <Truth v={r.trend === null ? null : r.trend === r.wanted_trend} /></>],
+      ]} />
+      <Table caption="Its conditions" rows={r.conditions} id={(c) => c.text} empty="Candles are missing, so nothing can be calculated" columns={[
+        { name: "Condition", cell: (c) => <code>{c.text}</code> },
+        { name: "Left side", num: true, cell: (c) => <N v={c.left} kind={c.is_price ? "price" : "num"} /> },
+        { name: "Right side", num: true, cell: (c) => <N v={c.right} kind={c.is_price ? "price" : "num"} /> },
+        { name: "Difference", num: true, cell: (c) => c.away_pct === null ? <span className="soft">no price</span> : <N v={c.away_pct} kind="pct" sign plain /> },
+        { name: "True now", cell: (c) => <><Truth v={c.holds} />{c.too_late ? <span className="soft"> crossed earlier already</span> : null}</> },
+      ]} />
+    </div>
   );
 }
 
