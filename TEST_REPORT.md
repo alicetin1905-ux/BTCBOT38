@@ -4,7 +4,7 @@
 
 | Check | Result |
 |---|---|
-| `pytest` on Python 3.13 and 3.12 | @@ |
+| `pytest` on Python 3.13 and 3.12 | 2185 passed on each |
 | ruff, mypy --strict, `npm test` and build | clean |
 | Equal to the bot | At five closes, for ten strategies on two coins: a strategy that has everything according to the view is never refused for its trend or conditions, and the reverse |
 | Planted mistakes | 14 of 15 found. The other one changes nothing: later candles are not read at all |
