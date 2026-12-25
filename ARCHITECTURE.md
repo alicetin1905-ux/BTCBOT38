@@ -503,6 +503,10 @@ The open 4H candle counts for the trend only when it closes together with the ca
 `scripts/launcher.py` is outside the package and imports nothing of it. macOS keeps it running; it keeps `btcbot.orchestrator` and `btcbot.api` running, and follows the branch `main`.
 It reads one row of the database (the heartbeat) and writes `data/launcher.json`. Before a change of the database it makes a copy, only while both programs are stopped.
 
+## 9m. The dashboard on a phone (D-179)
+`scripts/phone.py` is outside the package and imports nothing of it. It lets Tailscale pass the dashboard on inside the owner's network and writes the names of this computer to
+`dashboard_names.txt` next to the database. `api/names.py` reads that file at every request. The dashboard itself still listens on 127.0.0.1 only.
+
 ## 10. Database design (tables of Phases 2–13 implemented)
 
 SQLite (WAL mode) through a thin repository layer with numbered SQL migrations. Decimal
