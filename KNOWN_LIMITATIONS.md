@@ -330,7 +330,7 @@ Current as of Phase 13 (2026-12-22). Only implemented behaviour is described as 
 - Pages were checked in Chromium only.
 
 ## Operational
-- The dashboard has no login. It binds to 127.0.0.1 and refuses other host names. Do not expose it.
+- The dashboard has no login. It binds to 127.0.0.1 and refuses other host names. Do not expose it. With `scripts/phone.py on` every device in the owner's Tailscale network can see it.
 - The Docker image was built and run on Linux x86-64 only. The committee's Claude login is not in the image; the
   containers do not need it, since nothing in them asks a model.
 - The process keeps no backups by itself; OPERATIONS.md has the command.

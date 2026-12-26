@@ -91,6 +91,20 @@ uv run python scripts/launcher.py uninstall    # stops everything; the data stay
 ```
 The logs are in `~/Library/Logs/BTCBOT` (`launcher.log`, `market.log`, `dashboard.log`). After a change of the launcher itself, `install` again.
 
+### The dashboard on your phone
+Through Tailscale, a private network between your own devices. The dashboard is not on the internet, and it can only be looked at.
+1. Install [Tailscale](https://tailscale.com/download) on the computer and on the phone, and log in on both with the same account.
+2. On the computer, in the folder of the program:
+```bash
+uv run --no-sync python scripts/phone.py on        # shows the address for the phone
+uv run --no-sync python scripts/phone.py status
+uv run --no-sync python scripts/phone.py off
+```
+- The programs keep running, nothing has to be restarted. After a restart of the computer it goes on by itself; the computer has to be on.
+- **There is no login.** Every device in your Tailscale network can see the dashboard, so do not invite others into it, and never use `tailscale funnel`, which opens it to everybody.
+- The address starts with `http`. Tailscale encrypts the traffic itself; `https` would put the name of the computer in a public register.
+- Something that Tailscale already shows at that address is left alone.
+
 ### Update to a new version by hand
 Not needed with the launcher. Stop both programs with Control-C, and then in the folder of the program:
 ```bash
@@ -154,7 +168,7 @@ broken: stop the orchestrator, keep a copy of the database, and find the cause f
 | `BTCBOT_HOST` | `127.0.0.1` | Bind address of the dashboard. **There is no login**: leave it |
 | `BTCBOT_PORT` | `8000` | Port, also of `compose.yaml` |
 | `BTCBOT_DB` | `data.db_path` | Database of the dashboard |
-| `BTCBOT_ALLOWED_HOSTS` | none | Other names for this computer in the address bar, comma separated |
+| `BTCBOT_ALLOWED_HOSTS` | none | Other names for this computer in the address bar, comma separated. `scripts/phone.py` keeps its own in `dashboard_names.txt` next to the database |
 | `BTCBOT_LOG_LEVEL` | `INFO` | Logs are JSON lines on stderr; secrets are hidden |
 | `BTCBOT_ANTHROPIC_API_KEY` | none | Only for `provider = "anthropic"`. The default uses the login of Claude Code (Phase 7) |
 

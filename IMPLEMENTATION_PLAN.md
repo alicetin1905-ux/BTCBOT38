@@ -1196,3 +1196,9 @@ use a recorded fake provider. Live AI calls only after a provider decision.
 - **Blockers:** none. Open: D-036.
 - **Also:** the first loading of all history stopped at one wrong candle of Bybit; fixed (D-178).
 - **Exact next action:** merge. The launcher installs it, and the loading goes on where it stopped.
+
+### Session 27 — 2026-12-25 (the dashboard on a phone)
+- **Completed:** PR #11 merged. Asked by the owner: the dashboard on the phone through Tailscale (D-179).
+- **Tests:** see TEST_REPORT.md.
+- **Blockers:** none. Open: D-036.
+- **Exact next action:** merge when the AI has written its new strategies, because an update starts that work again. Then the owner installs Tailscale and runs `scripts/phone.py on` once.

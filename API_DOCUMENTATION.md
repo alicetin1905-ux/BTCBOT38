@@ -99,7 +99,7 @@ ignored. A page of another site is refused.
 | `GET /api/v1/reports/{report_id}/page` | The same as one HTML page |
 
 The dashboard itself is served on `/`. Requests with another host name in the address than 127.0.0.1, localhost or
-`BTCBOT_ALLOWED_HOSTS` get `400`.
+`BTCBOT_ALLOWED_HOSTS` get `400`, except the names that `scripts/phone.py on` wrote next to the database.
 
 There is no endpoint to approve a strategy, place an order or change a position. `POST` to any of these paths returns `405`.
 

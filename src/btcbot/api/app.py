@@ -15,9 +15,9 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Request, Response, WebSocket
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 import btcbot
+from btcbot.api.names import NAMES_FILE, KnownNames
 from btcbot.api.sections import VIEWS, Sections, reading
 from btcbot.api.stream import Stream
 from btcbot.btc_influence.engine import BTC
@@ -103,8 +103,7 @@ def create_app(
     app.state.config = cfg
     sections = Sections(cfg.config, path, clock)
     stream = Stream(sections)
-    # Without this a web page elsewhere could read the API under a name of its own.
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(hosts))
+    app.add_middleware(KnownNames, always=hosts, file=path.parent / NAMES_FILE)
 
     @app.middleware("http")
     async def protect(
