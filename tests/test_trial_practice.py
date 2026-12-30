@@ -161,6 +161,8 @@ def test_it_trades_while_the_strict_account_waits(db: str, conn: sqlite3.Connect
     assert ai is not None and chosen is not None
     assert (ai.trades, ai.open_positions, d.repo.entries(trial)) == ((), (), [])
     assert chosen.result.starting_balance == Decimal(2000)
+    # Its account starts with its own first question, not with the trial.
+    assert ai.result.period_start < chosen.result.period_start == START
     made = [(x.symbol, x.opened_at) for x in chosen.trades]
     made += [(x.symbol, x.opened_at) for x in chosen.open_positions]
     assert made and {x.strategy_id for x in chosen.trades} <= {"ai:own"}
@@ -185,6 +187,9 @@ def test_it_trades_while_the_strict_account_waits(db: str, conn: sqlite3.Connect
     assert full and all(x.problems and not x.picks for x in full)
     questions = [r for r in d.provider.requests if r.role is TrialRole.PRACTICE]
     assert len(questions) == len([x for x in asked if x.outcome is TrialOutcome.TRADE])
+    # It sees its own earlier choices, and nothing of the strict account.
+    assert "practice view" in questions[-1].shared
+    assert not any("synthetic view" in q.shared for q in questions)
     # Nothing of it exists outside its own tables, and a restart changes no result.
     assert PaperRepository(conn).account() is None
     assert measure(db, CFG, d.now) == measure(db, CFG, d.now)

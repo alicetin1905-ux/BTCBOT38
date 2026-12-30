@@ -503,6 +503,7 @@ def test_the_ai_trial_is_shown_apart_and_as_an_experiment(world: Path) -> None:
     assert since[2] > since[1] == since[0] == datetime.fromisoformat(d["trial"]["started_at"])
     choices = d["practice"]["decisions"]
     assert [x["outcome"] for x in choices] == ["FULL", "TRADE", "TRADE"]  # newest first
+    assert datetime.fromisoformat(choices[-1]["as_of"]) == since[2]
     assert not {x["decision_id"] for x in choices} & {x["decision_id"] for x in d["decisions"]}
     assert choices[1]["picks"][0]["check"].startswith("not entered: BTC opposes")
     assert (choices[2]["picks"][0]["check"], d["practice"]["enabled"]) == (

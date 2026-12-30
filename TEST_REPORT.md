@@ -9,7 +9,7 @@
 | The strict trial does not change | Its questions, decisions and both accounts are the same with and without the practice account |
 | Real browser | Every number on every screen is in the API; light, dark and phone; nothing too wide |
 | Real candles of four coins, 40 days | About 6 of 10 choices pass the shared checks. By lot: about one trade a day, -0.21 R per trade (RESEARCH_LOG.md) |
-| Planted mistakes | PENDING |
+| Planted mistakes | 22 of 22 found, three of them after stronger tests |
 
 **Not verified:** the answers of the real model to this question, and migration 0014 on the owner's computer.
 
