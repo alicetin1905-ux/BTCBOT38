@@ -14,7 +14,7 @@ from btcbot.contracts.common import Direction
 from btcbot.contracts.trial import Chart, Op, Trend
 from btcbot.trial.language import manual
 
-PROMPT_VERSION = "trial-3"
+PROMPT_VERSION = "trial-4"
 
 SYSTEM = """\
 You trade crypto perpetual futures in an experiment with paper money. No real money is traded. \
@@ -109,6 +109,20 @@ objection that you can point to in the material; otherwise ACCEPT. Do not reject
 is risky in general. Judge every trade."""
 
 
+PRACTICE = """\
+This is a practice account, apart from your trial. Here you learn by trading: choose the one best \
+trade of this moment, always, also when you are in doubt. No trade is not a possible answer, and \
+on this account a missed trade is worth nothing. Compare all coins that are shown, in both \
+directions, and take the trade with the best chance to reach its first target before its stop. \
+The stop lies {stop:g} times the ATR of the 1H chart from the entry. The targets are fixed: \
+{targets}. R is the distance to the stop. Nothing else closes a trade, so it can stay open for days.
+
+view = how you read the market now, in two or three sentences; symbol; reason = the two or three \
+facts that decide it, and why this trade is better than the next best one; wrong_if = what would \
+prove you wrong; direction; confidence 0 to 100 = how sure you really are. A low number is an \
+honest answer: say it when the evidence is thin."""
+
+
 class _Reply(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
 
@@ -156,6 +170,15 @@ class TradeReply(_Reply):
 class DecideReply(_Reply):
     view: Annotated[str, Field(min_length=1, max_length=1_500)]
     trades: Annotated[list[TradeReply], Field(max_length=5)]
+
+
+class PracticeReply(_Reply):
+    view: Annotated[str, Field(min_length=1, max_length=1_500)]
+    symbol: str
+    reason: Annotated[str, Field(min_length=1, max_length=1_200)]
+    wrong_if: Line
+    direction: Annotated[Direction, Field(strict=False)]
+    confidence: Annotated[int, Field(ge=0, le=100)]
 
 
 class VerdictReply(_Reply):
@@ -236,6 +259,19 @@ def decide_schema(coins: Sequence[str], rules: Sequence[str]) -> dict[str, Any]:
     return _object({"view": _TEXT, "trades": {"type": "array", "items": trade}})
 
 
+def practice_schema(coins: Sequence[str]) -> dict[str, Any]:
+    return _object(
+        {
+            "view": _TEXT,
+            "symbol": _one_of(coins),
+            "reason": _TEXT,
+            "wrong_if": _TEXT,
+            "direction": _one_of([x.value for x in Direction]),
+            "confidence": {"type": "integer", "description": "0 to 100"},
+        }
+    )
+
+
 def second_schema(coins: Sequence[str]) -> dict[str, Any]:
     verdict = _object(
         {
@@ -247,20 +283,28 @@ def second_schema(coins: Sequence[str]) -> dict[str, Any]:
     return _object({"verdicts": {"type": "array", "items": verdict}})
 
 
-def design_task(cfg: AppConfig, wanted: Sequence[Trend] = tuple(Trend)) -> str:
-    c, tp = cfg.costs, cfg.take_profit
-    cost = 2 * (float(c.taker_fee_pct) + float(c.base_slippage_bps) / 100)
-    targets = ", ".join(
+def _targets(cfg: AppConfig) -> str:
+    tp = cfg.take_profit
+    return ", ".join(
         f"{part * 100:.0f}% at {r} R"
         for r, part in zip(tp.r_multiples, tp.close_fractions, strict=True)
     )
+
+
+def practice_task(cfg: AppConfig) -> str:
+    return PRACTICE.format(stop=cfg.trial.own_stop_atr, targets=_targets(cfg))
+
+
+def design_task(cfg: AppConfig, wanted: Sequence[Trend] = tuple(Trend)) -> str:
+    c = cfg.costs
+    cost = 2 * (float(c.taker_fee_pct) + float(c.base_slippage_bps) / 100)
     return DESIGN.format(
         most=most_rules(wanted),
         wanted=", one for ".join(t.value for t in wanted),
         since=f"{cfg.trial.history_from:%Y}",
         language=manual(),
         least="0.75",
-        targets=targets,
+        targets=_targets(cfg),
         cost=f"{cost:.2f}%",
         positions=cfg.risk.max_simultaneous_positions,
         trades=cfg.risk.max_new_trades_per_day,

@@ -315,6 +315,9 @@ Current as of Phase 13 (2026-12-22). Only implemented behaviour is described as 
 - Order book, news and funding rate are in the question, but `RULES` does not use the order book, and neither account is filled from a real one: slippage is an estimate.
 - The trial does not look at the health checks. It has its own: complete candles at every moment, known event risk, and an answer in time.
 - A design keeps two processor cores and 1.5 GB of memory busy for one to three hours. Decisions go on meanwhile, with two more processes for some seconds.
+- **The practice account (D-180) is made to trade, not to earn.** A forced choice is no better than the AI is, and nothing shows yet that it is better than chance. It cannot be compared with the
+  strict accounts from the same day: it starts later, has no second reader and always answers.
+- The real model has not answered the practice question yet; the tests write its answers.
 - It shares the subscription of the owner. When its limit is reached, nothing is decided until it is free again.
 
 ## Dashboard and reports

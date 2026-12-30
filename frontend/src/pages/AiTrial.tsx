@@ -5,10 +5,16 @@ import type { AiTrial as Data, CoinLiquidations, PlanRow, RuleTest, TrialChoice,
 import { Badge, Facts, Lines, N, Panel, Side, T, Table, Tile, Tiles, type Tone } from "../ui";
 import { Span } from "./Strategies";
 
-const WHO: Record<string, string> = { AI: "The AI decides", RULES: "Its strategies without the AI" };
+const WHO: Record<string, string> = { AI: "The AI decides", RULES: "Its strategies without the AI", PRACTICE: "Practice: it must choose" };
 const OUTCOME: Record<string, [Tone, string]> = {
   TRADE: ["good", "Trade"], NO_TRADE: ["plain", "No trade"], REJECTED: ["warn", "Refused by the second reader"],
   FULL: ["plain", "Not asked, account full"], UNAVAILABLE: ["bad", "No answer"],
+};
+/** A trade that a check stopped before the entry was never made. */
+const verdict = (c: TrialChoice): [Tone, string] => {
+  const wanted = c.picks.filter((p) => !p.rejected);
+  if (wanted.length && wanted.every((p) => p.check.startsWith("not entered"))) return ["warn", "Stopped by a check"];
+  return OUTCOME[c.outcome] ?? ["plain", words(c.outcome)];
 };
 const by = (id: string) => id === "ai:own" ? "own judgement" : id.replace(/^ai:/, "");
 
@@ -18,7 +24,8 @@ export function AiTrial() {
     <>
       <Panel title="AI trial" from={from} wide>{(d) => <Accounts d={d} />}</Panel>
       <Panel title="What it is waiting for" from={from} wide>{(d) => <Plan d={d} />}</Panel>
-      <Panel title="What the AI decided" from={from} wide>{(d) => <Choices d={d} />}</Panel>
+      <Panel title="What the AI decided" from={from} wide>{(d) => <Choices rows={d.decisions} caption="Every moment it was asked, newest first" />}</Panel>
+      <Panel title="Practice account: always a choice" from={from} wide>{(d) => <Practice d={d} />}</Panel>
       <Panel title="Liquidations" from={from} wide>{(d) => <Liquidations d={d} />}</Panel>
       <Panel title="The strategies it wrote" from={from} wide>{(d) => d.playbook ? <Book b={d.playbook} /> : <p className="empty">None yet</p>}</Panel>
     </>
@@ -36,14 +43,15 @@ function Accounts({ d }: { d: Data }) {
         <Tile label="Now">{d.enabled ? d.doing ? sentence(d.doing) : "Not running" : "Switched off"}</Tile>
         <Tile label="Since"><T v={d.trial?.started_at} style="full" /></Tile>
         {d.accounts.map((a) => (
-          <Tile key={a.side} label={WHO[a.side] ?? a.side} note={<>started with <N v={a.start} kind="usdt" /> USDT</>}>
+          <Tile key={a.side} label={WHO[a.side] ?? a.side} note={<>started with <N v={a.start} kind="usdt" /> USDT, <T v={a.since} style="full" /></>}>
             {a.balance ? <><N v={a.balance} kind="usdt" /> USDT</> : <span className="soft">nothing calculated yet</span>}
           </Tile>
         ))}
       </Tiles>
       {d.problem ? <p className="problem">{sentence(d.problem)}</p> : null}
-      <Table caption="Both accounts since the start" rows={d.accounts} id={(a) => a.side} empty="No account yet" columns={[
+      <Table caption="Every account since its own start" rows={d.accounts} id={(a) => a.side} empty="No account yet" columns={[
         { name: "Account", cell: (a) => WHO[a.side] ?? a.side },
+        { name: "Since", cell: (a) => <T v={a.since} style="full" /> },
         { name: "Calculated until", cell: (a) => a.until ? <T v={a.until} style="full" /> : "not yet" },
         { name: "Closed trades", num: true, cell: (a) => <><N v={a.result?.trades ?? 0} kind="int" /> of {d.needed_trades}</> },
         { name: "Conclusion", cell: (a) => a.result?.enough ? "enough trades to compare" : <span className="soft">too early</span> },
@@ -141,16 +149,31 @@ function Row({ r }: { r: PlanRow }) {
   );
 }
 
-function Choices({ d }: { d: Data }) {
-  const [picked, pick] = useState<string | null>(null);
-  const x = d.decisions.find((c) => c.decision_id === picked) ?? d.decisions[0];
+function Practice({ d }: { d: Data }) {
+  if (!d.practice.enabled && !d.practice.decisions.length) return <p className="empty">Switched off</p>;
   return (
     <>
-      <Table caption="Every moment it was asked, newest first" rows={d.decisions} id={(c) => c.decision_id} most={12} picked={x?.decision_id ?? null}
+      <p>
+        Every four hours the AI has to name the best trade of that moment here, also when it is in doubt. It has its own <N v={d.accounts[0]?.start} kind="usdt" /> USDT
+        of paper money, with the same checks, stops, targets and limits. There is no second reader. The strict account above knows nothing of it.
+      </p>
+      <p className="soft">This is for learning. Nothing says that these choices earn money, so expect a loss sooner than a profit.</p>
+      {d.practice.enabled ? null : <p className="problem">Switched off: no new choices.</p>}
+      <Choices rows={d.practice.decisions} caption="Every choice for the practice account, newest first" />
+    </>
+  );
+}
+
+function Choices({ rows, caption }: { rows: TrialChoice[]; caption: string }) {
+  const [picked, pick] = useState<string | null>(null);
+  const x = rows.find((c) => c.decision_id === picked) ?? rows[0];
+  return (
+    <>
+      <Table caption={caption} rows={rows} id={(c) => c.decision_id} most={12} picked={x?.decision_id ?? null}
         pick={(c) => pick(c.decision_id)} empty="The AI was not asked yet" columns={[
           { name: "Moment", cell: (c) => <T v={c.as_of} style="full" /> },
           { name: "Why asked", cell: (c) => c.because === "SIGNAL" ? "signal of a strategy" : "fixed moment" },
-          { name: "Decision", cell: (c) => { const [tone, text] = OUTCOME[c.outcome] ?? ["plain", words(c.outcome)]; return <Badge tone={tone}>{text}</Badge>; } },
+          { name: "Decision", cell: (c) => { const [tone, text] = verdict(c); return <Badge tone={tone}>{text}</Badge>; } },
           { name: "Trades", cell: (c) => c.picks.length ? c.picks.map((p) => `${p.symbol} ${p.direction}`).join(", ") : <span className="soft">none</span> },
         ]} />
       {x ? <Choice c={x} /> : null}
@@ -174,7 +197,7 @@ function Choice({ c }: { c: TrialChoice }) {
         ]} />
       ))}
       <Facts rows={[
-        ["Signals of its strategies", <Lines items={c.signals.map((s) => s.replace("ai:", ""))} />],
+        ...(c.signals.length || c.because === "SIGNAL" ? [["Signals of its strategies", <Lines items={c.signals.map((s) => s.replace("ai:", ""))} />] as [string, ReactNode]] : []),
         ["Coins shown", c.coins.join(", ")],
       ]} />
     </div>

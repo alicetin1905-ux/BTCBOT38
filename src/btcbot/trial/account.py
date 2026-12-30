@@ -1,8 +1,9 @@
-"""The two accounts of the trial, calculated from what was decided. Each starts with the balance
+"""The accounts of the trial, calculated from what was decided. Each starts with the balance
 of the settings and has the limits, costs, stops and targets of the paper account.
 
 ``AI``: the trades the AI chose. ``RULES``: every signal of its own strategies at the moments the AI
 was asked, without its judgement. Moments without an answer count on neither.
+``PRACTICE``: the trades it had to choose (D-180), from its first question on.
 """
 
 from __future__ import annotations
@@ -73,14 +74,14 @@ def register(repo: TrialRepository, cfg: AppConfig, now: datetime) -> Trial:
 def said(
     side: Side, decisions: Sequence[TrialDecision], entries: Sequence[TrialEntry]
 ) -> list[WatchedSignal]:
-    if side is Side.AI:
+    if side is not Side.RULES:
         return [WatchedSignal(signal=e.signal, btc=e.btc) for e in entries if e.passed]
     out = [x for d in decisions if d.outcome is not TrialOutcome.UNAVAILABLE for x in d.offered]
     return sorted(out, key=lambda x: (x.signal.as_of, x.signal.symbol))
 
 
 def measure(db: str, cfg: AppConfig, now: datetime) -> dict[Side, WatchResult]:
-    """Both accounts until the newest close of which every candle is there. Reads only."""
+    """The accounts until the newest close of which every candle is there. Reads only."""
     with closing(connect_read_only(db)) as conn:
         repo, market = TrialRepository(conn), MarketRepository(conn)
         trial = current(repo, cfg, now)
@@ -94,6 +95,17 @@ def measure(db: str, cfg: AppConfig, now: datetime) -> dict[Side, WatchResult]:
         if until <= trial.started_at:
             return {}
         decisions, entries = repo.decisions(trial.trial_id), repo.entries(trial.trial_id)
+        practice = TrialRepository(conn, practice=True)
+        began = practice.first_asked(trial.trial_id)
+        chosen = {
+            Side.AI: (trial.started_at, said(Side.AI, decisions, entries)),
+            Side.RULES: (trial.started_at, said(Side.RULES, decisions, entries)),
+        }
+        if began is not None and began < until:
+            chosen[Side.PRACTICE] = (
+                began,
+                said(Side.PRACTICE, [], practice.entries(trial.trial_id)),
+            )
         return {
             side: play(
                 market,
@@ -101,19 +113,19 @@ def measure(db: str, cfg: AppConfig, now: datetime) -> dict[Side, WatchResult]:
                 f"{trial.trial_id} {side.value}",
                 (f"ai-trial {side.value}", "1"),
                 tuple(dict.fromkeys((*trial.symbols, BTC))),
-                said(side, decisions, entries),
-                trial.started_at,
+                signals,
+                start,
                 until,
                 now,
                 LIMITATIONS,
             )
-            for side in Side
+            for side, (start, signals) in chosen.items()
         }
 
 
 # ---------------------------------------------------------------- for the AI
 def full(cfg: AppConfig, r: WatchResult | None, waiting: int, now: datetime) -> str:
-    """Why the account of the AI cannot open anything now; empty if it can. The Risk Engine
+    """Why an account of the AI cannot open anything now; empty if it can. The Risk Engine
     judges every trade again; this only saves questions."""
     if r is None:
         return ""
@@ -124,6 +136,11 @@ def full(cfg: AppConfig, r: WatchResult | None, waiting: int, now: datetime) -> 
     if sum(x >= day for x in opened) + waiting >= cfg.risk.max_new_trades_per_day:
         return "the most new trades of a day are made"
     return ""
+
+
+def practice_text(r: WatchResult | None, decisions: Sequence[TrialDecision]) -> str:
+    """The practice account and the last choices for it. Nothing of the strict account."""
+    return f"YOUR PRACTICE ACCOUNT (JSON)\n{_account(r)}\n\n{_last(decisions)}"
 
 
 def account_text(
@@ -139,6 +156,19 @@ def account_text(
         for x in playbook.rules
         if x.kept
     ]
+    return "\n\n".join(
+        [
+            f"YOUR STRATEGIES (JSON)\n{canonical_json(rules)}"
+            if rules
+            else "YOUR STRATEGIES\nNone of them earned anything in its test. Only your own"
+            " judgement is left, so be careful.",
+            f"YOUR ACCOUNT (JSON)\n{_account(r)}",
+            _last(decisions),
+        ]
+    )
+
+
+def _account(r: WatchResult | None) -> str:
     account: dict[str, Any] = {"open": [], "last_closed": []}
     if r is not None:
         account = {
@@ -168,6 +198,10 @@ def account_text(
                 for t in r.trades[-8:]
             ],
         }
+    return canonical_json(account)
+
+
+def _last(decisions: Sequence[TrialDecision]) -> str:
     views = [
         {
             "at": d.as_of.isoformat(),
@@ -177,16 +211,7 @@ def account_text(
         for d in decisions
         if d.view
     ][:3]
-    return "\n\n".join(
-        [
-            f"YOUR STRATEGIES (JSON)\n{canonical_json(rules)}"
-            if rules
-            else "YOUR STRATEGIES\nNone of them earned anything in its test. Only your own"
-            " judgement is left, so be careful.",
-            f"YOUR ACCOUNT (JSON)\n{canonical_json(account)}",
-            f"YOUR LAST DECISIONS, newest first (JSON)\n{canonical_json(views)}",
-        ]
-    )
+    return f"YOUR LAST DECISIONS, newest first (JSON)\n{canonical_json(views)}"
 
 
 _SHOW = {"trades", "win_rate", "average_r", "profit_factor"}

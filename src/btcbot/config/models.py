@@ -789,6 +789,7 @@ class TrialConfig(Contract):
     max_decisions_per_day: int = Field(ge=1, le=48)
     max_answer_minutes: int = Field(ge=1, le=30)
     own_stop_atr: float = Field(ge=0.75, le=4.0)
+    practice: bool
     call_timeout_seconds: Decimal = Field(gt=0, le=600)
     max_output_tokens: int = Field(ge=1_024, le=16_000)
     monthly_budget_usd: Decimal = Field(ge=0, le=20)

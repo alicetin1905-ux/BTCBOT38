@@ -21,7 +21,7 @@ from btcbot.core.time import utc_now
 from btcbot.storage.committee_repo import TRIAL, CommitteeRepository, month_of
 from btcbot.trial.prompts import PROMPT_VERSION, SYSTEM
 
-DESIGN, DECIDE = "design-", "decide-"
+DESIGN, DECIDE, PRACTICE = "design-", "decide-", "practice-"
 
 
 class NoAnswerError(Exception):

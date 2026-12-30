@@ -51,6 +51,7 @@ class TrialRole(StrEnum):
     STRATEGIST = "STRATEGIST"  # writes the strategies
     TRADER = "TRADER"  # decides live
     SECOND_READER = "SECOND_READER"  # looks for the mistake in a trade
+    PRACTICE = "PRACTICE"  # chooses the best chance for the practice account, always
 
 
 #: Score component (configuration key) -> the agent that supplies it.

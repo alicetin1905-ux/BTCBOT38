@@ -464,6 +464,18 @@ The same trial again; accounts, limits and the count of 100 trades go on.
 
 Before costs, without a test of chance, and a candle that runs through a cluster is a big candle anyway. **This is no evidence for a strategy**, and nothing was changed because of it.
 
+### The practice account (asked by the owner; rules fixed before any result, 2026-12-30)
+In its first week the AI answered NO_TRADE at every look and kept none of its new strategies. The owner wants to see trades. So next to the strict accounts, which do not change:
+
+1. At every fixed look (four hours) the AI must name one trade: the best of all shown coins in both directions. No second reader. The stop is 2 × ATR of 1H, the targets are those of all accounts.
+2. The same shared checks and the same Risk Engine: at most 2 positions and 3 new trades a day. A coin that is open there cannot be chosen. A full account is not asked.
+3. It has questions, tables and 2,000 USDT of its own. The strict questions hold nothing of it. It counts for no rule above, and it cannot approve anything.
+4. **Under 100 closed trades there is no conclusion.** Then the question is only whether its choices are better than chance, below.
+
+**What chance does**, measured before the first real choice: BTC, ETH, SOL and XRP, 15 April to 25 May 2026 (before the final test period), every four hours a coin and a direction by lot, through
+the same checks, engine and costs. About 6 of 10 choices pass the checks. In 20 runs of 40 days: 43 trades per run (about one a day), **−0.21 R per trade**, 2,000 became 1,784 USDT on average, and
+2 of the 20 runs ended higher. One period of 40 days; another one will differ. News was not checked here.
+
 ## Round 6 — the ATLAS score on 2H (asked by the owner, 2026-12-23)
 ATLAS is the owner's own dashboard, a tab of the iOSAPP page. Source: repository `ATLAS`, `index.html`, commit `081d6d5`. The copy inside
 `iOSAPP` is older, has no 2H and adds the points differently; it is not used.

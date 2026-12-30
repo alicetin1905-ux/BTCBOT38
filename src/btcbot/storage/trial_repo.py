@@ -11,8 +11,12 @@ from btcbot.core.time import to_epoch_ms
 
 
 class TrialRepository:
-    def __init__(self, conn: sqlite3.Connection) -> None:
+    """``practice``: the decisions and trades of the practice account (D-180)."""
+
+    def __init__(self, conn: sqlite3.Connection, practice: bool = False) -> None:
         self._c = conn
+        kind = "practice" if practice else "trial"  # never a text from outside
+        self._decisions, self._entries = f"{kind}_decisions", f"{kind}_entries"
 
     def _one(self, sql: str, *with_: object) -> str | None:
         row = self._c.execute(sql, with_).fetchone()
@@ -54,7 +58,7 @@ class TrialRepository:
     # ------------------------------------------------------------- decisions
     def add_decision(self, d: TrialDecision) -> None:
         self._c.execute(
-            "INSERT INTO trial_decisions VALUES (?,?,?,?,?,?)",
+            f"INSERT INTO {self._decisions} VALUES (?,?,?,?,?,?)",  # noqa: S608
             (
                 d.decision_id,
                 d.trial_id,
@@ -68,10 +72,19 @@ class TrialRepository:
     def decisions(self, trial_id: str, limit: int = -1) -> list[TrialDecision]:
         """Newest first."""
         rows = self._c.execute(
-            "SELECT payload FROM trial_decisions WHERE trial_id=? ORDER BY as_of_ms DESC LIMIT ?",
+            f"SELECT payload FROM {self._decisions} WHERE trial_id=?"  # noqa: S608
+            " ORDER BY as_of_ms DESC LIMIT ?",
             (trial_id, limit),
         )
         return [TrialDecision.model_validate_json(r[0]) for r in rows]
+
+    def first_asked(self, trial_id: str) -> datetime | None:
+        found = self._one(
+            f"SELECT payload FROM {self._decisions} WHERE trial_id=?"  # noqa: S608
+            " ORDER BY as_of_ms LIMIT 1",
+            trial_id,
+        )
+        return TrialDecision.model_validate_json(found).as_of if found else None
 
     def last_asked(self, trial_id: str) -> datetime | None:
         found = self.decisions(trial_id, 1)
@@ -79,7 +92,8 @@ class TrialRepository:
 
     def counts(self, trial_id: str) -> dict[str, int]:
         rows = self._c.execute(
-            "SELECT outcome, COUNT(*) FROM trial_decisions WHERE trial_id=? GROUP BY outcome",
+            f"SELECT outcome, COUNT(*) FROM {self._decisions}"  # noqa: S608
+            " WHERE trial_id=? GROUP BY outcome",
             (trial_id,),
         )
         return {o.value: 0 for o in TrialOutcome} | {r[0]: r[1] for r in rows}
@@ -88,8 +102,9 @@ class TrialRepository:
     def waiting(self, trial_id: str) -> list[TrialDecision]:
         """Decisions with a trade that was not checked yet, oldest first."""
         rows = self._c.execute(
-            "SELECT payload FROM trial_decisions d WHERE trial_id=? AND outcome='TRADE' AND NOT"
-            " EXISTS (SELECT 1 FROM trial_entries e WHERE e.decision_id = d.decision_id)"
+            f"SELECT payload FROM {self._decisions} d WHERE trial_id=?"  # noqa: S608
+            " AND outcome='TRADE' AND NOT EXISTS"
+            f" (SELECT 1 FROM {self._entries} e WHERE e.decision_id = d.decision_id)"
             " ORDER BY as_of_ms",
             (trial_id,),
         )
@@ -104,7 +119,7 @@ class TrialRepository:
         self._c.execute("BEGIN IMMEDIATE")
         try:
             self._c.executemany(
-                "INSERT INTO trial_entries VALUES (?,?,?)",
+                f"INSERT INTO {self._entries} VALUES (?,?,?)",  # noqa: S608
                 [(e.decision_id, e.signal.symbol, e.model_dump_json()) for e in entries],
             )
         except BaseException:
@@ -114,7 +129,8 @@ class TrialRepository:
 
     def entries(self, trial_id: str) -> list[TrialEntry]:
         rows = self._c.execute(
-            "SELECT e.payload FROM trial_entries e JOIN trial_decisions d USING (decision_id)"
+            f"SELECT e.payload FROM {self._entries} e"  # noqa: S608
+            f" JOIN {self._decisions} d USING (decision_id)"
             " WHERE d.trial_id=? ORDER BY d.enters_ms, e.symbol",
             (trial_id,),
         )

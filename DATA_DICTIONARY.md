@@ -392,9 +392,12 @@ Migration `0012_trial.sql`: the AI trial (D-154). **An experiment with paper mon
 | `trial_playbooks` | playbook_id | trial_id, number, made_ms, payload: the strategies of the AI, what it saw, their tests on studied and unseen candles per year, without the halving cycle and without the estimated liquidations, what was tried and not used, `method` (1: one year of candles, 2: since 2020, 3: with estimated liquidations). No change or removal |
 | `trial_decisions` | decision_id; one per trial and moment | as_of_ms, enters_ms, outcome, payload: signals offered, view, trades, verdict of the second reader, problems. No change or removal |
 | `trial_entries` | decision_id, symbol | payload: the trade after the shared checks, at the first close after the answer. No change or removal |
-| `trial_results` | trial_id, side (`AI`, `RULES`) | until_ms, payload (WatchResult JSON): calculated again and replaced |
+| `trial_results` | trial_id, side (`AI`, `RULES`, `PRACTICE`) | until_ms, payload (WatchResult JSON): calculated again and replaced |
 
 The questions of the trial are in `ai_calls`, with decision ids that start with `trial-`.
+
+Migration `0014_practice.sql` (D-180): `practice_decisions` and `practice_entries`, with the columns of `trial_decisions` and `trial_entries`, for the practice account.
+Its account starts at the first decision there. Questions: ids that start with `trial-practice-`. No change or removal.
 
 Migration `0013_liquidations.sql` (D-167): kept from the first start of this version on. There is no history before it.
 

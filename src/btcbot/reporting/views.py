@@ -500,9 +500,9 @@ PLAN_AGE = timedelta(minutes=15)  # an older one says nothing about now
 
 
 def ai_trial(x: Source) -> View:
-    """The strategies the AI wrote, what it decided, and both accounts. Never part of any other
+    """The strategies the AI wrote, what it decided, and its accounts. Never part of any other
     figure."""
-    repo = TrialRepository(x.conn)
+    repo, practice = TrialRepository(x.conn), TrialRepository(x.conn, practice=True)
     data: dict[str, Any] = {
         "enabled": x.cfg.trial.enabled,
         "note": "an experiment with paper money on accounts of its own. The AI trades without an "
@@ -515,6 +515,7 @@ def ai_trial(x: Source) -> View:
         "accounts": [],
         "counts": {},
         "decisions": [],
+        "practice": {"enabled": x.cfg.trial.practice, "counts": {}, "decisions": []},
         "plan": None,
         "liquidations": x.live.latest(LIQUIDATIONS).get("", (None, None))[1],
         "liquidations_check": x.live.latest(AGREEMENT).get("", (None, None))[1],
@@ -539,14 +540,17 @@ def ai_trial(x: Source) -> View:
         at, plan = x.live.latest(PLAN).get("", (None, None))
         if at and plan and x.now - at <= PLAN_AGE and plan["playbook_id"] == made.playbook_id:
             data["plan"] = plan
-    entries: dict[tuple[str, str], TrialEntry] = {
-        (e.decision_id, e.signal.symbol): e for e in repo.entries(trial.trial_id)
-    }
     for side in TrialSide:
-        r = repo.result(trial.trial_id, side)
+        r, since = repo.result(trial.trial_id, side), trial.started_at
+        if side is TrialSide.PRACTICE:
+            first = practice.first_asked(trial.trial_id)
+            if first is None:  # switched off, or its first moment has not come
+                continue
+            since = first
         data["accounts"].append(
             {
                 "side": side.value,
+                "since": since,
                 "start": x.cfg.account.starting_balance,
                 "balance": r.result.ending_balance if r else None,
                 "until": r.until if r else None,
@@ -556,7 +560,19 @@ def ai_trial(x: Source) -> View:
                 **(_played(r, x.cfg) if r else {}),
             }
         )
-    for d in repo.decisions(trial.trial_id, 40):
+    data["decisions"] = _choices(repo, trial.trial_id)
+    data["practice"] |= {
+        "counts": practice.counts(trial.trial_id),
+        "decisions": _choices(practice, trial.trial_id),
+    }
+    return View(ViewStatus.PARTIAL if missing else ViewStatus.OK, data, None, missing)
+
+
+def _choices(repo: TrialRepository, trial_id: str) -> list[dict[str, Any]]:
+    """The last moments at which the AI was asked, with what became of every trade."""
+    entries = {(e.decision_id, e.signal.symbol): e for e in repo.entries(trial_id)}
+    out = []
+    for d in repo.decisions(trial_id, 40):
         row = d.model_dump(
             mode="json",
             include={"decision_id", "as_of", "answered_at", "because", "coins", "outcome", "view",
@@ -570,8 +586,8 @@ def ai_trial(x: Source) -> View:
             | {"check": _check_of(entries.get((d.decision_id, p.symbol)), p.rejected)}
             for p in d.picks
         ]
-        data["decisions"].append(row)
-    return View(ViewStatus.PARTIAL if missing else ViewStatus.OK, data, None, missing)
+        out.append(row)
+    return out
 
 
 def _check_of(e: TrialEntry | None, rejected: str | None) -> str:

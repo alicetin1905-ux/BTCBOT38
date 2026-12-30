@@ -467,12 +467,13 @@ every public trade ─► steps of 5 seconds ─► paper engine: entries, stops
 Both lines run next to each other, so a meeting of the committee never delays a stop. The model is opened only for a
 candidate that passed everything before it. The supervisor's rules and the Risk Engine do not depend on an AI answer.
 
-## 9k. AI trial (paper only, D-154 to D-171)
+## 9k. AI trial (paper only, D-154 to D-171, D-180)
 
 ```
 candles since 2020 ─► AI reads, coin by coin ─► AI writes strategies ─► code tests them ─► AI improves (3 rounds) ─► playbook
 close of a candle ─► signals of the playbook, or every 4 hours ─► AI decides ─► second reader ─► first close after the answer
    ─► shared checks of every strategy ─► account AI          the same signals, without the AI ─► account RULES
+every 4 hours, after that ─► AI must choose one trade, no second reader ─► first close ─► the same checks ─► account PRACTICE
 ```
 
 | Module | Role |
@@ -486,7 +487,7 @@ close of a candle ─► signals of the playbook, or every 4 hours ─► AI dec
 | `trial/material` | Candles and market as text, up to a given moment and not further |
 | `trial/prompts`, `mind` | Versioned questions and strict answers, over the line and budget of the committee |
 | `trial/strategist`, `trader` | The first and the second line above |
-| `trial/account` | Both accounts, recalculated from what was decided |
+| `trial/account` | The accounts, recalculated from what was decided |
 | `orchestrator/trial` | Does it live, in processes that end after each round. Strategies are written in a task of its own next to it |
 
 `orchestrator/liquidations` stands before the order book engine on the live stream: it passes every message on, keeps each liquidation and
@@ -518,7 +519,7 @@ UTC epoch milliseconds.
 overwrite each other), `funding_rates`, `open_interest`, `long_short_ratio` (added) and
 `data_quality_events`; migration 0002 the four `event_*` tables; migration 0004 the four
 committee tables; migration 0005 the five strategy tables; migration 0006 the paper trading
-tables; migration 0007 the five backtest tables; migration 0008 the six tables of Phase 11; migration 0009 the five of Phase 12; migration 0010 `candidate_outcomes`; migration 0011 the four `watch*` tables; migration 0012 the five `trial*` tables; migration 0013 `liquidations` and `liquidations_heard`.
+tables; migration 0007 the five backtest tables; migration 0008 the six tables of Phase 11; migration 0009 the five of Phase 12; migration 0010 `candidate_outcomes`; migration 0011 the four `watch*` tables; migration 0012 the five `trial*` tables; migration 0013 `liquidations` and `liquidations_heard`; migration 0014 `practice_decisions` and `practice_entries`.
 
 | Table | Key | Purpose | Phase |
 |---|---|---|---|

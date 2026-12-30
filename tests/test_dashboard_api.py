@@ -494,10 +494,21 @@ def test_the_ai_trial_is_shown_apart_and_as_an_experiment(world: Path) -> None:
     d = body["data"]
     assert (body["status"], d["doing"]) == ("OK", "waiting for the next close")
     assert "experiment with paper money" in d["note"]
-    ai, rules = d["accounts"]
+    ai, rules, practice = d["accounts"]
     assert (ai["side"], ai["start"], ai["balance"]) == ("AI", "2000.0", "2035")
     assert (ai["result"]["trades"], ai["result"]["enough"]) == (2, False)
     assert (rules["side"], rules["balance"], rules["trades"]) == ("RULES", None, [])
+    assert (practice["side"], practice["balance"]) == ("PRACTICE", "1950")
+    since = [datetime.fromisoformat(a["since"]) for a in (ai, rules, practice)]
+    assert since[2] > since[1] == since[0] == datetime.fromisoformat(d["trial"]["started_at"])
+    choices = d["practice"]["decisions"]
+    assert [x["outcome"] for x in choices] == ["FULL", "TRADE", "TRADE"]  # newest first
+    assert datetime.fromisoformat(choices[-1]["as_of"]) == since[2]
+    assert not {x["decision_id"] for x in choices} & {x["decision_id"] for x in d["decisions"]}
+    assert choices[1]["picks"][0]["check"].startswith("not entered: BTC opposes")
+    assert (choices[2]["picks"][0]["check"], d["practice"]["enabled"]) == (
+        "went to the Risk Engine", True,
+    )  # fmt: skip
     assert [r["kept"] for r in d["playbook"]["rules"]] == [True, False]
     book = d["playbook"]
     assert (book["tried_in_total"], book["without"]) == (3, ["BEAR", "SIDEWAYS"])
@@ -543,10 +554,11 @@ def test_the_plan_of_the_ai_is_only_shown_while_it_says_something(desk: Path) ->
         assert plan() is None  # too old to say something about now
 
 
-def test_a_new_decision_of_the_ai_reaches_the_screen(desk: Path) -> None:
+@pytest.mark.parametrize("practice", [False, True])
+def test_a_new_decision_of_the_ai_reaches_the_screen(desk: Path, practice: bool) -> None:
     before = ask(client(desk), "ai-trial")["version"].split("/")[0]
     with closing(connect(str(desk))) as conn:
-        repo = TrialRepository(conn)
+        repo = TrialRepository(conn, practice)
         trial = repo.newest()
         assert trial is not None
         d = repo.decisions(trial.trial_id)[0]
