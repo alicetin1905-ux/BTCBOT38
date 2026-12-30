@@ -468,6 +468,7 @@ max_picks = 2                      # trades per answer
 max_decisions_per_day = 16         # UTC day
 max_answer_minutes = 10            # a later answer does not count
 own_stop_atr = 2.0                 # 1H ATR; for a trade that follows none of its strategies
+practice = true                    # one more account: every look_hours it MUST choose a trade (D-180)
 call_timeout_seconds = 240
 max_output_tokens = 12000          # includes the model's reasoning
 monthly_budget_usd = 10.00         # part of [committee.ai] monthly_budget_usd, not extra

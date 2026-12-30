@@ -1202,3 +1202,10 @@ use a recorded fake provider. Live AI calls only after a provider decision.
 - **Tests:** see TEST_REPORT.md.
 - **Blockers:** none. Open: D-036.
 - **Exact next action:** merge when the AI has written its new strategies, because an update starts that work again. Then the owner installs Tailscale and runs `scripts/phone.py on` once.
+
+### Session 28 — 2026-12-30 (the practice account)
+- **Completed:** PR #12 merged; the dashboard was opened on another device through Tailscale. Asked by the owner after a week without a trade: a practice account on which the AI must choose (D-180).
+- **Seen on the owner's computer:** the first playbook written with all candles since 2020 kept none of its ten strategies, so the strict trial has only the AI's own judgement.
+- **Tests:** see TEST_REPORT.md.
+- **Blockers:** none. Open: D-036.
+- **Exact next action:** merge; the launcher installs it. Then look at the first real choices. No conclusion under 100 closed trades.

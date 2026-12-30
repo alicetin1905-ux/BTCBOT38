@@ -83,6 +83,7 @@ RAW = cfg(
         "unseen_days": 14,
         "rounds": 2,
         "min_test_trades": 10,
+        "practice": False,  # test_trial_practice.py
     },
 )
 
@@ -790,7 +791,7 @@ def test_from_no_strategies_to_a_closed_trade(db: str, conn: sqlite3.Connection)
     assert traded and d.repo.waiting(trial.trial_id) == []
     assert all(x.as_of == floor(x.as_of, minutes(30)) for x in d.decisions)
     assert all(x.offered or x.as_of.hour % 4 == 0 for x in d.decisions)
-    ai, rules = (d.repo.result(trial.trial_id, s) for s in Side)
+    ai, rules = (d.repo.result(trial.trial_id, s) for s in (Side.AI, Side.RULES))
     assert ai is not None and rules is not None
     assert ai.result.starting_balance == rules.result.starting_balance == Decimal(2000)
     made = [(x.symbol, x.opened_at) for x in ai.trades]
@@ -815,7 +816,7 @@ def test_the_risk_limits_are_those_of_the_paper_account(db: str, conn: sqlite3.C
     d.follow(start, 24)
     trial, risk = d.repo.newest(), CFG.risk
     assert trial is not None
-    for side in Side:
+    for side in (Side.AI, Side.RULES):
         r = d.repo.result(trial.trial_id, side)
         assert r is not None
         periods = [(x.opened_at, x.closed_at) for x in r.trades]
@@ -855,7 +856,7 @@ def test_the_strategies_without_the_ai_trade_when_the_ai_does_not(
     d.follow(start, 12)
     trial = d.repo.newest()
     assert trial is not None
-    ai, rules = (d.repo.result(trial.trial_id, s) for s in Side)
+    ai, rules = (d.repo.result(trial.trial_id, s) for s in (Side.AI, Side.RULES))
     assert ai is not None and rules is not None
     assert (ai.trades, ai.open_positions) == ((), ())
     assert [*rules.trades, *rules.open_positions]
@@ -1010,10 +1011,10 @@ def test_no_question_while_the_account_is_full(db: str, conn: sqlite3.Connection
 
 def test_a_new_text_needs_a_new_version() -> None:
     parts = [prompts.SYSTEM, prompts.READ, prompts.DESIGN, prompts.AGAIN,
-             prompts.TRIED, prompts.DECIDE, prompts.SECOND, manual(),
+             prompts.TRIED, prompts.DECIDE, prompts.SECOND, prompts.PRACTICE, manual(),
              json.dumps(prompts.DESIGN_SCHEMA)]  # fmt: skip
     found = hashlib.sha256("\n".join(parts).encode()).hexdigest()[:16]
-    assert (prompts.PROMPT_VERSION, found) == ("trial-3", "d4abecdb7e21a19e")
+    assert (prompts.PROMPT_VERSION, found) == ("trial-4", "4e3ce2a569d30039")
 
 
 def test_the_questions_say_the_real_limits() -> None:
@@ -1027,5 +1028,6 @@ def test_the_questions_say_the_real_limits() -> None:
 def test_picks_are_paper_only() -> None:
     """There is no field with which the AI could size, lever or place anything."""
     names = set(prompts.TradeReply.model_fields) | set(Pick.model_fields)
+    names |= set(prompts.PracticeReply.model_fields)
     assert not names & {"quantity", "leverage", "margin", "risk", "take_profits", "size"}
     assert runner.DESIGNS_A_DAY == 2

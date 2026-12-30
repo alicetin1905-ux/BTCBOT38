@@ -46,6 +46,7 @@ because no strategy is approved.** The search for a better strategy: [RESEARCH_L
 Two rejected strategies are followed on live prices without any trade, to see what they do on prices nobody has seen.
 **AI trial:** an AI reads the candles since 2020, writes its own strategies for rising, falling and sideways markets, and trades them with paper money on an
 account apart. It also sees real liquidations and estimated liquidation clusters. It is an experiment without a result so far, and it cannot approve anything.
+On a practice account next to it the AI must choose a trade every four hours, also in doubt: to see it work, not to earn.
 On a Mac a launcher can start everything after login and install new versions by itself, and your phone can show the dashboard through Tailscale ([OPERATIONS.md](OPERATIONS.md)).
 What is built, tested, proven and not proven:
 [CERTIFICATION_REPORT.md](CERTIFICATION_REPORT.md).

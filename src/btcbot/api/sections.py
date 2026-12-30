@@ -94,6 +94,8 @@ _MARKS = {
     " (SELECT COUNT(*) FROM trial_playbooks) || '.' ||"
     " (SELECT COUNT(*) FROM trial_decisions) || '.' ||"
     " (SELECT COUNT(*) FROM trial_entries) || '.' ||"
+    " (SELECT COUNT(*) FROM practice_decisions) || '.' ||"
+    " (SELECT COUNT(*) FROM practice_entries) || '.' ||"
     " (SELECT COALESCE(SUM(until_ms), 0) FROM trial_results)",
     "reports": "SELECT COUNT(*) FROM period_reports",
     "health": "SELECT MAX(seq) FROM health_changes",

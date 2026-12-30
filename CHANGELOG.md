@@ -11,6 +11,7 @@
   The inputs are now taken at the moment of the scan itself. A scan that fails is logged, and tried again if its
   inputs failed.
 ### Added
+- **AI trial, practice account** (D-180): every four hours the AI must choose the best trade of that moment, also in doubt, on an account of its own. The strict accounts do not change. Setting `practice` in `[trial]`, migration 0014 (two tables).
 - `scripts/phone.py`: the dashboard on your own phone, through your own Tailscale network. Never on the internet.
 - `python -m tests.real_model`: asks the real model every kind of question once, committee and supervisor. It can
   never lead to a trade. The committee has a rehearsal mode for it (`decide(rehearse=True)`).

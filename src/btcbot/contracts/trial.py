@@ -254,7 +254,8 @@ class TrialEntry(Contract):
 
 
 class Side(StrEnum):
-    """The two accounts. Each has its own 2,000 USDT of paper money."""
+    """The accounts. Each has its own 2,000 USDT of paper money."""
 
     AI = "AI"
     RULES = "RULES"  # the same rules at the same moments, without the judgement of the AI
+    PRACTICE = "PRACTICE"  # the AI has to choose a trade, also in doubt (D-180); from its first one

@@ -1,9 +1,11 @@
 """The AI decides on its own trades, at a close. Two questions at most: what it wants, and a second
-reader that looks for the mistake. Every way of not getting an answer means no trade."""
+reader that looks for the mistake. Every way of not getting an answer means no trade.
+
+``practise``: one question for the practice account, on which a trade is always chosen."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -22,13 +24,16 @@ from btcbot.contracts.trial import (
 from btcbot.contracts.watching import WatchedSignal
 from btcbot.core.time import floor
 from btcbot.trial.material import Coin, Shown
-from btcbot.trial.mind import DECIDE, Mind, NoAnswerError, new_id
+from btcbot.trial.mind import DECIDE, PRACTICE, Mind, NoAnswerError, new_id
 from btcbot.trial.prompts import DECIDE as DECIDE_TASK
 from btcbot.trial.prompts import (
     SECOND,
     DecideReply,
+    PracticeReply,
     SecondReply,
     decide_schema,
+    practice_schema,
+    practice_task,
     second_schema,
 )
 from btcbot.trial.rules import rule_id
@@ -40,6 +45,10 @@ QUESTIONS = 2
 def next_close(t: datetime) -> datetime:
     """The first 5M close after ``t``: the first price at which the answer can be used."""
     return floor(t, M5) + M5
+
+
+def own_stop(cfg: AppConfig, coin: Coin) -> Decimal:
+    return Decimal(str(round(cfg.trial.own_stop_atr * coin.atr, 12)))
 
 
 def picks_of(
@@ -57,7 +66,7 @@ def picks_of(
             raise UnusableAnswerError(f"{x.symbol[:20]} was not shown")
         if x.symbol in out:
             raise UnusableAnswerError(f"{x.symbol} twice")
-        distance = Decimal(str(round(cfg.trial.own_stop_atr * coin.atr, 12)))
+        distance = own_stop(cfg, coin)
         if x.strategy is not None:
             s = signals.get((x.symbol, rule_id(x.strategy)))
             if s is None or s.action is not SignalAction(x.direction.value) or s.risk is None:
@@ -109,14 +118,15 @@ def not_asked(
     offered: Sequence[WatchedSignal],
     outcome: TrialOutcome,
     why: str,
+    kind: str = DECIDE,
 ) -> TrialDecision:
-    """A moment with signals at which the AI got no question."""
+    """A moment at which the AI got no question."""
     now = max(now, t)
     return TrialDecision(
-        decision_id=new_id(DECIDE),
+        decision_id=new_id(kind),
         trial_id=playbook.trial_id,
         playbook_id=playbook.playbook_id,
-        because=AskedBecause.SIGNAL,
+        because=AskedBecause.SIGNAL if offered else AskedBecause.LOOK,
         as_of=t,
         answered_at=now,
         enters_at=next_close(now),
@@ -195,3 +205,67 @@ async def decide(
         good = any(p.rejected is None for p in picks)
         outcome = TrialOutcome.TRADE if good else TrialOutcome.REJECTED
     return made(outcome, view=view, picks=picks)
+
+
+async def practise(
+    mind: Mind,
+    cfg: AppConfig,
+    playbook: Playbook,
+    t: datetime,
+    shown: Shown,
+    account: str,
+    taken: Collection[str],
+) -> TrialDecision:
+    """The best chance of this moment on the practice account (D-180): the AI cannot choose to
+    wait. ``taken``: coins that are open or waiting there. No second reader, but the same checks
+    and the same Risk Engine afterwards. Never raises for the AI."""
+    about, coins = new_id(PRACTICE), {c.symbol: c for c in shown.coins if c.symbol not in taken}
+
+    def made(outcome: TrialOutcome, **more: Any) -> TrialDecision:
+        now = max(mind.clock(), t)
+        return TrialDecision(
+            decision_id=about,
+            trial_id=playbook.trial_id,
+            playbook_id=playbook.playbook_id,
+            because=AskedBecause.LOOK,
+            as_of=t,
+            answered_at=now,
+            enters_at=next_close(now),
+            coins=tuple(coins) or playbook.coins,
+            outcome=outcome,
+            **more,
+        )
+
+    def chosen(r: PracticeReply) -> tuple[str, Pick]:
+        coin = coins.get(r.symbol)
+        if coin is None:
+            raise UnusableAnswerError(f"{r.symbol[:20]} cannot be chosen")
+        return r.view, Pick(
+            symbol=r.symbol,
+            direction=r.direction,
+            rule=None,
+            price=coin.close,
+            stop_distance=own_stop(cfg, coin),
+            confidence=r.confidence,
+            reason=r.reason,
+            wrong_if=r.wrong_if,
+        )
+
+    why = "" if coins else "no coin may be traded now"
+    if why := why or mind.closed(1):
+        return made(TrialOutcome.UNAVAILABLE, problems=(why,))
+    try:
+        view, pick = await mind.ask(
+            about,
+            TrialRole.PRACTICE,
+            f"{account}\n\n{shown.text}",
+            practice_task(cfg),
+            practice_schema(list(coins)),
+            PracticeReply,
+            chosen,
+        )
+    except NoAnswerError as e:
+        return made(TrialOutcome.UNAVAILABLE, problems=(str(e),))
+    if mind.clock() - t > timedelta(minutes=cfg.trial.max_answer_minutes):
+        return made(TrialOutcome.UNAVAILABLE, problems=("the answer came too late",))
+    return made(TrialOutcome.TRADE, view=view, picks=(pick,))

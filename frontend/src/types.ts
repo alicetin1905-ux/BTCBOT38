@@ -98,7 +98,7 @@ export interface WrittenRule {
   without_clusters: RuleTest | null; kept: boolean; why: string;
 }
 export interface TrialAccount {
-  side: string; start: string; balance: Dec; until: string | null; result: null | Played; trades: PlayedTrade[]; open: PlayedOpen[];
+  side: string; since: string; start: string; balance: Dec; until: string | null; result: null | Played; trades: PlayedTrade[]; open: PlayedOpen[];
 }
 export interface TrialPick {
   symbol: string; direction: string; rule: string | null; confidence: number; reason: string; wrong_if: string;
@@ -121,6 +121,7 @@ export interface AiTrial {
     as_of: string; next_look: string; playbook_id: string; full: string; closed_coins: Record<string, string>; rows: PlanRow[];
   };
   accounts: TrialAccount[]; counts: Record<string, number>; decisions: TrialChoice[];
+  practice: { enabled: boolean; counts: Record<string, number>; decisions: TrialChoice[] };
   liquidations: null | { as_of: string; reach_pct: number; coins: Record<string, CoinLiquidations> };
   liquidations_check: null | { hours: number; needed_hours: number; agreement: Num; verdict: string };
 }

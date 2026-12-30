@@ -419,6 +419,7 @@ def tried(conn: sqlite3.Connection, now: datetime) -> None:
     ]
     sim.equity = [EquityPoint(day=now.date(), equity=D("2035"), drawdown_pct=0.5)]
     repo.put_result(trial.trial_id, TrialSide.AI, played(conn, now, sim, "tried", "ai-trial"))
+    show_practice(conn, trial.trial_id, pick, now)
     heard = {"longs_usdt": 412000, "shorts_usdt": 98000, "most_near_price": 2978.0}
     show_plan(conn, now)
     show_liquidations(
@@ -436,6 +437,42 @@ def tried(conn: sqlite3.Connection, now: datetime) -> None:
             },
         },
     )  # fmt: skip
+
+
+def show_practice(conn: sqlite3.Connection, trial_id: str, pick: Pick, now: datetime) -> None:
+    """Three moments on the practice account: a trade, one that failed a check, and no room."""
+    repo, start = TrialRepository(conn, practice=True), floor5(now) - timedelta(hours=20)
+    for n, (outcome, action) in enumerate(
+        ((TrialOutcome.TRADE, "LONG"), (TrialOutcome.TRADE, "NO_TRADE"), (TrialOutcome.FULL, ""))
+    ):
+        at = start + timedelta(hours=4 * n)
+        mine = pick.model_copy(
+            update={"rule": None, "confidence": 35, "reason": "Synthetic: the best of a dull lot."}
+        )
+        d = TrialDecision(
+            decision_id=f"trial-practice-{n}", trial_id=trial_id, playbook_id="trial-design-1",
+            because=AskedBecause.LOOK, as_of=at, answered_at=at + timedelta(seconds=70),
+            enters_at=at + M5, coins=(BTC, ETH), outcome=outcome,
+            view="Synthetic: nothing stands out." if action else "",
+            picks=(mine,) if action else (),
+            problems=() if action else ("the most positions at the same time are open",),
+        )  # fmt: skip
+        repo.add_decision(d)
+        if action == "LONG":
+            said = signal(as_of=d.enters_at, strategy_id="ai:own")
+        elif action:
+            none = dict.fromkeys(("entry_price", "stop_loss", "risk", "setup_id"))
+            why = {"evidence": ("BTC opposes: OPPOSING, score 25",), "take_profits": ()}
+            said = signal(as_of=d.enters_at, strategy_id="ai:own").model_copy(
+                update={"action": SignalAction.NO_TRADE, **none, **why}
+            )
+        else:
+            continue
+        repo.add_entries(d, [TrialEntry(decision_id=d.decision_id, signal=said, btc=None)])
+    sim = Simulation(start, floor5(now), ending_balance=D("1950"), max_drawdown_pct=3.5)
+    sim.trades = [trade(-1.0, start, strategy_id="ai:own", position_id="practised 0")]
+    sim.equity = [EquityPoint(day=now.date(), equity=D("1950"), drawdown_pct=2.5)]
+    repo.put_result(trial_id, TrialSide.PRACTICE, played(conn, now, sim, "practised", "practice"))
 
 
 def show_plan(conn: sqlite3.Connection, now: datetime) -> None:

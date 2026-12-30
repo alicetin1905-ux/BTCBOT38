@@ -2,9 +2,10 @@
 account, a proposal or the status of a strategy. PAPER ONLY.
 
 One round after another: the trades that wait for their first close, then a decision when a candle
-closed, then both accounts. New strategies are written next to that, because loading and testing
-every candle since 2020 takes hours: until they are there, the old ones count. Calculations run
-in processes of their own, which end after each piece of work so that their memory is free again.
+closed, then the choice for the practice account (D-180), then the accounts. New strategies are
+written next to that, because loading and testing every candle since 2020 takes hours: until they
+are there, the old ones count. Calculations run in processes of their own, which end after each
+piece of work so that their memory is free again.
 """
 
 from __future__ import annotations
@@ -31,13 +32,13 @@ from btcbot.storage.live_repo import AGREEMENT, LIQUIDATIONS, PLAN, LiveReposito
 from btcbot.storage.market_repo import MarketRepository
 from btcbot.storage.trial_repo import TrialRepository
 from btcbot.trial import liquidations
-from btcbot.trial.account import account_text, full, measure, register
+from btcbot.trial.account import account_text, full, measure, practice_text, register
 from btcbot.trial.history import entries, together
 from btcbot.trial.material import live_text
-from btcbot.trial.mind import DECIDE, DESIGN, Mind, NoAnswerError
+from btcbot.trial.mind import DECIDE, DESIGN, PRACTICE, Mind, NoAnswerError
 from btcbot.trial.plan import plan
 from btcbot.trial.strategist import Apart, Periods, design, signals
-from btcbot.trial.trader import decide, not_asked
+from btcbot.trial.trader import decide, not_asked, practise
 
 log = logging.getLogger("btcbot.trial")
 M5, M30, H4 = Timeframe.M5.duration, Timeframe.M30.duration, Timeframe.H4.duration
@@ -99,8 +100,10 @@ class TrialRunner:
         self._apart_study: Apart = apart or self._study
         self.writing: asyncio.Task[None] | None = None
         self._repo, self._market = TrialRepository(conn), MarketRepository(conn)
+        self._practice = TrialRepository(conn, practice=True)
         self._calls, self._views = CommitteeRepository(conn), LiveRepository(conn)
         self._done = floor(clock(), M30)  # the first decision follows the next close
+        self._look: datetime | None = None  # a fixed moment, not chosen for the practice yet
         self._not_before: datetime | None = None
         self._measured: datetime | None = None
         self._paid: datetime | None = None
@@ -143,6 +146,7 @@ class TrialRunner:
             if book is not None:
                 await self._enter(trial)
                 await self._decide(trial, book)
+                await self._practise(trial, book)
                 await self._measure(trial)
             self._say("waiting for the next close" if book else "no strategies yet")
         finally:
@@ -225,16 +229,19 @@ class TrialRunner:
         return complete(self._market, self.cfg, symbols, t - H4, t, self._clock())[0] >= t
 
     async def _enter(self, trial: Trial) -> None:
-        for d in self._repo.waiting(trial.trial_id):
+        for repo, d in [
+            (r, d) for r in (self._repo, self._practice) for d in r.waiting(trial.trial_id)
+        ]:
             coins = [p.symbol for p in d.wanted]
             if self._clock() >= d.enters_at and self._there(coins, d.enters_at):
                 found = await self._apart(entries, self._db, self.cfg, d)
-                self._repo.add_entries(d, found)
+                repo.add_entries(d, found)
                 self._measured = None
                 for e in found:
                     log.info(
                         "a trade of the AI trial",
                         extra={
+                            "practice": repo is self._practice,
                             "symbol": e.signal.symbol,
                             "action": e.signal.action.value,
                             "why": "; ".join(e.signal.evidence)[:300],
@@ -255,6 +262,7 @@ class TrialRunner:
             return
         self._done = t
         look = t == floor(t, timedelta(hours=cfg.trial.look_hours))
+        self._look = t if look and cfg.trial.practice else None
         offered: list[WatchedSignal] = []
         rules = [r for r in book.kept if t == floor(t, r.chart.timeframe.duration)]
         if rules:
@@ -294,6 +302,33 @@ class TrialRunner:
                 "outcome": d.outcome.value,
                 "trades": ", ".join(f"{p.symbol} {p.direction.value}" for p in d.wanted),
                 "why": self._why or None,
+            },
+        )
+
+    async def _practise(self, trial: Trial, book: Playbook) -> None:
+        """After the strict decision, which goes first and knows nothing of this one."""
+        cfg, t, self._look = self.cfg, self._look, None
+        if t is None:
+            return
+        result = self._repo.result(trial.trial_id, Side.PRACTICE)
+        waiting = [p.symbol for d in self._practice.waiting(trial.trial_id) for p in d.wanted]
+        if why := full(cfg, result, len(waiting), self._clock()):
+            self._practice.add_decision(
+                not_asked(book, self._clock(), t, (), TrialOutcome.FULL, why, PRACTICE)
+            )
+            return
+        self._say("choosing for the practice account")
+        shown = await self._apart(live_text, self._db, cfg, trial.symbols, (), t)
+        taken = {*waiting, *(p.symbol for p in result.open_positions)} if result else {*waiting}
+        last = self._practice.decisions(trial.trial_id, 6)
+        d = await practise(self._mind(), cfg, book, t, shown, practice_text(result, last), taken)
+        self._practice.add_decision(d)
+        log.info(
+            "the AI chose for the practice account",
+            extra={
+                "outcome": d.outcome.value,
+                "trades": ", ".join(f"{p.symbol} {p.direction.value}" for p in d.wanted),
+                "why": "; ".join(d.problems) or None,
             },
         )
 
